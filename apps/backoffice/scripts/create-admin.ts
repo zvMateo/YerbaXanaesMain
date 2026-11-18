@@ -3,6 +3,9 @@ import { auth } from "../lib/auth";
 // ============================================================
 // Script para crear el primer usuario ADMIN en producción.
 //
+// NOTA: no definas NODE_ENV=production al correrlo: en producción el alta por
+// email/contraseña está cerrada (lib/auth.ts) y este script fallaría.
+//
 // Uso (ADMIN_EMAIL y ADMIN_PASSWORD son OBLIGATORIOS — sin defaults inseguros):
 //   1. Copiá el DATABASE_URL de Railway (desde las variables del servicio PostgreSQL)
 //   2. Ejecutá:
