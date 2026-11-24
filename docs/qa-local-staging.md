@@ -7,7 +7,7 @@ Reemplaza al staging de Railway/Vercel mientras no haya uno. Resultados van a `d
 
 | Pieza | En QA local | Seguridad |
 |-------|-------------|-----------|
-| Base de datos | Postgres propio en Docker (`:5436`), se borra con `down` | El script se niega a correr si `DATABASE_URL` no es esa |
+| Base de datos | Postgres propio en Docker (`:5437`), se borra con `down` | El script se niega a correr si `DATABASE_URL` no es esa |
 | Emails | Mailpit (UI `http://localhost:8026`) | Nada sale a internet |
 | Mercado Pago | Credenciales de **prueba** de la clienta | El script valida que el token sea de un usuario `TESTUSER…` y frena si no |
 | API | Corre desde un directorio vacío | No lee `apps/api/.env` (el de producción) |

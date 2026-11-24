@@ -22,7 +22,7 @@ ROOT="$PWD"
 ENV_FILE="${QA_ENV_FILE:-$HOME/.config/yerbaxanaes/qa-local.env}"
 DB_CONTAINER=yerba-qa-db
 MAIL_CONTAINER=yerba-qa-mailpit
-DB_PORT=5436
+DB_PORT=5437
 SMTP_PORT=1026
 MAIL_UI_PORT=8026
 QA_DB_URL="postgresql://qa:qa@localhost:${DB_PORT}/yerba_qa"
@@ -119,16 +119,23 @@ mp_check() {
     printf '\033[1;33m[aviso] MP_ACCESS_TOKEN vacío: los pagos con MP no van a funcionar.\033[0m\n'
     return
   fi
+  # El prefijo es la señal confiable: TEST- = sandbox, APP_USR- = producción.
+  # (Con credenciales TEST- de la app de la clienta, /users/me devuelve el nombre
+  # de SU cuenta, no un TESTUSER; por eso no se valida por nickname.)
+  if [[ "${MP_ACCESS_TOKEN}" != TEST-* ]]; then
+    die "MP_ACCESS_TOKEN no empieza con TEST-: parece una credencial de PRODUCCIÓN. Frenado por seguridad."
+  fi
+  if [[ "${NEXT_PUBLIC_MERCADOPAGO_PUBLIC_KEY:-}" != TEST-* ]]; then
+    die "NEXT_PUBLIC_MERCADOPAGO_PUBLIC_KEY no empieza con TEST-. Frenado por seguridad."
+  fi
   local nick
   nick=$(curl -fsS -m 10 -H "Authorization: Bearer ${MP_ACCESS_TOKEN}" \
     https://api.mercadopago.com/users/me 2>/dev/null \
     | grep -oE '"nickname":"[^"]*"' | head -1 | cut -d'"' -f4 || true)
   if [[ -z "$nick" ]]; then
     printf '\033[1;33m[aviso] No pude validar el token de MP (token inválido o sin red).\033[0m\n'
-  elif [[ "$nick" != TEST* && "$nick" != TETE* ]]; then
-    die "El token de MP pertenece a '$nick', que NO parece un usuario de prueba (TESTUSER...). Frenado por seguridad: usá las credenciales del vendedor de prueba."
   else
-    say "Token de MP OK: usuario de prueba '$nick'"
+    say "Token de MP OK: credencial TEST- (cuenta '$nick')"
   fi
 }
 
