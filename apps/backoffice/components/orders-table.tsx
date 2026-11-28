@@ -929,6 +929,30 @@ function OrderCard({
   );
 }
 
+// Status groups behind the quick views: "Preparar" moves PAID → PROCESSING,
+// and both stay in "Para preparar" so the order does not vanish mid-task.
+type StatusGroup = "TO_SHIP" | "SENT";
+type StatusFilter = OrderStatus | StatusGroup | "all";
+const STATUS_GROUPS: Record<StatusGroup, OrderStatus[]> = {
+  TO_SHIP: ["PAID", "PROCESSING"],
+  SENT: ["SHIPPED", "DELIVERED"],
+};
+
+function matchesStatusFilter(status: OrderStatus, filter: StatusFilter) {
+  if (filter === "all") return true;
+  if (filter === "TO_SHIP" || filter === "SENT") {
+    return STATUS_GROUPS[filter].includes(status);
+  }
+  return status === filter;
+}
+
+const QUICK_VIEWS: { value: StatusFilter; label: string }[] = [
+  { value: "TO_SHIP", label: "Para preparar" },
+  { value: "PENDING", label: "Esperando pago" },
+  { value: "SENT", label: "Enviados" },
+  { value: "all", label: "Todos" },
+];
+
 export function OrdersTable() {
   const { data: orders, isLoading, error, refetch } = useOrders();
   const updateStatus = useUpdateOrderStatus();
@@ -961,7 +985,7 @@ export function OrdersTable() {
 
   const [sorting, setSorting] = useState<SortingState>([]);
   const [globalFilter, setGlobalFilter] = useState("");
-  const [statusFilter, setStatusFilter] = useState<OrderStatus | "all">("all");
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
 
   // Filter data
   const filteredData = useMemo(() => {
@@ -993,9 +1017,7 @@ export function OrdersTable() {
         order.id.toLowerCase().includes(q) ||
         shippingBits.includes(q);
 
-      const matchesStatus =
-        statusFilter === "all" ||
-        order.status.toLowerCase() === statusFilter.toLowerCase();
+      const matchesStatus = matchesStatusFilter(order.status, statusFilter);
 
       const created = new Date(order.createdAt);
       const matchesFrom = !dateFrom || created >= new Date(`${dateFrom}T00:00:00`);
@@ -1355,12 +1377,12 @@ export function OrdersTable() {
             <div className="flex w-full items-center gap-2">
               <select
                 value={statusFilter}
-                onChange={(e) =>
-                  setStatusFilter(e.target.value as OrderStatus | "all")
-                }
+                onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
                 className="w-full min-h-11 px-4 py-2.5 text-base border border-stone-200 rounded-xl focus:ring-2 focus:ring-yerba-500 bg-white"
               >
                 <option value="all">Todos los estados</option>
+                <option value="TO_SHIP">Para preparar (pagados y preparando)</option>
+                <option value="SENT">Enviados y entregados</option>
                 <option value="PENDING">Pendientes</option>
                 <option value="PAID">Pagados</option>
                 <option value="PROCESSING">Preparando</option>
@@ -1424,6 +1446,46 @@ export function OrdersTable() {
             </motion.div>
           )}
         </AnimatePresence>
+      </div>
+
+      {/* Quick views by job: what to pack, what is unpaid, what already left. */}
+      <div
+        role="tablist"
+        aria-label="Vista de pedidos"
+        className="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1"
+      >
+        {QUICK_VIEWS.map((view) => {
+          const active = statusFilter === view.value;
+          const count =
+            view.value === "all"
+              ? null
+              : (orders ?? []).filter((o) =>
+                  matchesStatusFilter(o.status, view.value),
+                ).length;
+          return (
+            <button
+              key={view.value}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              onClick={() => setStatusFilter(view.value)}
+              className={`inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-4 text-sm font-medium ${
+                active
+                  ? "border-yerba-600 bg-yerba-600 text-white"
+                  : "border-stone-200 bg-white text-stone-700"
+              }`}
+            >
+              {view.label}
+              {count ? (
+                <span
+                  className={`rounded-full px-1.5 text-xs ${active ? "bg-white/20" : "bg-stone-100"}`}
+                >
+                  {count}
+                </span>
+              ) : null}
+            </button>
+          );
+        })}
       </div>
 
       {/* Cards on phone — table from md up */}
