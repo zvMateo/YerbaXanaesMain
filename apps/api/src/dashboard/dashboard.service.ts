@@ -153,7 +153,7 @@ export class DashboardService {
       alerts.push({
         type: pendingCount > 5 ? 'info' : 'info',
         title: 'Órdenes pendientes de pago',
-        message: `${pendingCount} orden${pendingCount === 1 ? '' : 'es'} en PENDING (web u offline)`,
+        message: `${pendingCount} orden${pendingCount === 1 ? '' : 'es'} esperando el pago (Mercado Pago o transferencia)`,
         action: 'Ver órdenes',
         link: '/ordenes',
       });

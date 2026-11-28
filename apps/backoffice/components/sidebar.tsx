@@ -370,20 +370,23 @@ function SidebarContent({
   const { data: ratings = [] } = useRatings();
 
   // Cálculos de notificaciones
-  const pendingOrders = orders.filter((o) => o.status === "PENDING").length;
+  // Paid orders still to pack or ship: unpaid checkouts (PENDING) are not work.
+  const ordersToShip = orders.filter(
+    (o) => o.status === "PAID" || o.status === "PROCESSING",
+  ).length;
   const lowStockItems = inventory.filter(
     (i) => i.minStockAlert !== null && i.currentStock <= i.minStockAlert,
   ).length;
   const pendingRatings = ratings.filter((r) => !r.isApproved).length;
 
   const getBadgeCount = (id?: string) => {
-    if (id === "orders") return pendingOrders;
+    if (id === "orders") return ordersToShip;
     if (id === "inventory") return lowStockItems;
     if (id === "ratings") return pendingRatings;
     return 0;
   };
 
-  const totalNotifications = pendingOrders + lowStockItems + pendingRatings;
+  const totalNotifications = ordersToShip + lowStockItems + pendingRatings;
 
   const [showNotifications, setShowNotifications] = useState(false);
   const notifRef = useRef<HTMLDivElement>(null);
@@ -556,7 +559,7 @@ function SidebarContent({
                       </h3>
                     </div>
                     <div className="p-2 space-y-1">
-                      {pendingOrders > 0 && (
+                      {ordersToShip > 0 && (
                         <Link
                           href="/ordenes"
                           onClick={() => setShowNotifications(false)}
@@ -567,12 +570,12 @@ function SidebarContent({
                           </div>
                           <div>
                             <p className="text-sm font-medium text-stone-900">
-                              Órdenes pendientes
+                              Pedidos para despachar
                             </p>
                             <p className="text-xs text-stone-500">
-                              Tenés {pendingOrders}{" "}
-                              {pendingOrders === 1 ? "orden" : "órdenes"} por
-                              revisar
+                              Tenés {ordersToShip}{" "}
+                              {ordersToShip === 1 ? "pedido pagado" : "pedidos pagados"}{" "}
+                              por preparar
                             </p>
                           </div>
                         </Link>
@@ -678,6 +681,14 @@ export function Sidebar() {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      // Ctrl+C on a selected tracking number or address must copy, not jump
+      // to another page and drop what is being typed.
+      const target = e.target as HTMLElement | null;
+      const isTyping =
+        !!target &&
+        (target.isContentEditable ||
+          ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
+      if (isTyping || window.getSelection()?.toString()) return;
       if (e.metaKey || e.ctrlKey) {
         const key = e.key.toLowerCase();
         const item = navigation.find((n) =>

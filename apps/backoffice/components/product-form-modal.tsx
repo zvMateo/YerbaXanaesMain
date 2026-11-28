@@ -312,7 +312,9 @@ export function ProductFormModal({
                     onChange={(e) => setName(e.target.value)}
                     placeholder="Ej: Yerba Mate Entrefina"
                     className="w-full px-4 py-3 border border-stone-200 rounded-xl focus:ring-2 focus:ring-yerba-500 focus:border-transparent transition-all focus:outline-none"
-                    autoFocus
+                    // Editing usually means a price or stock change: opening the
+                    // keyboard on the name would cover the form on a phone.
+                    autoFocus={!isEditing}
                     required
                   />
                 </div>

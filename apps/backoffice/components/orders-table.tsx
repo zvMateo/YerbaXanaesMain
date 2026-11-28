@@ -48,6 +48,7 @@ import {
 } from "@/hooks/use-orders";
 import { OrdersSkeleton } from "./skeletons";
 import { ConfirmDialog } from "./confirm-dialog";
+import { provinceName } from "@/lib/provinces";
 import { EmptyState, ErrorState } from "./empty-states";
 import {
   useTable,
@@ -2085,7 +2086,11 @@ function OrderDetailDrawer({
                         </span>
                       </p>
                       <p>
-                        {[order.shippingCity, order.shippingZip, order.shippingProvinceCode]
+                        {[
+                          order.shippingCity,
+                          order.shippingZip,
+                          provinceName(order.shippingProvinceCode),
+                        ]
                           .filter(Boolean)
                           .join(" · ")}
                       </p>
