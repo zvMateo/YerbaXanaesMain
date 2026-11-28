@@ -39,6 +39,7 @@ import { useOrders } from "@/hooks/use-orders";
 import { useInventory } from "@/hooks/use-inventory";
 import { useRatings } from "@/hooks/use-ratings";
 import { useMounted } from "@/hooks/use-mounted";
+import { MobileTabBar } from "@/components/mobile-tab-bar";
 
 // ============================================
 // HOOK PARA PERSISTIR ESTADO DE SIDEBAR
@@ -751,6 +752,8 @@ export function Sidebar() {
           <LogOut className="h-5 w-5" />
         </button>
       </header>
+
+      <MobileTabBar onOpenMenu={() => setIsMobileMenuOpen(true)} />
 
       <AnimatePresence>
         {isMobileMenuOpen && (
