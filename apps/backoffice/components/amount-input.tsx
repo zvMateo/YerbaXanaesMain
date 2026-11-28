@@ -1,6 +1,6 @@
 "use client";
 
-import type { InputHTMLAttributes } from "react";
+import { useState, type InputHTMLAttributes } from "react";
 import { formatWholeAmount, parseWholeAmount } from "@/lib/amount";
 
 type AmountInputProps = Omit<
@@ -13,18 +13,38 @@ type AmountInputProps = Omit<
 
 /**
  * Whole-number field for pesos, units and grams. Opens the numeric keypad on
- * phones, reads "12.000" as twelve thousand and shows the separators while
- * typing, so a price off by a thousand is visible before saving.
+ * phones and reads "12.000" as twelve thousand. While focused it keeps the
+ * text as typed (the caret does not jump); on blur it shows the separators,
+ * so a price off by a thousand is visible before saving.
  */
-export function AmountInput({ value, onValueChange, ...rest }: AmountInputProps) {
+export function AmountInput({
+  value,
+  onValueChange,
+  onFocus,
+  onBlur,
+  ...rest
+}: AmountInputProps) {
+  const [draft, setDraft] = useState<string | null>(null);
+
   return (
     <input
       {...rest}
       type="text"
       inputMode="numeric"
       autoComplete="off"
-      value={formatWholeAmount(value)}
-      onChange={(e) => onValueChange(parseWholeAmount(e.target.value))}
+      value={draft ?? formatWholeAmount(value)}
+      onFocus={(e) => {
+        setDraft(formatWholeAmount(value));
+        onFocus?.(e);
+      }}
+      onChange={(e) => {
+        setDraft(e.target.value);
+        onValueChange(parseWholeAmount(e.target.value));
+      }}
+      onBlur={(e) => {
+        setDraft(null);
+        onBlur?.(e);
+      }}
     />
   );
 }

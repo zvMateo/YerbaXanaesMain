@@ -7,7 +7,11 @@
  * dropped; every other non-digit is ignored. Undefined when no digit was typed.
  */
 export function parseWholeAmount(raw: string): number | undefined {
-  const digits = raw.split(",")[0].replace(/\D/g, "");
+  const text = raw.split(",")[0].replace(/[^\d.]/g, "");
+  // "3500.50" pasted from elsewhere: a dot followed by one or two digits is a
+  // decimal point, not a thousands separator.
+  const whole = /^\d+\.\d{1,2}$/.test(text) ? text.split(".")[0] : text;
+  const digits = whole.replace(/\D/g, "");
   return digits ? Number(digits) : undefined;
 }
 
@@ -21,7 +25,8 @@ export function parseDecimalAmount(raw: string): number {
   if (text.includes(",")) {
     return Number(text.replace(/\./g, "").replace(",", "."));
   }
-  if (/^\d{1,3}(\.\d{3})+$/.test(text)) {
+  // "0.250" is a fraction: thousands groups never start with a zero.
+  if (/^[1-9]\d{0,2}(\.\d{3})+$/.test(text)) {
     return Number(text.replace(/\./g, ""));
   }
   return Number(text);
@@ -31,5 +36,5 @@ export function parseDecimalAmount(raw: string): number {
 export function formatWholeAmount(value: number | null | undefined): string {
   return value == null || Number.isNaN(value)
     ? ""
-    : value.toLocaleString("es-AR", { maximumFractionDigits: 0 });
+    : value.toLocaleString("es-AR", { maximumFractionDigits: 2 });
 }

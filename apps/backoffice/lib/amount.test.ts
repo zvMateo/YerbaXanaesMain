@@ -15,6 +15,11 @@ test("whole amounts ignore currency signs, spaces and cents", () => {
   assert.equal(parseWholeAmount("$1.500,00"), 1500);
 });
 
+test("whole amounts drop a pasted dot decimal instead of multiplying it", () => {
+  assert.equal(parseWholeAmount("3500.50"), 3500);
+  assert.equal(parseWholeAmount("12.5"), 12);
+});
+
 test("whole amounts return undefined when nothing was typed", () => {
   assert.equal(parseWholeAmount(""), undefined);
   assert.equal(parseWholeAmount("$"), undefined);
@@ -28,6 +33,11 @@ test("decimal amounts read a comma as decimal separator", () => {
 test("decimal amounts read dot groups of three as thousands", () => {
   assert.equal(parseDecimalAmount("15.000"), 15000);
   assert.equal(parseDecimalAmount("1.250.000"), 1250000);
+});
+
+test("decimal amounts with a leading zero are fractions, not thousands", () => {
+  assert.equal(parseDecimalAmount("0.250"), 0.25);
+  assert.equal(parseDecimalAmount("0.500"), 0.5);
 });
 
 test("decimal amounts keep a plain dot decimal", () => {
