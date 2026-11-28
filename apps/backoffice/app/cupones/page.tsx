@@ -19,6 +19,7 @@ import {
   type CreateCouponDto,
 } from "@/hooks/use-coupons";
 import { AppShell } from "@/components/app-shell";
+import { AmountInput } from "@/components/amount-input";
 
 export default function CuponesPage() {
   const { data: coupons = [], isLoading } = useCoupons();
@@ -126,15 +127,10 @@ export default function CuponesPage() {
                   <label className="block text-sm font-medium text-stone-700 mb-1.5">
                     Valor *
                   </label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={form.discountValue || ""}
-                    onChange={(e) =>
-                      setForm({
-                        ...form,
-                        discountValue: Number(e.target.value),
-                      })
+                  <AmountInput
+                    value={form.discountValue || undefined}
+                    onValueChange={(n) =>
+                      setForm({ ...form, discountValue: n ?? 0 })
                     }
                     placeholder={
                       form.discountType === "PERCENTAGE" ? "Ej: 20" : "Ej: 1500"
@@ -148,18 +144,9 @@ export default function CuponesPage() {
                   <label className="block text-sm font-medium text-stone-700 mb-1.5">
                     Monto mínimo ($)
                   </label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={form.minOrderAmount || ""}
-                    onChange={(e) =>
-                      setForm({
-                        ...form,
-                        minOrderAmount: e.target.value
-                          ? Number(e.target.value)
-                          : undefined,
-                      })
-                    }
+                  <AmountInput
+                    value={form.minOrderAmount || undefined}
+                    onValueChange={(n) => setForm({ ...form, minOrderAmount: n || undefined })}
                     placeholder="Sin mínimo"
                     className="w-full px-3 py-2.5 border border-stone-200 rounded-xl focus:ring-2 focus:ring-yerba-500 focus:outline-none text-sm"
                   />
@@ -169,18 +156,9 @@ export default function CuponesPage() {
                   <label className="block text-sm font-medium text-stone-700 mb-1.5">
                     Usos máximos
                   </label>
-                  <input
-                    type="number"
-                    min={1}
-                    value={form.maxUses || ""}
-                    onChange={(e) =>
-                      setForm({
-                        ...form,
-                        maxUses: e.target.value
-                          ? Number(e.target.value)
-                          : undefined,
-                      })
-                    }
+                  <AmountInput
+                    value={form.maxUses || undefined}
+                    onValueChange={(n) => setForm({ ...form, maxUses: n || undefined })}
                     placeholder="Ilimitado"
                     className="w-full px-3 py-2.5 border border-stone-200 rounded-xl focus:ring-2 focus:ring-yerba-500 focus:outline-none text-sm"
                   />

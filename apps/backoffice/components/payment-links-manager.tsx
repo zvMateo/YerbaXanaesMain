@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { motion, AnimatePresence } from "motion/react";
+import { parseDecimalAmount } from "@/lib/amount";
 
 // UI Components (suponiendo que tenés un Dialog wrapper o uso html nativo con estilos shadcn)
 // Para simplificar y no depender de componentes complejos de shadcn que quizas no tengas instalados
@@ -192,7 +193,7 @@ function CreateLinkModal({ onClose }: { onClose: () => void }) {
 
     await create.mutateAsync({
       title: formData.title,
-      unit_price: Number(formData.price),
+      unit_price: parseDecimalAmount(formData.price),
       quantity: Number(formData.quantity),
     });
     onClose();
@@ -234,15 +235,15 @@ function CreateLinkModal({ onClose }: { onClose: () => void }) {
                   Precio ($)
                 </label>
                 <input
-                  type="number"
-                  placeholder="0.00"
+                  type="text"
+                  inputMode="decimal"
+                  placeholder="Ej: 15.000"
                   className="w-full px-4 py-2 border border-stone-200 rounded-xl focus:ring-2 focus:ring-yerba-500 outline-none"
                   value={formData.price}
                   onChange={(e) =>
                     setFormData({ ...formData, price: e.target.value })
                   }
                   required
-                  min="1"
                 />
               </div>
               <div>

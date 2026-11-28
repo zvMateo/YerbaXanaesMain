@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { X, TrendingUp, TrendingDown } from "lucide-react";
 import { useAdjustStock, type InventoryItem } from "@/hooks/use-inventory";
+import { parseDecimalAmount } from "@/lib/amount";
 
 interface AdjustStockModalProps {
   open: boolean;
@@ -29,7 +30,7 @@ export function AdjustStockModal({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const qty = Number(quantity);
+    const qty = parseDecimalAmount(quantity);
     if (!qty || qty <= 0) return;
 
     const quantityChange = mode === "add" ? qty : -qty;
@@ -106,8 +107,8 @@ export function AdjustStockModal({
               Cantidad ({unitLabel})
             </label>
             <input
-              type="number"
-              min={1}
+              type="text"
+              inputMode="decimal"
               value={quantity}
               onChange={(e) => setQuantity(e.target.value)}
               required

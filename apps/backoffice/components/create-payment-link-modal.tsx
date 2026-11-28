@@ -7,6 +7,7 @@ import {
   useCreatePaymentLink,
   type PaymentLinkResult,
 } from "@/hooks/use-mp-payment-link";
+import { parseDecimalAmount } from "@/lib/amount";
 
 export function CreatePaymentLinkModal({
   isOpen,
@@ -33,7 +34,7 @@ export function CreatePaymentLinkModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const parsed = Number(amount);
+    const parsed = parseDecimalAmount(amount);
     if (!Number.isFinite(parsed) || parsed < 1) return;
     try {
       const data = await create.mutateAsync({
@@ -94,9 +95,7 @@ export function CreatePaymentLinkModal({
               </label>
               <input
                 autoFocus
-                type="number"
-                min="1"
-                step="0.01"
+                type="text"
                 inputMode="decimal"
                 required
                 value={amount}

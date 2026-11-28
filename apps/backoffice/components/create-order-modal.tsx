@@ -29,6 +29,7 @@ import {
   type CreateOrderInput,
 } from "@/hooks/use-orders";
 import { fetchWithAuth } from "@/lib/fetch-with-auth";
+import { AmountInput } from "@/components/amount-input";
 
 // ============================================================
 // TIPOS INTERNOS
@@ -823,14 +824,10 @@ export function CreateOrderModal({ isOpen, onClose }: CreateOrderModalProps) {
                           </option>
                         ))}
                       </select>
-                      <input
-                        type="number"
-                        min={0}
+                      <AmountInput
                         placeholder="Costo de envío (ARS)"
-                        value={shippingCost || ""}
-                        onChange={(e) =>
-                          setShippingCost(parseFloat(e.target.value) || 0)
-                        }
+                        value={shippingCost || undefined}
+                        onValueChange={(n) => setShippingCost(n ?? 0)}
                         className={inputClass}
                       />
                     </motion.div>
@@ -952,14 +949,10 @@ export function CreateOrderModal({ isOpen, onClose }: CreateOrderModalProps) {
                         </p>
                       )}
 
-                      <input
-                        type="number"
-                        min={0}
+                      <AmountInput
                         placeholder="Costo de envío (ARS)"
-                        value={shippingCost || ""}
-                        onChange={(e) =>
-                          setShippingCost(parseFloat(e.target.value) || 0)
-                        }
+                        value={shippingCost || undefined}
+                        onValueChange={(n) => setShippingCost(n ?? 0)}
                         className={inputClass}
                       />
                     </motion.div>

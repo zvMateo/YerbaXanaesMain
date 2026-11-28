@@ -8,6 +8,7 @@ import {
   type MeasurementUnit,
 } from "@/hooks/use-inventory";
 import { toast } from "sonner";
+import { parseDecimalAmount } from "@/lib/amount";
 
 interface CreateInventoryModalProps {
   open: boolean;
@@ -41,14 +42,14 @@ export function CreateInventoryModal({
     }
 
     // Convertir stock según unidad
-    const stockNum = parseFloat(stockRaw);
+    const stockNum = parseDecimalAmount(stockRaw);
     if (isNaN(stockNum) || stockNum < 0) {
       toast.error("El stock debe ser un número válido");
       return;
     }
     const stockInUnit = unit === "GRAMS" ? stockNum * 1000 : stockNum;
 
-    const minStock = minStockRaw ? parseFloat(minStockRaw) : null;
+    const minStock = minStockRaw ? parseDecimalAmount(minStockRaw) : null;
     const minStockInUnit =
       minStock !== null
         ? unit === "GRAMS"
@@ -56,7 +57,7 @@ export function CreateInventoryModal({
           : minStock
         : null;
 
-    const cost = costRaw ? parseFloat(costRaw) : null;
+    const cost = costRaw ? parseDecimalAmount(costRaw) : null;
 
     createItem.mutate(
       {
@@ -177,9 +178,8 @@ export function CreateInventoryModal({
                   </span>
                 </label>
                 <input
-                  type="number"
-                  step="0.01"
-                  min="0"
+                  type="text"
+                  inputMode="decimal"
                   value={stockRaw}
                   onChange={(e) => setStockRaw(e.target.value)}
                   placeholder={unit === "GRAMS" ? "Ej: 10 (10 kg)" : "Ej: 50"}
@@ -198,9 +198,8 @@ export function CreateInventoryModal({
                     </span>
                   </label>
                   <input
-                    type="number"
-                    step="0.01"
-                    min="0"
+                    type="text"
+                    inputMode="decimal"
                     value={minStockRaw}
                     onChange={(e) => setMinStockRaw(e.target.value)}
                     placeholder={unit === "GRAMS" ? "Ej: 2" : "Ej: 5"}
@@ -212,9 +211,8 @@ export function CreateInventoryModal({
                     Costo unitario ($)
                   </label>
                   <input
-                    type="number"
-                    step="0.01"
-                    min="0"
+                    type="text"
+                    inputMode="decimal"
                     value={costRaw}
                     onChange={(e) => setCostRaw(e.target.value)}
                     placeholder="Ej: 5000"

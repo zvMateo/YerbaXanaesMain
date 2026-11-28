@@ -13,6 +13,7 @@ import {
 import { useInventory } from "@/hooks/use-inventory";
 
 import { ImageUploader } from "./image-uploader";
+import { AmountInput } from "@/components/amount-input";
 
 interface ProductFormModalProps {
   open: boolean;
@@ -514,17 +515,11 @@ export function ProductFormModal({
                               <label className="text-xs text-stone-500 mb-1 block">
                                 Precio de venta ($) *
                               </label>
-                              <input
-                                type="number"
-                                min={0}
+                              <AmountInput
                                 data-testid="variant-price"
-                                value={variant.price || ""}
-                                onChange={(e) =>
-                                  updateVariant(
-                                    idx,
-                                    "price",
-                                    Number(e.target.value),
-                                  )
+                                value={variant.price || undefined}
+                                onValueChange={(n) =>
+                                  updateVariant(idx, "price", n ?? 0)
                                 }
                                 required
                                 className="w-full px-3 py-2 text-sm border border-stone-200 rounded-lg focus:ring-1 focus:ring-yerba-500 focus:outline-none"
@@ -569,16 +564,10 @@ export function ProductFormModal({
                                 <label className="text-xs text-stone-500 mb-1 block">
                                   Peso ud. (gramos) *
                                 </label>
-                                <input
-                                  type="number"
-                                  min={1}
-                                  value={variant.quantityRequired || ""}
-                                  onChange={(e) =>
-                                    updateVariant(
-                                      idx,
-                                      "quantityRequired",
-                                      Number(e.target.value),
-                                    )
+                                <AmountInput
+                                  value={variant.quantityRequired || undefined}
+                                  onValueChange={(n) =>
+                                    updateVariant(idx, "quantityRequired", n ?? 0)
                                   }
                                   required
                                   className="w-full px-3 py-2 text-sm border border-stone-200 rounded-lg focus:ring-1 focus:ring-yerba-500 focus:outline-none"
@@ -592,17 +581,11 @@ export function ProductFormModal({
                               <label className="text-xs text-stone-500 mb-1 block">
                                 Stock inicial (unidades)
                               </label>
-                              <input
-                                type="number"
-                                min={0}
+                              <AmountInput
                                 data-testid="variant-stock"
-                                value={variant.stock || ""}
-                                onChange={(e) =>
-                                  updateVariant(
-                                    idx,
-                                    "stock",
-                                    Number(e.target.value),
-                                  )
+                                value={variant.stock || undefined}
+                                onValueChange={(n) =>
+                                  updateVariant(idx, "stock", n ?? 0)
                                 }
                                 className="w-full px-3 py-2 text-sm border border-stone-200 rounded-lg focus:ring-1 focus:ring-yerba-500 focus:outline-none"
                                 placeholder="Ej: 50"
