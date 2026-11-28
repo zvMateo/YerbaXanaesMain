@@ -7,7 +7,20 @@ import { PaymentsSyncService } from './payments-sync.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CouponsService } from '../coupons/coupons.service';
 import { ShippingService } from '../shipping/shipping.service';
-import { OrderStatus } from '@prisma/client';
+import { CheckoutPricingService } from '../checkout/checkout-pricing.service';
+import { SettingsService } from '../settings/settings.service';
+import { OrderStatus, PaymentProvider, Prisma } from '@prisma/client';
+import { InventoryReservationService } from '../inventory/inventory-reservation.service';
+
+/** Todos los medios de pago habilitados — el estado por defecto de la tienda. */
+const ALL_PAYMENT_METHODS_ENABLED = {
+  paymentCash: true,
+  paymentTransfer: true,
+  paymentMercadoPago: true,
+  shippingEnabled: true,
+  shippingFlatRate: 1500,
+  freeShippingThreshold: 15000,
+};
 
 /**
  * TESTS DE INTEGRACIÓN: Payments Service - Stock Recovery & Race Conditions
@@ -22,17 +35,21 @@ describe('PaymentsService - Integration Tests', () => {
   let service: PaymentsService;
   let prismaService: PrismaService;
   let paymentsSyncService: PaymentsSyncService;
+  let pricingService: { quote: jest.Mock; quoteExistingOrder: jest.Mock };
+  let settingsService: { get: jest.Mock };
 
   beforeAll(async () => {
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         PaymentsService,
+        InventoryReservationService,
         {
           provide: PrismaService,
           useValue: {
             $transaction: jest.fn(),
             webhookLog: {
               create: jest.fn(),
+              delete: jest.fn(),
             },
             order: {
               findMany: jest.fn(),
@@ -92,17 +109,34 @@ describe('PaymentsService - Integration Tests', () => {
             getRates: jest.fn(),
           },
         },
+        {
+          provide: CheckoutPricingService,
+          useValue: {
+            quote: jest.fn(),
+            quoteExistingOrder: jest.fn(),
+          },
+        },
+        {
+          provide: SettingsService,
+          useValue: {
+            get: jest.fn(),
+          },
+        },
       ],
     }).compile();
 
     service = module.get<PaymentsService>(PaymentsService);
     prismaService = module.get<PrismaService>(PrismaService);
     paymentsSyncService = module.get<PaymentsSyncService>(PaymentsSyncService);
+    pricingService = module.get(CheckoutPricingService);
+    settingsService = module.get(SettingsService);
   });
 
   beforeEach(() => {
     jest.clearAllMocks();
     global.fetch = jest.fn() as any;
+    // Sin toggles apagados salvo que el test diga lo contrario.
+    settingsService.get.mockResolvedValue(ALL_PAYMENT_METHODS_ENABLED);
   });
 
   describe('Phase 1 - Payment Hardening', () => {
@@ -120,33 +154,19 @@ describe('PaymentsService - Integration Tests', () => {
       return `ts=${ts},v1=${hash}`;
     };
 
-    it('rechaza processCardPayment cuando el monto del cliente no coincide con el cálculo del servidor', async () => {
-      jest
-        .spyOn(prismaService.productVariant, 'findMany')
-        .mockResolvedValue([{ id: 'var-1', price: 100 }] as any);
-
-      const createPendingOrderSpy = jest
-        .spyOn<any, any>(service as any, 'createPendingOrder')
-        .mockResolvedValue({ id: 'order-1' });
-
-      await expect(
-        service.processCardPayment({
-          transaction_amount: 50,
-          token: 'tok_test',
-          description: 'Pago test',
-          installments: 1,
-          payment_method_id: 'visa',
-          payer: { email: 'test@yerba.com' },
-          orderItems: [{ variantId: 'var-1', quantity: 1 }],
-          shippingCost: 0,
-        }),
-      ).rejects.toThrow(BadRequestException);
-
-      expect(createPendingOrderSpy).not.toHaveBeenCalled();
-      expect(global.fetch).not.toHaveBeenCalled();
-    });
-
     it('rechaza processBrickPayment cuando el monto del cliente no coincide con el cálculo del servidor', async () => {
+      pricingService.quote.mockResolvedValue({
+        lines: [],
+        itemsSubtotal: 120,
+        shippingCost: 0,
+        shippingProvider: 'pickup',
+        freeShippingApplied: false,
+        couponCode: null,
+        couponId: null,
+        couponDiscount: 0,
+        couponError: null,
+        total: 120,
+      });
       jest
         .spyOn(prismaService.productVariant, 'findMany')
         .mockResolvedValue([{ id: 'var-1', price: 120 }] as any);
@@ -175,72 +195,67 @@ describe('PaymentsService - Integration Tests', () => {
       expect(global.fetch).not.toHaveBeenCalled();
     });
 
-    it('rechaza processBrickPayment cuando re-cotización detecta shipping cost distinto y cancela la orden', async () => {
-      // Setup: orden brick-init existente con shippingCost=100
+    it('no rechaza el pago a domicilio: la cotizacion del server es la unica', async () => {
+      // Antes, el server re-cotizaba y tomaba el minimo global de las tarifas
+      // de Correo. Como sucursal siempre sale mas barata que domicilio, todo
+      // pago a domicilio se rechazaba y la orden se cancelaba. Ahora la
+      // cotizacion sale de CheckoutPricingService, que filtra por tipo.
+      pricingService.quote.mockResolvedValue({
+        lines: [],
+        itemsSubtotal: 900,
+        shippingCost: 100,
+        shippingProvider: 'correo_argentino',
+        freeShippingApplied: false,
+        couponCode: null,
+        couponId: null,
+        couponDiscount: 0,
+        couponError: null,
+        total: 1000,
+      });
+
       jest.spyOn(prismaService.order, 'findUnique').mockResolvedValue({
-        id: 'order-shipping-mismatch',
+        id: 'order-domicilio',
         total: 1000,
         status: OrderStatus.PENDING,
         deletedAt: null,
-      } as any);
+      } as never);
 
-      jest
-        .spyOn(prismaService.productVariant, 'findMany')
-        .mockResolvedValue([{ id: 'var-1', price: 900 }] as any);
-
-      // Mock: shipping.getRates devuelve un costo significativamente distinto (50 vs 100)
-      const shippingService = (service as any).shipping as {
-        getRates: jest.Mock;
-      };
-      shippingService.getRates.mockResolvedValue({
-        rates: [
-          {
-            deliveredType: 'D',
-            productName: 'Correo Argentino Clasico',
-            price: 50,
-            deliveryTimeMin: '2',
-            deliveryTimeMax: '5',
-            label: 'A domicilio — $50',
-          },
-        ],
-        source: 'correo_argentino',
-        packageWeightGrams: 600,
-      });
-
-      // Spy: verificar que la cancelación se invoca con los args correctos
       const cancelSpy = jest
-        .spyOn<any, any>(service as any, 'cancelPendingOrderWithStockRestore')
-        .mockResolvedValue(true);
+        .spyOn<never, never>(
+          service as never,
+          'cancelPendingOrderWithStockRestore' as never,
+        )
+        .mockResolvedValue(true as never);
 
-      await expect(
-        service.processBrickPayment({
+      // Falla al llamar a Mercado Pago, que es despues del punto que importa.
+      await service
+        .processBrickPayment({
           selectedPaymentMethod: 'credit_card',
-          existingOrderId: 'order-shipping-mismatch',
+          existingOrderId: 'order-domicilio',
           formData: {
             token: 'tok_test',
             payment_method_id: 'visa',
-            transaction_amount: 1000, // 900 items + 100 shipping (cliente)
+            transaction_amount: 1000,
             installments: 1,
             payer: { email: 'test@yerba.com' },
           },
           customerName: 'Test User',
           orderItems: [{ variantId: 'var-1', quantity: 1 }],
-          shippingCost: 100,
           shippingProvider: 'correo_argentino',
           shippingZip: '5000',
+          shippingDeliveryType: 'D',
           deliveryType: 'shipping',
-        }),
-      ).rejects.toThrow(BadRequestException);
+        } as never)
+        .catch(() => undefined);
 
-      expect(cancelSpy).toHaveBeenCalledWith(
-        'order-shipping-mismatch',
+      // Puede cancelarse por el fallo de Mercado Pago, pero nunca por el
+      // motivo del bug: el desfasaje de envio ya no existe.
+      expect(cancelSpy).not.toHaveBeenCalledWith(
+        expect.anything(),
         'shipping_cost_changed',
-        undefined,
-        'PAYMENT_REJECTED',
+        expect.anything(),
+        expect.anything(),
       );
-      expect(global.fetch).not.toHaveBeenCalled();
-
-      // Restaurar spy para no contaminar tests siguientes
       cancelSpy.mockRestore();
     });
 
@@ -313,9 +328,9 @@ describe('PaymentsService - Integration Tests', () => {
       (prismaService.webhookLog.create as jest.Mock)
         .mockResolvedValueOnce({ id: 'log-1' })
         .mockRejectedValueOnce(
-          Object.assign(new Error('Unique constraint'), {
+          new Prisma.PrismaClientKnownRequestError('Unique constraint', {
             code: 'P2002',
-            name: 'PrismaClientKnownRequestError',
+            clientVersion: '6.2.1',
           }),
         );
 
@@ -361,6 +376,173 @@ describe('PaymentsService - Integration Tests', () => {
       expect(global.fetch).not.toHaveBeenCalled();
     });
 
+    it('procesa un reembolso de MP sobre una orden ya pagada', async () => {
+      const ts = String(Math.floor(Date.now() / 1000));
+      const requestId = 'req-refund-1';
+      const dataIdUrl = 'mp-pay-refund-1';
+      const signature = buildValidWebhookSignature(dataIdUrl, requestId, ts);
+
+      (global.fetch as jest.Mock).mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          id: 'mp-pay-refund-1',
+          external_reference: 'order-refund-1',
+          status: 'refunded',
+          status_detail: 'refunded',
+        }),
+      });
+
+      jest.spyOn(prismaService.order, 'findUnique').mockResolvedValue({
+        id: 'order-refund-1',
+        status: OrderStatus.PAID,
+        deletedAt: null,
+      } as any);
+
+      jest
+        .spyOn(paymentsSyncService, 'mapMercadoPagoStatus')
+        .mockReturnValue(OrderStatus.REFUNDED);
+
+      await service.handleWebhook({
+        body: {},
+        signature,
+        requestId,
+        dataIdUrl,
+        typeUrl: 'payment',
+      });
+
+      expect(
+        paymentsSyncService.updateOrderStatusWithAudit,
+      ).toHaveBeenCalledWith(
+        expect.objectContaining({
+          orderId: 'order-refund-1',
+          newStatus: OrderStatus.REFUNDED,
+          source: 'WEBHOOK_MERCADOPAGO',
+        }),
+      );
+    });
+
+    it('procesa un reembolso que llega por el tópico order', async () => {
+      const ts = String(Math.floor(Date.now() / 1000));
+      const requestId = 'req-refund-2';
+      const dataIdUrl = 'mp-order-refund-1';
+      const signature = buildValidWebhookSignature(dataIdUrl, requestId, ts);
+
+      (global.fetch as jest.Mock).mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          external_reference: 'order-refund-2',
+          status: 'refunded',
+          status_detail: 'refunded',
+          transactions: { payments: [{ id: 'mp-pay-refund-2' }] },
+        }),
+      });
+
+      jest.spyOn(prismaService.order, 'findUnique').mockResolvedValue({
+        id: 'order-refund-2',
+        status: OrderStatus.PAID,
+        deletedAt: null,
+      } as any);
+
+      jest
+        .spyOn(paymentsSyncService, 'mapMercadoPagoStatus')
+        .mockReturnValue(OrderStatus.REFUNDED);
+
+      await service.handleWebhook({
+        body: {},
+        signature,
+        requestId,
+        dataIdUrl,
+        typeUrl: 'order',
+      });
+
+      expect(
+        paymentsSyncService.updateOrderStatusWithAudit,
+      ).toHaveBeenCalledWith(
+        expect.objectContaining({
+          orderId: 'order-refund-2',
+          newStatus: OrderStatus.REFUNDED,
+        }),
+      );
+    });
+
+    it('sigue ignorando un webhook que confirma un pago ya registrado', async () => {
+      const ts = String(Math.floor(Date.now() / 1000));
+      const requestId = 'req-approved-dup';
+      const dataIdUrl = 'mp-pay-approved-1';
+      const signature = buildValidWebhookSignature(dataIdUrl, requestId, ts);
+
+      (global.fetch as jest.Mock).mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          id: 'mp-pay-approved-1',
+          external_reference: 'order-approved-1',
+          status: 'approved',
+          status_detail: 'accredited',
+        }),
+      });
+
+      jest.spyOn(prismaService.order, 'findUnique').mockResolvedValue({
+        id: 'order-approved-1',
+        status: OrderStatus.PAID,
+        deletedAt: null,
+      } as any);
+
+      jest
+        .spyOn(paymentsSyncService, 'mapMercadoPagoStatus')
+        .mockReturnValue(OrderStatus.PAID);
+
+      await service.handleWebhook({
+        body: {},
+        signature,
+        requestId,
+        dataIdUrl,
+        typeUrl: 'payment',
+      });
+
+      expect(
+        paymentsSyncService.updateOrderStatusWithAudit,
+      ).not.toHaveBeenCalled();
+    });
+
+    it('ignora un reembolso sobre una orden que ya estaba cancelada', async () => {
+      const ts = String(Math.floor(Date.now() / 1000));
+      const requestId = 'req-refund-cancelled';
+      const dataIdUrl = 'mp-pay-refund-3';
+      const signature = buildValidWebhookSignature(dataIdUrl, requestId, ts);
+
+      (global.fetch as jest.Mock).mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          id: 'mp-pay-refund-3',
+          external_reference: 'order-cancelled-1',
+          status: 'refunded',
+          status_detail: 'refunded',
+        }),
+      });
+
+      jest.spyOn(prismaService.order, 'findUnique').mockResolvedValue({
+        id: 'order-cancelled-1',
+        status: OrderStatus.CANCELLED,
+        deletedAt: null,
+      } as any);
+
+      jest
+        .spyOn(paymentsSyncService, 'mapMercadoPagoStatus')
+        .mockReturnValue(OrderStatus.REFUNDED);
+
+      await service.handleWebhook({
+        body: {},
+        signature,
+        requestId,
+        dataIdUrl,
+        typeUrl: 'payment',
+      });
+
+      expect(
+        paymentsSyncService.updateOrderStatusWithAudit,
+      ).not.toHaveBeenCalled();
+    });
+
     it('ignora webhook viejo cuando la orden ya está en estado terminal', async () => {
       const ts = String(Math.floor(Date.now() / 1000));
       const requestId = 'req-old-1';
@@ -384,14 +566,9 @@ describe('PaymentsService - Integration Tests', () => {
         deletedAt: null,
       } as any);
 
-      const mapStatusSpy = jest.spyOn(
-        paymentsSyncService,
-        'mapMercadoPagoStatus',
-      );
-      const updateAuditSpy = jest.spyOn(
-        paymentsSyncService,
-        'updateOrderStatusWithAudit',
-      );
+      jest
+        .spyOn(paymentsSyncService, 'mapMercadoPagoStatus')
+        .mockReturnValue(OrderStatus.CANCELLED);
 
       await service.handleWebhook({
         body: {},
@@ -401,8 +578,11 @@ describe('PaymentsService - Integration Tests', () => {
         typeUrl: 'order',
       });
 
-      expect(mapStatusSpy).not.toHaveBeenCalled();
-      expect(updateAuditSpy).not.toHaveBeenCalled();
+      // Un pago aprobado en MP no se cancela: si llega un 'cancelled' sobre una
+      // orden que ya cobramos, es un evento viejo o de otro intento de pago.
+      expect(
+        paymentsSyncService.updateOrderStatusWithAudit,
+      ).not.toHaveBeenCalled();
     });
 
     it.each([
@@ -465,11 +645,136 @@ describe('PaymentsService - Integration Tests', () => {
         ).resolves.toEqual({ status: 'ok' });
 
         expect(global.fetch).toHaveBeenCalledTimes(1);
-        expect(global.fetch).toHaveBeenCalledWith(expectedUrl, {
-          headers: { Authorization: 'Bearer test-token' },
-        });
+        expect(global.fetch).toHaveBeenCalledWith(
+          expectedUrl,
+          expect.objectContaining({
+            headers: { Authorization: 'Bearer test-token' },
+          }),
+        );
       },
     );
+
+    it('re-lanza y descarta el log de dedup cuando falla el procesamiento', async () => {
+      const ts = String(Math.floor(Date.now() / 1000));
+      const requestId = 'req-fail-1';
+      const dataIdUrl = 'mp-pay-fail-1';
+      const signature = buildValidWebhookSignature(dataIdUrl, requestId, ts);
+
+      (global.fetch as jest.Mock).mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          id: 'mp-pay-fail-1',
+          external_reference: 'order-fail-1',
+          status: 'approved',
+          status_detail: 'accredited',
+        }),
+      });
+
+      jest.spyOn(prismaService.order, 'findUnique').mockResolvedValue({
+        id: 'order-fail-1',
+        status: OrderStatus.PENDING,
+        deletedAt: null,
+      } as any);
+
+      jest
+        .spyOn(paymentsSyncService, 'mapMercadoPagoStatus')
+        .mockReturnValue(OrderStatus.PAID);
+
+      // Once y no mockRejectedValue: clearAllMocks no quita implementaciones,
+      // y un rechazo persistente romperia los tests que siguen.
+      jest
+        .spyOn(paymentsSyncService, 'updateOrderStatusWithAudit')
+        .mockRejectedValueOnce(new Error('base de datos caida'));
+
+      // Un 200 acá significa "procesado" y el pago queda sin acreditar.
+      await expect(
+        service.handleWebhook({
+          body: {},
+          signature,
+          requestId,
+          dataIdUrl,
+          typeUrl: 'payment',
+        }),
+      ).rejects.toThrow('base de datos caida');
+
+      // Sin borrar el log, el reintento de MP se descarta como duplicado.
+      expect(prismaService.webhookLog.delete).toHaveBeenCalledWith({
+        where: { requestId_type: { requestId, type: 'payment' } },
+      });
+    });
+
+    it('no toma un fallo de base cualquiera como webhook duplicado', async () => {
+      const ts = String(Math.floor(Date.now() / 1000));
+      const requestId = 'req-dberr-1';
+      const dataIdUrl = 'mp-pay-dberr-1';
+      const signature = buildValidWebhookSignature(dataIdUrl, requestId, ts);
+
+      (prismaService.webhookLog.create as jest.Mock).mockRejectedValueOnce(
+        new Error('connection pool agotado'),
+      );
+
+      await expect(
+        service.handleWebhook({
+          body: {},
+          signature,
+          requestId,
+          dataIdUrl,
+          typeUrl: 'payment',
+        }),
+      ).rejects.toThrow('connection pool agotado');
+
+      expect(global.fetch).not.toHaveBeenCalled();
+    });
+
+    it('re-lanza cuando Mercado Pago responde 5xx al consultar el pago', async () => {
+      const ts = String(Math.floor(Date.now() / 1000));
+      const requestId = 'req-mp500-1';
+      const dataIdUrl = 'mp-pay-500';
+      const signature = buildValidWebhookSignature(dataIdUrl, requestId, ts);
+
+      (global.fetch as jest.Mock).mockResolvedValue({
+        ok: false,
+        status: 503,
+        json: async () => ({}),
+      });
+
+      await expect(
+        service.handleWebhook({
+          body: {},
+          signature,
+          requestId,
+          dataIdUrl,
+          typeUrl: 'payment',
+        }),
+      ).rejects.toThrow();
+
+      expect(prismaService.webhookLog.delete).toHaveBeenCalled();
+    });
+
+    it('no pide reintento cuando Mercado Pago responde 404', async () => {
+      const ts = String(Math.floor(Date.now() / 1000));
+      const requestId = 'req-mp404-1';
+      const dataIdUrl = 'mp-pay-404';
+      const signature = buildValidWebhookSignature(dataIdUrl, requestId, ts);
+
+      (global.fetch as jest.Mock).mockResolvedValue({
+        ok: false,
+        status: 404,
+        json: async () => ({}),
+      });
+
+      // El pago no existe o no es de esta cuenta: reintentar no cambia nada.
+      const res = await service.handleWebhook({
+        body: {},
+        signature,
+        requestId,
+        dataIdUrl,
+        typeUrl: 'payment',
+      });
+
+      expect(res).toEqual({ status: 'ok' });
+      expect(prismaService.webhookLog.delete).not.toHaveBeenCalled();
+    });
   });
 
   describe('brick-init - Rate limit por email (PENDING)', () => {
@@ -633,6 +938,34 @@ describe('PaymentsService - Integration Tests', () => {
 
       expect(result.data.failed).toBeGreaterThan(0);
       expect(result.data.checked).toBe(2);
+    });
+
+    it('incluye los carritos con notes en null al buscar ordenes abandonadas', async () => {
+      jest.spyOn(prismaService.order, 'findMany').mockResolvedValueOnce([]);
+
+      await service.cleanupExpiredPendingOrders();
+
+      const where = (prismaService.order.findMany as jest.Mock).mock.calls[0][0]
+        .where;
+      // La rama del carrito abandonado: MP sin pago asociado y sin exigir que
+      // notes empiece con el prefijo de los links de pago.
+      const cartBranch = where.OR.find(
+        (branch: any) =>
+          branch.paymentProvider === PaymentProvider.MERCADOPAGO &&
+          branch.mpPaymentId === null &&
+          branch.notes === undefined,
+      );
+
+      expect(cartBranch).toBeDefined();
+      // notes es nullable. Un NOT pelado se traduce a NOT (notes LIKE '...'),
+      // que Postgres evalua como NULL cuando notes es NULL y descarta la fila:
+      // justo el carrito abandonado normal, que nunca trae nota.
+      expect(cartBranch.OR).toEqual(
+        expect.arrayContaining([
+          { notes: null },
+          { NOT: { notes: { startsWith: 'Link de pago' } } },
+        ]),
+      );
     });
   });
 
@@ -832,6 +1165,157 @@ describe('PaymentsService - Integration Tests', () => {
     });
   });
 
+  describe('offlineCheckout', () => {
+    it('rechaza CASH si deliveryType no es pickup', async () => {
+      await expect(
+        service.offlineCheckout({
+          customerEmail: 'test@yerba.com',
+          customerName: 'Test',
+          orderItems: [{ variantId: 'var-1', quantity: 1 }],
+          paymentProvider: 'CASH',
+          deliveryType: 'shipping',
+        } as any),
+      ).rejects.toThrow(BadRequestException);
+
+      expect(prismaService.order.create).not.toHaveBeenCalled();
+      expect(prismaService.order.update).not.toHaveBeenCalled();
+    });
+
+    it('cobra el total de los items persistidos al reutilizar una orden', async () => {
+      (prismaService.order.count as jest.Mock).mockResolvedValue(0);
+      (prismaService.order.findUnique as jest.Mock).mockResolvedValue({
+        id: 'order-1',
+        total: 109000,
+        status: OrderStatus.PENDING,
+        deletedAt: null,
+        customerEmail: 'cliente@yerba.com',
+        shippingCost: 9000,
+        items: [{ variantId: 'var-1', quantity: 10, price: 10000 }],
+      });
+      (prismaService.order.update as jest.Mock).mockResolvedValue({
+        id: 'order-1',
+        total: 109000,
+      });
+      pricingService.quoteExistingOrder.mockResolvedValue({
+        itemsSubtotal: 100000,
+        shippingCost: 9000,
+        couponId: null,
+        couponDiscount: 0,
+        couponError: null,
+        total: 109000,
+      });
+
+      await service.offlineCheckout({
+        existingOrderId: 'order-1',
+        customerEmail: 'cliente@yerba.com',
+        customerName: 'Cliente',
+        // Intento de fraude: un solo item en el body.
+        orderItems: [{ variantId: 'var-1', quantity: 1 }],
+        paymentProvider: 'CASH',
+        deliveryType: 'pickup',
+      } as any);
+
+      expect(pricingService.quote).not.toHaveBeenCalled();
+      const update = (prismaService.order.update as jest.Mock).mock.calls[0][0];
+      expect(update.data.total).toBe(109000);
+    });
+
+    it('getTransferInfo sin env devuelve transferInstructions null', () => {
+      expect(service.getTransferInfo()).toEqual({
+        transferInstructions: null,
+        test: false,
+      });
+    });
+  });
+
+  describe('toggles de medios de pago', () => {
+    const cashOrder = {
+      customerEmail: 'test@yerba.com',
+      customerName: 'Test',
+      orderItems: [{ variantId: 'var-1', quantity: 1 }],
+      paymentProvider: 'CASH',
+      deliveryType: 'pickup',
+    };
+
+    const transferOrder = { ...cashOrder, paymentProvider: 'TRANSFER' };
+
+    const brickOrder = {
+      customerEmail: 'test@yerba.com',
+      customerName: 'Test',
+      orderItems: [{ variantId: 'var-1', quantity: 1 }],
+      deliveryType: 'pickup',
+    };
+
+    it('rechaza efectivo cuando está deshabilitado en la configuración', async () => {
+      settingsService.get.mockResolvedValue({
+        ...ALL_PAYMENT_METHODS_ENABLED,
+        paymentCash: false,
+      });
+
+      await expect(service.offlineCheckout(cashOrder as any)).rejects.toThrow(
+        'El pago en efectivo no está disponible',
+      );
+
+      expect(prismaService.order.create).not.toHaveBeenCalled();
+    });
+
+    it('rechaza transferencia cuando está deshabilitada en la configuración', async () => {
+      settingsService.get.mockResolvedValue({
+        ...ALL_PAYMENT_METHODS_ENABLED,
+        paymentTransfer: false,
+      });
+
+      await expect(
+        service.offlineCheckout(transferOrder as any),
+      ).rejects.toThrow('El pago por transferencia no está disponible');
+
+      expect(prismaService.order.create).not.toHaveBeenCalled();
+    });
+
+    it('rechaza brick-init cuando Mercado Pago está deshabilitado', async () => {
+      settingsService.get.mockResolvedValue({
+        ...ALL_PAYMENT_METHODS_ENABLED,
+        paymentMercadoPago: false,
+      });
+
+      await expect(service.brickInit(brickOrder as any)).rejects.toThrow(
+        'El pago con Mercado Pago no está disponible',
+      );
+
+      expect(pricingService.quote).not.toHaveBeenCalled();
+      expect(prismaService.order.create).not.toHaveBeenCalled();
+    });
+
+    it('rechaza el Payment Brick cuando Mercado Pago está deshabilitado', async () => {
+      settingsService.get.mockResolvedValue({
+        ...ALL_PAYMENT_METHODS_ENABLED,
+        paymentMercadoPago: false,
+      });
+
+      await expect(
+        service.processBrickPayment({
+          ...brickOrder,
+          selectedPaymentMethod: 'credit_card',
+          formData: { transaction_amount: 1000 },
+        } as any),
+      ).rejects.toThrow('El pago con Mercado Pago no está disponible');
+
+      expect(pricingService.quote).not.toHaveBeenCalled();
+      expect(prismaService.order.create).not.toHaveBeenCalled();
+    });
+
+    it('deja pasar efectivo cuando está habilitado', async () => {
+      // Con el toggle en true el flujo avanza hasta la cotización, que en este
+      // test falla por otro motivo. Lo que importa es que el guard no cortó.
+      (prismaService.order.count as jest.Mock).mockResolvedValue(0);
+      pricingService.quote.mockRejectedValue(new Error('corte deliberado'));
+
+      await expect(service.offlineCheckout(cashOrder as any)).rejects.toThrow(
+        'corte deliberado',
+      );
+    });
+  });
+
   describe('AdminGuard Integration', () => {
     it('debería rechazar requests sin admin role', () => {
       // Este test se ejecutaría en el nivel del controller
@@ -840,6 +1324,254 @@ describe('PaymentsService - Integration Tests', () => {
       // y se esperaría un 403 Forbidden
 
       expect(true).toBe(true); // Placeholder para verificación manual en e2e
+    });
+  });
+
+  describe('pricing centralizado', () => {
+    it('brickInit persiste el envio cotizado por el server, no el del cliente', async () => {
+      pricingService.quote.mockResolvedValue({
+        lines: [
+          {
+            variantId: 'var-1',
+            quantity: 1,
+            unitPrice: 10000,
+            lineTotal: 10000,
+            productName: 'Yerba',
+          },
+        ],
+        itemsSubtotal: 10000,
+        shippingCost: 9000,
+        shippingProvider: 'correo_argentino',
+        freeShippingApplied: false,
+        couponCode: null,
+        couponId: null,
+        couponDiscount: 0,
+        couponError: null,
+        total: 19000,
+      });
+
+      const createSpy = jest
+        .spyOn(
+          service as unknown as {
+            createPendingOrder: (p: unknown) => Promise<unknown>;
+          },
+          'createPendingOrder',
+        )
+        .mockResolvedValue({ id: 'order-1', total: 19000, status: 'PENDING' });
+
+      (prismaService.order.count as jest.Mock).mockResolvedValue(0);
+      (prismaService.productVariant.findMany as jest.Mock).mockResolvedValue(
+        [],
+      );
+
+      // La creacion de la preferencia en Mercado Pago falla sin credenciales
+      // reales; lo que verificamos ya ocurrio antes de ese punto. Se rechaza
+      // explicitamente porque el SDK 3.x reintenta con backoff y el test
+      // venceria por timeout en vez de fallar rapido.
+      jest
+        .spyOn(
+          (
+            service as unknown as {
+              preferenceClient: { create: () => Promise<unknown> };
+            }
+          ).preferenceClient,
+          'create',
+        )
+        .mockRejectedValueOnce(new Error('sin credenciales de MP en tests'));
+
+      await service
+        .brickInit({
+          orderItems: [{ variantId: 'var-1', quantity: 1 }],
+          customerEmail: 'test@example.com',
+          deliveryType: 'shipping',
+          shippingDeliveryType: 'D',
+          shippingZip: '5000',
+          shippingCost: 0, // el cliente intenta envio gratis
+        } as never)
+        .catch(() => undefined);
+
+      const created = createSpy.mock.calls[0][0] as {
+        shippingCost: number;
+        totalAmount: number;
+      };
+      expect(created.shippingCost).toBe(9000);
+      expect(created.totalAmount).toBe(19000);
+
+      createSpy.mockRestore();
+    });
+  });
+
+  describe('existingOrderId — orden ya persistida', () => {
+    /** Orden creada por brick-init: 10 unidades a $10.000 + $9.000 de envio. */
+    const persistedOrder = {
+      id: 'order-1',
+      total: 109000,
+      status: OrderStatus.PENDING,
+      deletedAt: null,
+      customerEmail: 'cliente@example.com',
+      shippingCost: 9000,
+      items: [{ variantId: 'var-1', quantity: 10, price: 10000 }],
+    };
+
+    /** Cotizacion de la orden persistida, sin cupon. */
+    const persistedQuote = {
+      itemsSubtotal: 100000,
+      shippingCost: 9000,
+      couponId: null,
+      couponDiscount: 0,
+      couponError: null,
+      total: 109000,
+    };
+
+    /** Body del Brick con un solo item: el intento de fraude. */
+    const tamperedDto = (overrides: Record<string, unknown> = {}) => ({
+      selectedPaymentMethod: 'credit_card',
+      existingOrderId: 'order-1',
+      orderItems: [{ variantId: 'var-1', quantity: 1 }],
+      deliveryType: 'shipping',
+      formData: {
+        token: 'card-token',
+        payment_method_id: 'visa',
+        installments: 1,
+        transaction_amount: 109000,
+        payer: { email: 'cliente@example.com' },
+      },
+      ...overrides,
+    });
+
+    const mockApprovedPayment = () => {
+      (global.fetch as jest.Mock).mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          id: 123456,
+          status: 'approved',
+          status_detail: 'accredited',
+        }),
+      });
+    };
+
+    beforeEach(() => {
+      (prismaService.order.findUnique as jest.Mock).mockResolvedValue(
+        persistedOrder,
+      );
+      (prismaService.order.update as jest.Mock).mockResolvedValue(
+        persistedOrder,
+      );
+      pricingService.quoteExistingOrder.mockResolvedValue(persistedQuote);
+      // Si el body llegara a cotizarse, el total seria el de un solo item.
+      pricingService.quote.mockResolvedValue({
+        lines: [],
+        itemsSubtotal: 10000,
+        shippingCost: 9000,
+        shippingProvider: 'correo_argentino',
+        freeShippingApplied: false,
+        couponCode: null,
+        couponId: null,
+        couponDiscount: 0,
+        couponError: null,
+        total: 19000,
+      });
+    });
+
+    it('rechaza reutilizar la orden de otro comprador', async () => {
+      const cancelSpy = jest
+        .spyOn(service, 'cancelPendingOrderWithStockRestore')
+        .mockResolvedValue(undefined as never);
+
+      await expect(
+        service.processBrickPayment(
+          tamperedDto({
+            formData: {
+              token: 'card-token',
+              payment_method_id: 'visa',
+              installments: 1,
+              transaction_amount: 109000,
+              payer: { email: 'atacante@example.com' },
+            },
+          }) as never,
+        ),
+      ).rejects.toThrow(/no corresponde/i);
+
+      expect(global.fetch).not.toHaveBeenCalled();
+      // Rechazar no puede destruir la orden de la victima.
+      expect(cancelSpy).not.toHaveBeenCalled();
+      cancelSpy.mockRestore();
+    });
+
+    it('cobra el total de los items persistidos, ignorando los del body', async () => {
+      mockApprovedPayment();
+
+      await service.processBrickPayment(tamperedDto() as never);
+
+      const mpCall = (global.fetch as jest.Mock).mock.calls.find((c) =>
+        String(c[0]).includes('/v1/payments'),
+      );
+      const body = JSON.parse(mpCall[1].body);
+      expect(body.transaction_amount).toBe(109000);
+      // El body del cliente no puede redefinir que se esta comprando.
+      expect(pricingService.quote).not.toHaveBeenCalled();
+    });
+
+    it('rechaza si el monto confirmado por el comprador no coincide con la orden', async () => {
+      const cancelSpy = jest
+        .spyOn(service, 'cancelPendingOrderWithStockRestore')
+        .mockResolvedValue(undefined as never);
+
+      await expect(
+        service.processBrickPayment(
+          tamperedDto({
+            formData: {
+              token: 'card-token',
+              payment_method_id: 'visa',
+              installments: 1,
+              transaction_amount: 19000,
+              payer: { email: 'cliente@example.com' },
+            },
+          }) as never,
+        ),
+      ).rejects.toThrow(BadRequestException);
+
+      expect(global.fetch).not.toHaveBeenCalled();
+      expect(cancelSpy).not.toHaveBeenCalled();
+      cancelSpy.mockRestore();
+    });
+
+    it('aplica el cupon del paso de pago sobre el total persistido', async () => {
+      pricingService.quoteExistingOrder.mockResolvedValue({
+        ...persistedQuote,
+        couponId: 'cup-1',
+        couponDiscount: 10000,
+        total: 99000,
+      });
+      (prismaService.$transaction as jest.Mock).mockImplementation(
+        async (cb: (tx: unknown) => Promise<unknown>) => cb({}),
+      );
+      mockApprovedPayment();
+
+      await service.processBrickPayment(
+        tamperedDto({
+          couponCode: 'BIENVENIDO',
+          orderItems: [{ variantId: 'var-1', quantity: 10 }],
+          formData: {
+            token: 'card-token',
+            payment_method_id: 'visa',
+            installments: 1,
+            transaction_amount: 99000,
+            payer: { email: 'cliente@example.com' },
+          },
+        }) as never,
+      );
+
+      const mpCall = (global.fetch as jest.Mock).mock.calls.find((c) =>
+        String(c[0]).includes('/v1/payments'),
+      );
+      expect(JSON.parse(mpCall[1].body).transaction_amount).toBe(99000);
+
+      // La orden queda con el total que se cobro, no con el previo al cupon.
+      const totalUpdate = (
+        prismaService.order.update as jest.Mock
+      ).mock.calls.find((c) => c[0]?.data?.total !== undefined);
+      expect(totalUpdate[0].data.total).toBe(99000);
     });
   });
 });

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { useForm, FormProvider } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -9,6 +9,15 @@ import {
   CheckoutFormData,
 } from "@/schemas/checkout-schema";
 import { useCartStore } from "@/stores/cart-store";
+import { useCheckoutQuote } from "@/hooks/use-checkout-quote";
+import {
+  CHECKOUT_STORAGE_KEY,
+  CHECKOUT_STEP_KEY,
+  cartFingerprint,
+  clearCheckoutStorage,
+  readCheckoutOrder,
+  writeCheckoutOrder,
+} from "@/lib/checkout-storage";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 import {
@@ -26,6 +35,7 @@ import { PersonalInfoStep } from "./checkout-steps/personal-info-step";
 import { DeliveryMethodStep } from "./checkout-steps/delivery-method-step";
 import { DeliveryDetailsStep } from "./checkout-steps/delivery-details-step";
 import { OrderSummary } from "./checkout-steps/order-summary";
+import { PaymentMethodSelector } from "@/components/checkout/payment-method-selector";
 
 const PaymentBrick = dynamic(
   () =>
@@ -118,14 +128,14 @@ function CouponInput({ total }: { total: number }) {
             }}
             onKeyDown={(e) => e.key === "Enter" && apply()}
             placeholder="¿Tenés un cupón?"
-            className="w-full pl-9 pr-4 py-2.5 border border-stone-200 rounded-xl focus:ring-2 focus:ring-yerba-500 focus:outline-none text-sm"
+            className="w-full min-h-11 pl-9 pr-4 py-2.5 border border-stone-200 rounded-xl focus:ring-2 focus:ring-palm focus:outline-none text-base"
           />
         </div>
         <button
           type="button"
           onClick={apply}
           disabled={loading || !code.trim()}
-          className="px-4 py-2.5 bg-stone-900 text-white rounded-xl text-sm font-medium hover:bg-stone-800 disabled:opacity-50 transition-colors flex items-center gap-1.5"
+          className="inline-flex min-h-11 items-center gap-1.5 px-4 py-2.5 bg-shadow text-cream rounded-xl text-sm font-medium hover:bg-shadow/90 disabled:opacity-50 transition-colors"
         >
           {loading ? (
             <Loader2 className="h-4 w-4 animate-spin" />
@@ -151,12 +161,12 @@ const steps = [
   { id: "payment", label: "Pago", number: 4 },
 ];
 
-const CHECKOUT_STORAGE_KEY = "yerbaxanaes-checkout-data";
-const CHECKOUT_STEP_KEY = "yerbaxanaes-checkout-step";
-
 export function CheckoutForm() {
   const [currentStep, setCurrentStep] = useState(0);
   const [isValidatingStock, setIsValidatingStock] = useState(false);
+  // El Brick avisa mientras crea la orden. Volver atrás en ese hueco dispara
+  // un segundo brick-init cuando el comprador vuelve a entrar.
+  const [isBrickInitializing, setIsBrickInitializing] = useState(false);
   const [stockErrors, setStockErrors] = useState<
     Array<{ product: string; message: string }>
   >([]);
@@ -168,6 +178,10 @@ export function CheckoutForm() {
 
   const { items, clearCart } = useCartStore();
   const router = useRouter();
+
+  // Identidad del carrito actual, para no reusar una orden de otro carrito.
+  const cartKey = useMemo(() => cartFingerprint(items), [items]);
+  const orderRestoredRef = useRef(false);
 
   const total = useMemo(() => {
     return items.reduce((sum, item) => {
@@ -190,7 +204,52 @@ export function CheckoutForm() {
     },
   });
 
-  const { trigger, watch, reset, getValues, register } = methods;
+  const { trigger, watch, reset, getValues, register, setValue } = methods;
+
+  // Cotización autoritativa. El server decide envío, descuento y total; acá
+  // solo se muestran. Los campos vacíos van como undefined porque el DTO
+  // valida formato en cuanto vienen presentes.
+  const watchedDeliveryType = watch("deliveryType");
+  const watchedShippingDeliveryType = watch("shippingDeliveryType");
+  const watchedZip = watch("zipCode");
+  const watchedShippingProductName = watch("shippingProductName");
+  const watchedCouponCode = watch("couponCode");
+
+  const quote = useCheckoutQuote(
+    items.length > 0
+      ? {
+          orderItems: items.map((item) => ({
+            variantId: item.variantId,
+            quantity: item.quantity,
+          })),
+          deliveryType:
+            watchedDeliveryType === "pickup" ? "pickup" : "shipping",
+          shippingDeliveryType:
+            watchedShippingDeliveryType === "D" ||
+            watchedShippingDeliveryType === "S"
+              ? watchedShippingDeliveryType
+              : undefined,
+          // Solo un CP completo: mandar "5" mientras el comprador tipea da
+          // 400 y dispara una cotización por tecla.
+          shippingZip: /^\d{4,8}$/.test(watchedZip ?? "")
+            ? watchedZip
+            : undefined,
+          shippingProductName: watchedShippingProductName || undefined,
+          couponCode: watchedCouponCode || undefined,
+        }
+      : null,
+  );
+
+  // El cupón lo valida el server dentro de la cotización. Si lo rechaza, se
+  // avisa y se limpia, en vez de dejar un descuento fantasma en pantalla que
+  // después hace fallar el cobro.
+  const quotedCouponError = quote.data?.couponError ?? null;
+  useEffect(() => {
+    if (!quotedCouponError) return;
+    toast.error("Cupón rechazado", { description: quotedCouponError });
+    setValue("couponCode", undefined);
+    setValue("couponDiscount", 0);
+  }, [quotedCouponError, setValue]);
 
   // Restaurar datos del localStorage
   useEffect(() => {
@@ -199,7 +258,25 @@ export function CheckoutForm() {
       const savedStep = localStorage.getItem(CHECKOUT_STEP_KEY);
       if (savedData) {
         const parsed = JSON.parse(savedData) as Partial<CheckoutFormData>;
-        reset({ ...parsed, paymentMethod: "mercadopago" });
+        const restoredMethod = parsed.paymentMethod;
+        const allowed = new Set<CheckoutFormData["paymentMethod"]>([
+          "mercadopago",
+          "transfer",
+          "cash",
+        ]);
+        const paymentMethod: CheckoutFormData["paymentMethod"] =
+          restoredMethod && allowed.has(restoredMethod)
+            ? restoredMethod
+            : "mercadopago";
+        const deliveryType = parsed.deliveryType === "pickup" ? "pickup" : "shipping";
+        reset({
+          ...parsed,
+          deliveryType,
+          paymentMethod:
+            paymentMethod === "cash" && deliveryType !== "pickup"
+              ? "mercadopago"
+              : paymentMethod,
+        });
       }
       if (savedStep) {
         const step = parseInt(savedStep, 10);
@@ -209,6 +286,20 @@ export function CheckoutForm() {
       // Error no crítico — continúa sin datos guardados
     }
   }, [reset]);
+
+  // Restaurar la orden PENDING ya creada. Es lo que evita que un F5 en el paso
+  // de pago cree una segunda orden y descuente el stock otra vez. Se intenta
+  // una sola vez, y recién cuando el carrito hidrató: sin ítems la huella no
+  // coincide con ninguna y descartaría una orden buena.
+  useEffect(() => {
+    if (orderRestoredRef.current || items.length === 0) return;
+    orderRestoredRef.current = true;
+
+    const saved = readCheckoutOrder(cartKey);
+    if (!saved) return;
+    setBrickOrderId(saved.orderId);
+    setBrickPreferenceId(saved.preferenceId);
+  }, [items.length, cartKey]);
 
   // Persistir datos en localStorage
   useEffect(() => {
@@ -222,11 +313,6 @@ export function CheckoutForm() {
     });
     return () => subscription.unsubscribe();
   }, [watch, currentStep]);
-
-  const clearStoredData = () => {
-    localStorage.removeItem(CHECKOUT_STORAGE_KEY);
-    localStorage.removeItem(CHECKOUT_STEP_KEY);
-  };
 
   // Watches usados para lógica de navegación
   const deliveryType = watch("deliveryType");
@@ -367,7 +453,7 @@ export function CheckoutForm() {
         </h2>
         <button
           onClick={() => router.push("/productos")}
-          className="bg-yerba-600 text-white px-6 py-3 rounded-full mt-4"
+          className="bg-palm text-white min-h-11 px-6 py-3 rounded-full mt-4"
         >
           Ver Productos
         </button>
@@ -376,10 +462,12 @@ export function CheckoutForm() {
   }
 
   const selectedPaymentMethod = watch("paymentMethod");
-  const shippingCost = watch("shippingCost") ?? 0;
-  const couponDiscount = watch("couponDiscount") ?? 0;
-  // Monto final para el Payment Brick: items + envío - descuento
-  const brickAmount = Math.max(0, total + shippingCost - couponDiscount);
+  // Envío, descuento y total salen de la cotización del server. El formulario
+  // ya no suma nada: sumar acá y cobrar allá era lo que hacía que el Brick
+  // rechazara el pago por diferencia de centavos.
+  const shippingCost = quote.data?.shippingCost ?? 0;
+  const couponDiscount = quote.data?.couponDiscount ?? 0;
+  const brickAmount = quote.data?.total ?? 0;
 
   // Label del botón Continuar — cambia cuando es pickup en step 1
   const continueLabel =
@@ -416,7 +504,7 @@ export function CheckoutForm() {
             Cuando es pickup, el step "details" se ve muted con guión
             en lugar de número y label tachado.
         */}
-        <div className="mb-8 flex justify-between">
+        <div className="mb-8 grid grid-cols-4 gap-1 sm:flex sm:justify-between">
           {steps.map((step, index) => {
             const isSkipped = step.id === "details" && isPickup;
             const isCompleted = !isSkipped && index < currentStep;
@@ -431,7 +519,7 @@ export function CheckoutForm() {
                 }
               >
                 <div
-                  className={`w-10 h-10 rounded-full flex items-center justify-center font-bold transition-colors ${
+                  className={`h-10 w-10 sm:h-11 sm:w-11 rounded-full flex items-center justify-center font-bold transition-colors ${
                     isSkipped
                       ? "bg-stone-100 text-stone-400 border border-dashed border-stone-300"
                       : isActive || isCompleted
@@ -442,7 +530,7 @@ export function CheckoutForm() {
                   {isSkipped ? "—" : isCompleted ? "✓" : step.number}
                 </div>
                 <span
-                  className={`text-xs mt-2 ${
+                  className={`mt-2 max-w-full truncate text-[11px] sm:text-xs ${
                     isSkipped
                       ? "text-stone-400 line-through decoration-stone-300"
                       : "text-stone-700"
@@ -455,7 +543,7 @@ export function CheckoutForm() {
           })}
         </div>
 
-        <div className="bg-white rounded-2xl shadow-lg p-6">
+        <div className="bg-card rounded-2xl shadow-lg p-4 sm:p-6 overflow-x-clip">
           <AnimatePresence mode="wait">
             <motion.div
               key={currentStep}
@@ -467,7 +555,34 @@ export function CheckoutForm() {
               {currentStep === 0 && <PersonalInfoStep />}
               {currentStep === 1 && <DeliveryMethodStep />}
               {currentStep === 2 && <DeliveryDetailsStep />}
-              {currentStep === 3 && (
+              {/* Sin cotización no se cobra: el Brick arrancaría con monto 0
+                  y Mercado Pago rechazaría el pago. */}
+              {currentStep === 3 && !quote.data && (
+                <div className="py-12 text-center">
+                  {quote.isError ? (
+                    <div className="space-y-3">
+                      <AlertTriangle className="mx-auto h-6 w-6 text-red-600" />
+                      <p className="text-sm text-stone-700">
+                        No pudimos calcular el total de tu pedido.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => void quote.refetch()}
+                        className="inline-flex min-h-11 items-center justify-center px-6 py-3 bg-terra text-shadow rounded-full hover:bg-terra/90"
+                      >
+                        Reintentar
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="flex items-center justify-center gap-2 text-stone-500">
+                      <Loader2 className="h-5 w-5 animate-spin" />
+                      Calculando el total…
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {currentStep === 3 && quote.data && (
                 <div className="lg:grid lg:grid-cols-3 lg:gap-6">
                   {/* MOBILE: resumen colapsable arriba (hidden en lg+) */}
                   <div className="lg:hidden mb-6">
@@ -489,11 +604,24 @@ export function CheckoutForm() {
                           {...register("notes")}
                           rows={2}
                           placeholder="¿Alguna instrucción especial? Ej: Tocar timbre, dejar en portería…"
-                          className="w-full px-3 py-2 text-sm border border-stone-200 rounded-lg focus:ring-2 focus:ring-yerba-500 focus:border-transparent transition-all resize-none bg-white"
+                          className="w-full min-h-11 px-3 py-2 text-base border border-stone-200 rounded-lg focus:ring-2 focus:ring-palm focus:border-transparent transition-all resize-none bg-white"
                         />
                       </div>
-                      <CouponInput total={total} />
+                      <CouponInput total={quote.data.itemsSubtotal} />
                     </div>
+
+                    <PaymentMethodSelector
+                      amount={brickAmount}
+                      isPickup={isPickup}
+                      existingOrderId={brickOrderId}
+                      onOfflineSuccess={({ orderId, method }) => {
+                        clearCheckoutStorage();
+                        clearCart();
+                        router.push(
+                          `/checkout/success?orderId=${orderId}&method=${method}`,
+                        );
+                      }}
+                    />
 
                     {/* Payment Brick: Mercado Pago — protagonista visual */}
                     {selectedPaymentMethod === "mercadopago" && (
@@ -508,13 +636,22 @@ export function CheckoutForm() {
                           onInit={({ orderId, preferenceId }) => {
                             setBrickOrderId(orderId);
                             setBrickPreferenceId(preferenceId);
+                            // Se persiste acá y no en un efecto para congelar
+                            // el carrito exacto que originó esta orden.
+                            writeCheckoutOrder({
+                              orderId,
+                              preferenceId,
+                              cartFingerprint: cartKey,
+                              savedAt: Date.now(),
+                            });
                           }}
+                          onInitializingChange={setIsBrickInitializing}
                           onGoToDelivery={() => {
                             // Si es pickup volvemos al método; si no al detalle
                             setCurrentStep(isPickup ? 1 : 2);
                           }}
                           onSuccess={({ orderId }) => {
-                            clearStoredData();
+                            clearCheckoutStorage();
                             clearCart();
                             router.push(`/checkout/success?orderId=${orderId}`);
                           }}
@@ -540,11 +677,13 @@ export function CheckoutForm() {
           </AnimatePresence>
 
           {/* Botones de navegación */}
-          <div className="flex justify-between mt-8 pt-6 border-t border-stone-200">
+          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-between mt-8 pt-6 border-t border-stone-200">
             <button
               onClick={handleBack}
-              disabled={currentStep === 0 || isValidatingStock}
-              className="px-6 py-3 text-stone-600 disabled:opacity-50"
+              disabled={
+                currentStep === 0 || isValidatingStock || isBrickInitializing
+              }
+              className="inline-flex min-h-11 items-center justify-center px-6 py-3 text-shadow/70 disabled:opacity-50"
             >
               {currentStep === 0 ? "Cancelar" : "Volver"}
             </button>
@@ -552,13 +691,13 @@ export function CheckoutForm() {
             {currentStep < steps.length - 1 ? (
               <button
                 onClick={handleNext}
-                disabled={isValidatingStock}
-                className="px-8 py-3 bg-yerba-600 text-white rounded-full hover:bg-yerba-700 disabled:opacity-50 flex items-center gap-2"
+                disabled={isValidatingStock || quote.isFetching}
+                className="inline-flex min-h-11 items-center justify-center gap-2 px-8 py-3 bg-terra text-shadow rounded-full hover:bg-terra/90 disabled:opacity-50"
               >
-                {isValidatingStock ? (
+                {isValidatingStock || quote.isFetching ? (
                   <>
                     <Loader2 className="animate-spin w-5 h-5" />
-                    Validando...
+                    {isValidatingStock ? "Validando..." : "Calculando..."}
                   </>
                 ) : (
                   continueLabel
@@ -591,7 +730,13 @@ export function CheckoutForm() {
             )}
             <div className="flex justify-between font-bold text-lg pt-2 border-t border-stone-200">
               <span>Total</span>
-              <span>${brickAmount.toLocaleString("es-AR")}</span>
+              {quote.data ? (
+                <span>${brickAmount.toLocaleString("es-AR")}</span>
+              ) : (
+                <span className="text-stone-400 font-normal text-base">
+                  Calculando…
+                </span>
+              )}
             </div>
           </div>
         )}

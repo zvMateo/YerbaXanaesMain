@@ -6,25 +6,41 @@ import {
   NotFoundException,
   HttpException,
   HttpStatus,
+  ServiceUnavailableException,
   OnModuleInit,
   OnModuleDestroy,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import * as crypto from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
-import { CreateOrderPaymentDto } from './dto/create-order-payment.dto';
 import { CreateBrickPaymentDto } from './dto/create-brick-payment.dto';
 import { BrickInitDto } from './dto/brick-init.dto';
-import { OrderStatus, PaymentProvider, Prisma } from '@prisma/client';
+import { OfflineCheckoutDto } from './dto/offline-checkout.dto';
+import { CreatePaymentLinkDto } from './dto/create-payment-link.dto';
+import {
+  OrderStatus,
+  PaymentProvider,
+  Prisma,
+  SalesChannel,
+} from '@prisma/client';
 import { MercadoPagoConfig, Preference } from 'mercadopago';
 import { CouponsService } from '../coupons/coupons.service';
 import { PaymentsSyncService } from './payments-sync.service';
 import { ShippingService } from '../shipping/shipping.service';
+import { CheckoutPricingService } from '../checkout/checkout-pricing.service';
+import { SettingsService } from '../settings/settings.service';
+import { InventoryReservationService } from '../inventory/inventory-reservation.service';
+import { fetchWithTimeout } from '../common/fetch-with-timeout';
 
 // MP corta el statement_descriptor a 13 caracteres (límite documentado
 // en Checkout Pro /checkout/preferences). Valores más largos pueden
 // rechazarse o truncarse de forma impredecible según la red de tarjeta.
 const STATEMENT_DESCRIPTOR_MAX_LENGTH = 13;
+
+// Timeouts de las llamadas a Mercado Pago. Cobrar es más lento que consultar,
+// y el webhook tiene su propio reintento del lado de MP.
+const MP_PAYMENT_TIMEOUT_MS = 15_000;
+const MP_LOOKUP_TIMEOUT_MS = 10_000;
 const DEFAULT_STATEMENT_DESCRIPTOR = 'YERBAXANAES';
 
 // Tope de órdenes PENDING activas por email. El throttle por IP del controller
@@ -35,6 +51,17 @@ const MAX_PENDING_ORDERS_PER_EMAIL = 5;
 /**
  * Métricas devueltas por el cleanup de órdenes PENDING
  */
+export type TransferInstructions = {
+  alias: string | null;
+  cbu: string | null;
+  holder: string | null;
+  bank: string | null;
+  test?: boolean;
+};
+
+const PAYMENT_LINK_NOTES = 'Link de pago';
+const DEFAULT_PAYMENT_LINK_TITLE = 'Pago YerbaXanaes';
+
 export interface CleanupMetrics {
   checked: number; // Órdenes PENDING encontradas
   cancelled: number; // Órdenes canceladas exitosamente
@@ -60,6 +87,9 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     private readonly coupons: CouponsService,
     private readonly paymentsSync: PaymentsSyncService,
     private readonly shipping: ShippingService,
+    private readonly pricing: CheckoutPricingService,
+    private readonly settings: SettingsService,
+    private readonly reservation: InventoryReservationService,
   ) {
     const client = new MercadoPagoConfig({
       accessToken: this.config.get<string>('MP_ACCESS_TOKEN')!,
@@ -127,27 +157,54 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
    * 3. Crea preferencia MP con external_reference = orderId y back_urls configurados
    * 4. Devuelve { preferenceId, orderId, amount }
    */
+  /**
+   * Los toggles de medios de pago del panel tienen que valer server-side.
+   * Apagar "Efectivo" en el backoffice bloquea el cobro, no solo la UI de la
+   * tienda: sin esto, un POST directo al API seguía creando la orden.
+   *
+   * Se llama desde los tres puntos de entrada públicos de cobro:
+   * `offlineCheckout`, `brickInit` y `processBrickPayment`.
+   */
+  private async assertPaymentMethodEnabled(
+    provider: PaymentProvider,
+  ): Promise<void> {
+    const storeSettings = await this.settings.get();
+
+    if (provider === PaymentProvider.CASH && !storeSettings.paymentCash) {
+      throw new BadRequestException(
+        'El pago en efectivo no está disponible en este momento.',
+      );
+    }
+
+    if (
+      provider === PaymentProvider.TRANSFER &&
+      !storeSettings.paymentTransfer
+    ) {
+      throw new BadRequestException(
+        'El pago por transferencia no está disponible en este momento.',
+      );
+    }
+
+    if (
+      provider === PaymentProvider.MERCADOPAGO &&
+      !storeSettings.paymentMercadoPago
+    ) {
+      throw new BadRequestException(
+        'El pago con Mercado Pago no está disponible en este momento.',
+      );
+    }
+  }
+
   async brickInit(dto: BrickInitDto): Promise<{
     preferenceId: string;
     orderId: string;
     amount: number;
   }> {
+    await this.assertPaymentMethodEnabled(PaymentProvider.MERCADOPAGO);
+
     // Rate-limit por email (complementa el throttle por IP del controller):
     // rechaza si el comprador ya tiene demasiadas órdenes PENDING activas.
-    const activePending = await this.prisma.order.count({
-      where: {
-        customerEmail: dto.customerEmail,
-        status: OrderStatus.PENDING,
-        deletedAt: null,
-      },
-    });
-    if (activePending >= MAX_PENDING_ORDERS_PER_EMAIL) {
-      throw new HttpException(
-        'Demasiadas órdenes pendientes de pago para este email. ' +
-          'Completá el pago de una o esperá a que expiren.',
-        HttpStatus.TOO_MANY_REQUESTS,
-      );
-    }
+    await this.assertPendingEmailRateLimit(dto.customerEmail);
 
     const frontendUrl = (
       this.config.get<string>('FRONTEND_URL') || 'http://localhost:3000'
@@ -156,32 +213,23 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       this.config.get<string>('API_URL') || 'http://localhost:3001'
     ).replace(/\/$/, '');
 
-    // 1. Calcular monto
-    const itemsSubtotal = await this.calculateOrderItemsSubtotal(
-      dto.orderItems,
-    );
-    const shippingCost = Math.max(0, Number(dto.shippingCost ?? 0));
-    const grossAmount = itemsSubtotal + shippingCost;
+    // 1. Cotizar en el server. dto.shippingCost no se lee: el precio del envio
+    //    lo decide CheckoutPricingService, nunca el cliente.
+    const quote = await this.pricing.quote({
+      orderItems: dto.orderItems,
+      deliveryType: dto.deliveryType === 'pickup' ? 'pickup' : 'shipping',
+      shippingDeliveryType: dto.shippingDeliveryType as 'D' | 'S' | undefined,
+      shippingZip: dto.shippingZip,
+      shippingProductName: dto.shippingProductName,
+      couponCode: dto.couponCode,
+    });
 
-    let couponValidation: Awaited<
-      ReturnType<CouponsService['validate']>
-    > | null = null;
-
-    if (dto.couponCode) {
-      try {
-        couponValidation = await this.coupons.validate(
-          dto.couponCode,
-          grossAmount,
-        );
-      } catch {
-        this.logger.warn(
-          `Cupón ${dto.couponCode} inválido en brick-init — ignorado`,
-        );
-      }
+    if (quote.couponError) {
+      throw new BadRequestException(quote.couponError);
     }
 
-    const couponDiscount = couponValidation?.discountAmount ?? 0;
-    const finalAmount = Math.max(0, grossAmount - couponDiscount);
+    const finalAmount = quote.total;
+    const shippingCost = quote.shippingCost;
 
     // 2. Crear orden PENDING (decrementa stock con row locks)
     const order = await this.createPendingOrder({
@@ -203,17 +251,15 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       shippingProvider: dto.shippingProvider,
       shippingDeliveryType: dto.shippingDeliveryType,
       shippingAgencyCode: dto.shippingAgencyCode,
+      notes: dto.notes,
+      paymentProvider: PaymentProvider.MERCADOPAGO,
     });
 
-    // Aplicar cupón a la orden si corresponde
-    if (couponValidation) {
+    // Aplicar cupon a la orden si corresponde
+    if (quote.couponId) {
+      const { couponId, couponDiscount } = quote;
       await this.prisma.$transaction(async (tx) => {
-        await this.coupons.applyToOrder(
-          tx,
-          order.id,
-          couponValidation.couponId,
-          couponValidation.discountAmount,
-        );
+        await this.coupons.applyToOrder(tx, order.id, couponId, couponDiscount);
       });
     }
 
@@ -289,216 +335,6 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  // -------------------------------------------------------
-  // PAGO DIRECTO CON TARJETA (Checkout API - /v1/orders)
-  // -------------------------------------------------------
-  async processCardPayment(dto: CreateOrderPaymentDto) {
-    this.logger.log(
-      `Iniciando pago para ${dto.payer.email} - $${dto.transaction_amount}`,
-    );
-
-    const accessToken = this.config.get<string>('MP_ACCESS_TOKEN');
-    if (!accessToken) {
-      throw new InternalServerErrorException('Falta MP_ACCESS_TOKEN');
-    }
-
-    try {
-      const orderItems = dto.orderItems || [];
-      const shippingCost = Math.max(0, Number(dto.shippingCost ?? 0));
-
-      let finalAmount = dto.transaction_amount;
-      let couponValidation: Awaited<
-        ReturnType<CouponsService['validate']>
-      > | null = null;
-
-      // Si llega contexto de carrito, recalculamos monto en backend.
-      if (orderItems.length > 0) {
-        const itemsSubtotal =
-          await this.calculateOrderItemsSubtotal(orderItems);
-        const grossAmount = itemsSubtotal + shippingCost;
-
-        if (dto.couponCode) {
-          try {
-            couponValidation = await this.coupons.validate(
-              dto.couponCode,
-              grossAmount,
-            );
-          } catch {
-            this.logger.warn(
-              `Cupón ${dto.couponCode} inválido en processCardPayment — ignorado`,
-            );
-          }
-        }
-
-        const discount = couponValidation?.discountAmount ?? 0;
-        finalAmount = Math.max(0, grossAmount - discount);
-
-        if (Math.abs(dto.transaction_amount - finalAmount) > 0.01) {
-          this.logger.warn(
-            `Monto inconsistente en processCardPayment: client=${dto.transaction_amount.toFixed(2)} server=${finalAmount.toFixed(2)}`,
-          );
-          throw new BadRequestException(
-            'El monto del pago cambió. Reintentá para recalcular el total.',
-          );
-        }
-      }
-
-      // 1. Crear la Order en nuestra base de datos en estado PENDING y descontar stock
-      const order = await this.createPendingOrder({
-        customerEmail: dto.payer.email,
-        customerName: dto.customerName,
-        customerPhone: dto.customerPhone,
-        orderItems,
-        totalAmount: finalAmount,
-        deliveryType: dto.deliveryType,
-        shippingAddress: dto.shippingAddress,
-        shippingCity: dto.shippingCity,
-        shippingProvinceCode: dto.shippingProvinceCode,
-        shippingZip: dto.shippingZip,
-        shippingCost,
-        shippingProvider: dto.shippingProvider,
-      });
-
-      if (couponValidation) {
-        await this.prisma.$transaction(async (tx) => {
-          await this.coupons.applyToOrder(
-            tx,
-            order.id,
-            couponValidation.couponId,
-            couponValidation.discountAmount,
-          );
-        });
-      }
-
-      this.logger.log(`Orden local creada: ${order.id}`);
-
-      // 2. Construir el payload exacto para la API de MP
-      // IMPORTANTE: En API v1/orders, total_amount y amount DEBEN ser strings con formato "00.00"
-      const amountStr = finalAmount.toFixed(2);
-
-      const mpPayload = {
-        type: 'online',
-        processing_mode: 'automatic',
-        total_amount: amountStr,
-        external_reference: order.id,
-        payer: {
-          email: dto.payer.email,
-        },
-        transactions: {
-          payments: [
-            {
-              amount: amountStr,
-              payment_method: {
-                id: dto.payment_method_id,
-                // Si la tarjeta de test falla por falta de tipo, asumimos credit_card
-                type: 'credit_card',
-                token: dto.token,
-                installments: dto.installments || 1,
-                ...(dto.issuer_id && dto.issuer_id !== '0'
-                  ? { issuer_id: dto.issuer_id }
-                  : {}),
-              },
-            },
-          ],
-        },
-      };
-
-      const idempotencyKey = crypto
-        .createHash('sha256')
-        .update(
-          JSON.stringify({
-            orderId: order.id,
-            amount: amountStr,
-            paymentMethodId: dto.payment_method_id,
-            installments: dto.installments || 1,
-            payerEmail: dto.payer.email,
-          }),
-        )
-        .digest('hex');
-
-      // 3. Ejecutar POST a Mercado Pago vía fetch nativo
-      this.logger.log(`Enviando POST a /v1/orders para order ${order.id}`);
-      const response = await fetch('https://api.mercadopago.com/v1/orders', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${accessToken}`,
-          'X-Idempotency-Key': idempotencyKey,
-        },
-        body: JSON.stringify(mpPayload),
-      });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        this.logger.error('Error de MP al procesar Order', data);
-        // Hacer rollback de la orden local y restaurar stock
-        await this.cancelPendingOrderWithStockRestore(
-          order.id,
-          'direct_payment_error',
-          undefined,
-          'PAYMENT_REJECTED',
-        );
-
-        throw new BadRequestException({
-          message: 'Error de MercadoPago al procesar el pago',
-          cause: data.cause || data,
-        });
-      }
-
-      // 4. Analizar respuesta de la transacción
-      // En "automatic", el pago se procesa asíncronamente o retorna el status final
-      const mpStatus = data.status; // ej: "processed", "action_required"
-      const paymentStatus = data.transactions?.payments?.[0]?.status; // "processed", "rejected", "pending"
-      const paymentStatusDetail =
-        data.transactions?.payments?.[0]?.status_detail; // "accredited"
-
-      this.logger.log(
-        `MP Order ${data.id} - Status: ${mpStatus} - Payment: ${paymentStatus}`,
-      );
-
-      // Si se acreditó inmediatamente, actualizamos la orden
-      if (mpStatus === 'processed' && paymentStatusDetail === 'accredited') {
-        const cardMpPaymentId = data.transactions.payments[0].id;
-        await this.prisma.order.update({
-          where: { id: order.id },
-          data: {
-            paymentProvider: PaymentProvider.MERCADOPAGO,
-            mpPaymentId: cardMpPaymentId,
-          },
-        });
-        await this.paymentsSync.updateOrderStatusWithAudit({
-          orderId: order.id,
-          newStatus: OrderStatus.PAID,
-          source: 'CARD_PAYMENT_API',
-          mpPaymentId: cardMpPaymentId,
-          mpRawStatus: paymentStatusDetail,
-        });
-
-        return {
-          id: data.transactions.payments[0].id,
-          status: 'approved',
-          detail: paymentStatusDetail,
-          orderId: order.id,
-        };
-      }
-
-      // Si quedó en pendiente (o rechazado), devolvemos el estado correspondiente
-      return {
-        id: data.id,
-        status: mpStatus,
-        detail: paymentStatusDetail || data.status_detail,
-        orderId: order.id,
-      };
-    } catch (error: any) {
-      this.logger.error('Excepción en processCardPayment', error);
-      if (error instanceof BadRequestException) {
-        throw error;
-      }
-      throw new InternalServerErrorException('Error interno al procesar pago');
-    }
-  }
-
   async getOrderPaymentStatus(orderId: string) {
     const order = await this.prisma.order.findUnique({
       where: { id: orderId },
@@ -507,6 +343,8 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         status: true,
         mpStatus: true,
         mpPaymentId: true,
+        paymentProvider: true,
+        deliveryType: true,
         createdAt: true,
         updatedAt: true,
       },
@@ -536,6 +374,10 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       `Iniciando Payment Brick para ${dto.formData?.payer?.email ?? 'wallet_purchase'} — método: ${dto.selectedPaymentMethod}`,
     );
 
+    // El Brick es otra puerta de entrada a Mercado Pago, independiente de
+    // brick-init: si el toggle está apagado, tampoco cobra por acá.
+    await this.assertPaymentMethodEnabled(PaymentProvider.MERCADOPAGO);
+
     const supportedMethods = new Set([
       'credit_card',
       'debit_card',
@@ -561,32 +403,86 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       throw new InternalServerErrorException('Falta MP_ACCESS_TOKEN');
     }
 
-    // 1. Calcular monto real en backend (nunca confiar en transaction_amount del cliente)
-    const itemsSubtotal = await this.calculateOrderItemsSubtotal(
-      dto.orderItems,
-    );
-    const shippingCost = Math.max(0, Number(dto.shippingCost ?? 0));
-    const grossAmount = itemsSubtotal + shippingCost;
+    // 1. Resolver primero que orden se esta pagando. Si brick-init ya la creo,
+    //    esa orden manda: sus items y su envio quedaron congelados y el body
+    //    del cliente no puede redefinir que se esta comprando.
+    const existing = dto.existingOrderId
+      ? await this.prisma.order.findUnique({
+          where: { id: dto.existingOrderId },
+          select: {
+            id: true,
+            total: true,
+            status: true,
+            deletedAt: true,
+            customerEmail: true,
+            shippingCost: true,
+            items: {
+              select: { variantId: true, quantity: true, price: true },
+            },
+          },
+        })
+      : null;
 
-    let couponValidation: Awaited<
-      ReturnType<CouponsService['validate']>
-    > | null = null;
+    const reusable =
+      existing && !existing.deletedAt && existing.status === OrderStatus.PENDING
+        ? existing
+        : null;
 
-    if (dto.couponCode) {
-      try {
-        couponValidation = await this.coupons.validate(
-          dto.couponCode,
-          grossAmount,
-        );
-      } catch {
-        this.logger.warn(
-          `Cupón ${dto.couponCode} inválido en brick — ignorado`,
-        );
-      }
+    if (dto.existingOrderId && !reusable) {
+      this.logger.warn(
+        `brick-init order ${dto.existingOrderId} no disponible — creando nueva orden`,
+      );
     }
 
-    const couponDiscount = couponValidation?.discountAmount ?? 0;
-    const finalAmount = Math.max(0, grossAmount - couponDiscount);
+    // El que paga tiene que ser el que creo la orden. Sin este chequeo,
+    // conociendo un id ajeno se podia pagar la orden de otro comprador.
+    // Va antes del try que cancela la orden: un rechazo no puede destruirla.
+    const submittedEmail = dto.formData?.payer?.email?.trim().toLowerCase();
+    if (
+      reusable &&
+      submittedEmail &&
+      reusable.customerEmail.trim().toLowerCase() !== submittedEmail
+    ) {
+      this.logger.warn(
+        `Intento de reutilizar la orden ${reusable.id} con otro email`,
+      );
+      throw new BadRequestException(
+        'La orden no corresponde a este comprador.',
+      );
+    }
+
+    // 2. Cotizar en el server. Ni el transaction_amount ni el shippingCost del
+    //    cliente entran en el calculo: solo se usan para detectar desfasajes.
+    //    Para una orden ya persistida, los items y el envio salen de la base;
+    //    lo unico que el paso de pago todavia puede agregar es el cupon.
+    const quote = reusable
+      ? await this.pricing.quoteExistingOrder({
+          items: reusable.items.map((item) => ({
+            quantity: item.quantity,
+            price: Number(item.price),
+          })),
+          shippingCost: Number(reusable.shippingCost ?? 0),
+          couponCode: dto.couponCode,
+        })
+      : await this.pricing.quote({
+          orderItems: dto.orderItems,
+          deliveryType: dto.deliveryType === 'pickup' ? 'pickup' : 'shipping',
+          shippingDeliveryType: dto.shippingDeliveryType as
+            'D' | 'S' | undefined,
+          shippingZip: dto.shippingZip,
+          shippingProductName: dto.shippingProductName,
+          couponCode: dto.couponCode,
+        });
+
+    if (quote.couponError) {
+      throw new BadRequestException(quote.couponError);
+    }
+
+    const shippingCost = quote.shippingCost;
+    const couponValidation = quote.couponId
+      ? { couponId: quote.couponId, discountAmount: quote.couponDiscount }
+      : null;
+    const finalAmount = quote.total;
 
     // Validar monto solo si el Brick envía formData (wallet_purchase no lo hace)
     const clientAmount = dto.formData
@@ -597,137 +493,57 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         `Monto inconsistente en Brick: client=${clientAmount.toFixed(2)} server=${finalAmount.toFixed(2)}`,
       );
       throw new BadRequestException(
-        'El monto del pago cambió. Reintentá para recalcular el total.',
+        reusable
+          ? 'El total de tu pedido cambió. Recargá la página para volver a cotizarlo.'
+          : 'El monto del pago cambió. Reintentá para recalcular el total.',
       );
     }
 
     const amountStr = finalAmount.toFixed(2);
 
-    // 2. Obtener o crear orden PENDING
-    // Si el frontend ya llamó a brick-init (con preferenceId), reutilizamos esa orden.
-    // Si no, creamos una nueva (backward compat con métodos sin preferenceId).
+    // 3. Reutilizar la orden de brick-init o crear una nueva
+    //    (backward compat con métodos sin preferenceId).
     let order: { id: string; total: number | Prisma.Decimal; status: string };
 
-    if (dto.existingOrderId) {
-      // Reutilizar orden pre-creada por brick-init
-      const existing = await this.prisma.order.findUnique({
-        where: { id: dto.existingOrderId },
-        select: { id: true, total: true, status: true, deletedAt: true },
+    if (reusable) {
+      // Aplicar cupón si viene en el submit y no fue aplicado en brick-init.
+      // Es el caso normal: el input de cupón vive en el paso de pago, o sea
+      // después de que brick-init ya creó la orden.
+      if (couponValidation) {
+        try {
+          await this.prisma.$transaction(async (tx) => {
+            await this.coupons.applyToOrder(
+              tx,
+              reusable.id,
+              couponValidation.couponId,
+              couponValidation.discountAmount,
+            );
+          });
+        } catch (error) {
+          // El cupón ya puede estar aplicado desde brick-init — loggear pero no fallar
+          this.logger.warn(
+            `Cupón ya aplicado o falla aplicándolo en orden ${reusable.id}`,
+            error,
+          );
+        }
+      }
+
+      // El total se recalcula desde los items y el envio persistidos, asi que
+      // solo puede moverse por el cupón. Notas y proveedor cambian porque el
+      // cliente pudo pasar por transferencia o efectivo y volver a Mercado Pago.
+      await this.prisma.order.update({
+        where: { id: reusable.id },
+        data: {
+          total: finalAmount,
+          ...(dto.notes ? { notes: dto.notes } : {}),
+          paymentProvider: PaymentProvider.MERCADOPAGO,
+        },
       });
 
-      if (
-        !existing ||
-        existing.deletedAt ||
-        existing.status !== OrderStatus.PENDING
-      ) {
-        this.logger.warn(
-          `brick-init order ${dto.existingOrderId} no disponible — creando nueva orden`,
-        );
-        // Fallback: crear nueva orden si la pre-creada ya no está disponible
-        order = await this.createPendingOrder({
-          customerEmail: dto.formData?.payer?.email ?? '',
-          customerName: dto.customerName,
-          customerPhone: dto.customerPhone,
-          orderItems: dto.orderItems,
-          totalAmount: finalAmount,
-          deliveryType: dto.deliveryType,
-          shippingStreetName: dto.shippingStreetName,
-          shippingStreetNumber: dto.shippingStreetNumber,
-          shippingFloor: dto.shippingFloor,
-          shippingApartment: dto.shippingApartment,
-          shippingAddress: dto.shippingAddress,
-          shippingCity: dto.shippingCity,
-          shippingProvinceCode: dto.shippingProvinceCode,
-          shippingZip: dto.shippingZip,
-          shippingCost,
-          shippingProvider: dto.shippingProvider,
-          shippingDeliveryType: dto.shippingDeliveryType,
-          shippingAgencyCode: dto.shippingAgencyCode,
-        });
-      } else {
-        /**
-         * RE-COTIZAR ENVÍO EN EL SERVER — Protege contra:
-         * a) CP modificado por el usuario entre delivery-step y brick-init
-         * b) Tarifas de Correo Argentino actualizadas desde la cotización original
-         * c) Manipulación del shippingCost en el payload del cliente
-         * Solo aplica para método "correo_argentino". Otros providers se ignoran.
-         */
-        let serverShippingCost = shippingCost;
-
-        if (dto.shippingProvider === 'correo_argentino' && dto.shippingZip) {
-          try {
-            const rateResponse = await this.shipping.getRates({
-              items: dto.orderItems,
-              postalCodeDestination: dto.shippingZip,
-            });
-
-            if (rateResponse.rates.length > 0) {
-              const cheapestRate = rateResponse.rates.reduce((a, b) =>
-                a.price <= b.price ? a : b,
-              );
-              serverShippingCost = cheapestRate.price;
-            }
-          } catch (error) {
-            // Correo falló — usar el shippingCost del cliente (no blockeamos el pago)
-            this.logger.warn(
-              `No se pudo re-cotizar envío para orden ${existing.id} — usando costo original`,
-              error,
-            );
-          }
-        }
-
-        // Si Correo nos da un costo distinto al enviado, rechazar el pago.
-        // El cliente debe volver al paso de envío para re-cotizar y confirmar el nuevo total.
-        // Cancelamos la orden y restauramos stock para no dejarla colgada.
-        if (Math.abs(serverShippingCost - shippingCost) > 0.5) {
-          this.logger.warn(
-            `Shipping cost mismatch en orden ${existing.id}: ` +
-              `client=${shippingCost} server=${serverShippingCost} — rechazando pago`,
-          );
-          await this.cancelPendingOrderWithStockRestore(
-            existing.id,
-            'shipping_cost_changed',
-            undefined,
-            'PAYMENT_REJECTED',
-          );
-          throw new BadRequestException(
-            'El costo de envío cambió desde tu última cotización. Volvé al paso de envío y cotizá nuevamente.',
-          );
-        }
-
-        // Aplicar cupón si viene en el submit y no fue aplicado en brick-init
-        if (couponValidation) {
-          try {
-            await this.prisma.$transaction(async (tx) => {
-              await this.coupons.applyToOrder(
-                tx,
-                existing.id,
-                couponValidation.couponId,
-                couponValidation.discountAmount,
-              );
-            });
-          } catch (error) {
-            // El cupón ya puede estar aplicado desde brick-init — loggear pero no fallar
-            this.logger.warn(
-              `Cupón ya aplicado o falla aplicándolo en orden ${existing.id}`,
-              error,
-            );
-          }
-        }
-
-        // Actualizar total si cambió (ej: cupón aplicado después de brick-init)
-        if (Math.abs(Number(existing.total) - finalAmount) > 0.01) {
-          await this.prisma.order.update({
-            where: { id: existing.id },
-            data: { total: finalAmount },
-          });
-        }
-
-        order = existing;
-        this.logger.log(
-          `Reutilizando orden brick-init: ${order.id} — método: ${dto.selectedPaymentMethod}`,
-        );
-      }
+      order = reusable;
+      this.logger.log(
+        `Reutilizando orden brick-init: ${order.id} — método: ${dto.selectedPaymentMethod}`,
+      );
     } else {
       // Crear orden nueva (flujo sin brick-init / backward compat)
       order = await this.createPendingOrder({
@@ -749,6 +565,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         shippingProvider: dto.shippingProvider,
         shippingDeliveryType: dto.shippingDeliveryType,
         shippingAgencyCode: dto.shippingAgencyCode,
+        notes: dto.notes,
       });
 
       // Aplicar cupón a la orden si corresponde
@@ -887,15 +704,19 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       )
       .digest('hex');
 
-    const response = await fetch('https://api.mercadopago.com/v1/payments', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${accessToken}`,
-        'X-Idempotency-Key': idempotencyKey,
+    const response = await fetchWithTimeout(
+      'https://api.mercadopago.com/v1/payments',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${accessToken}`,
+          'X-Idempotency-Key': idempotencyKey,
+        },
+        body: JSON.stringify(mpPayload),
       },
-      body: JSON.stringify(mpPayload),
-    });
+      MP_PAYMENT_TIMEOUT_MS,
+    );
 
     const data = await response.json();
 
@@ -1007,15 +828,19 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       )
       .digest('hex');
 
-    const response = await fetch('https://api.mercadopago.com/v1/payments', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${accessToken}`,
-        'X-Idempotency-Key': idempotencyKey,
+    const response = await fetchWithTimeout(
+      'https://api.mercadopago.com/v1/payments',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${accessToken}`,
+          'X-Idempotency-Key': idempotencyKey,
+        },
+        body: JSON.stringify(mpPayload),
       },
-      body: JSON.stringify(mpPayload),
-    });
+      MP_PAYMENT_TIMEOUT_MS,
+    );
 
     const data = await response.json();
 
@@ -1062,15 +887,19 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       .update(JSON.stringify({ orderId, amountStr, method: 'account_money' }))
       .digest('hex');
 
-    const response = await fetch('https://api.mercadopago.com/v1/payments', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${accessToken}`,
-        'X-Idempotency-Key': idempotencyKey,
+    const response = await fetchWithTimeout(
+      'https://api.mercadopago.com/v1/payments',
+      {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${accessToken}`,
+          'X-Idempotency-Key': idempotencyKey,
+        },
+        body: JSON.stringify(mpPayload),
       },
-      body: JSON.stringify(mpPayload),
-    });
+      MP_PAYMENT_TIMEOUT_MS,
+    );
 
     const data = await response.json();
 
@@ -1157,13 +986,49 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     const cartCutoff = new Date(now - cartAbandonedTtl * 60_000);
     const paymentCutoff = new Date(now - pendingPaymentTtl * 60_000);
 
+    // Transferencia / efectivo online: Luz confirma a mano. No usar el TTL
+    // corto de carritos MP abandonados (sin mpPaymentId).
+    const offlinePendingTtl = Math.max(
+      1,
+      Number(this.config.get('OFFLINE_PENDING_TTL_MINUTES') ?? 10080),
+    );
+    const offlineCutoff = new Date(now - offlinePendingTtl * 60_000);
+
     const expiredOrders = await this.prisma.order.findMany({
       where: {
         status: OrderStatus.PENDING,
         deletedAt: null,
         OR: [
-          { mpPaymentId: null, createdAt: { lte: cartCutoff } },
-          { mpPaymentId: { not: null }, createdAt: { lte: paymentCutoff } },
+          {
+            paymentProvider: PaymentProvider.MERCADOPAGO,
+            mpPaymentId: null,
+            createdAt: { lte: cartCutoff },
+            // notes es nullable y el carrito abandonado normal no trae nota.
+            // Un NOT pelado se traduce a NOT (notes LIKE 'Link de pago%'),
+            // que en Postgres da NULL cuando notes es NULL y descarta la fila.
+            // Hay que admitir el NULL explicitamente.
+            OR: [
+              { notes: null },
+              { NOT: { notes: { startsWith: PAYMENT_LINK_NOTES } } },
+            ],
+          },
+          {
+            paymentProvider: PaymentProvider.MERCADOPAGO,
+            mpPaymentId: { not: null },
+            createdAt: { lte: paymentCutoff },
+          },
+          {
+            paymentProvider: PaymentProvider.MERCADOPAGO,
+            mpPaymentId: null,
+            notes: { startsWith: PAYMENT_LINK_NOTES },
+            createdAt: { lte: paymentCutoff },
+          },
+          {
+            paymentProvider: {
+              in: [PaymentProvider.TRANSFER, PaymentProvider.CASH],
+            },
+            createdAt: { lte: offlineCutoff },
+          },
         ],
       },
       select: { id: true, items: true, mpPaymentId: true },
@@ -1349,13 +1214,25 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     if (typeUrl === 'payment' && dataIdUrl) {
       try {
         const accessToken = this.config.get<string>('MP_ACCESS_TOKEN');
-        const response = await fetch(
+        const response = await fetchWithTimeout(
           `https://api.mercadopago.com/v1/payments/${encodeURIComponent(dataIdUrl)}`,
           { headers: { Authorization: `Bearer ${accessToken}` } },
+          MP_LOOKUP_TIMEOUT_MS,
         );
 
         if (!response.ok) {
-          this.logger.error(`No se pudo fetchear el payment MP ${dataIdUrl}`);
+          // Un 5xx o un rate limit de MP son transitorios: lanzamos para que
+          // el catch descarte el dedup y MP reintente. Un 4xx no tiene
+          // reintento útil, el pago no existe o no es de esta cuenta.
+          if (response.status >= 500 || response.status === 429) {
+            throw new ServiceUnavailableException(
+              `Mercado Pago respondió ${response.status} al consultar el payment ${dataIdUrl}`,
+            );
+          }
+
+          this.logger.error(
+            `No se pudo fetchear el payment MP ${dataIdUrl} (HTTP ${response.status})`,
+          );
           return { status: 'ok' };
         }
 
@@ -1378,15 +1255,6 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
           return { status: 'ok' };
         }
 
-        const isTerminal =
-          existing.status === OrderStatus.PAID ||
-          existing.status === OrderStatus.CANCELLED;
-
-        if (isTerminal) {
-          this.logger.log(`Order ${extRef} ya terminal (${existing.status})`);
-          return { status: 'ok' };
-        }
-
         const newStatus = this.paymentsSync.mapMercadoPagoStatus(
           mpPayment.status,
           mpPayment.status_detail,
@@ -1396,6 +1264,23 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
           this.logger.warn(
             `Webhook payment: estado MP desconocido '${mpPayment.status}' para orden ${extRef} — ignorado`,
           );
+          return { status: 'ok' };
+        }
+
+        // Un reembolso sobre una orden ya pagada SÍ tiene que procesarse: es
+        // plata que vuelve al comprador y mercadería que vuelve al inventario.
+        // Antes el guard cortaba antes de mapear el estado y los descartaba a
+        // todos. Una cancelación no entra: un pago aprobado en MP no se
+        // cancela, así que un 'cancelled' sobre algo ya cobrado es un evento
+        // viejo o de otro intento de pago.
+        const isReversal = newStatus === OrderStatus.REFUNDED;
+        const alreadySettled =
+          existing.status === OrderStatus.CANCELLED ||
+          existing.status === OrderStatus.REFUNDED ||
+          (existing.status === OrderStatus.PAID && !isReversal);
+
+        if (alreadySettled) {
+          this.logger.log(`Order ${extRef} sin cambios (${existing.status})`);
           return { status: 'ok' };
         }
 
@@ -1431,6 +1316,11 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
           `Error procesando webhook payment ${dataIdUrl}`,
           error,
         );
+        // Re-lanzamos para que MP reintente: un 200 acá significa "procesado"
+        // y el pago quedaría sin acreditar para siempre. El log de dedup se
+        // descarta primero, o el reintento se descarta como duplicado.
+        await this.discardWebhookLog(requestId, typeUrl);
+        throw error;
       }
     }
 
@@ -1440,16 +1330,27 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       try {
         const accessToken = this.config.get<string>('MP_ACCESS_TOKEN');
         // Ir a buscar el recurso Order a MercadoPago
-        const response = await fetch(
+        const response = await fetchWithTimeout(
           `https://api.mercadopago.com/v1/orders/${encodeURIComponent(dataIdUrl)}`,
           {
             headers: { Authorization: `Bearer ${accessToken}` },
           },
+          MP_LOOKUP_TIMEOUT_MS,
         );
 
         if (!response.ok) {
-          this.logger.error(`No se pudo fetchear la order MP ${dataIdUrl}`);
-          return { status: 'ok' }; // Devuelve 200 para que MP no reintente
+          // Igual que en el tópico payment: sólo los fallos transitorios
+          // merecen que MP reintente.
+          if (response.status >= 500 || response.status === 429) {
+            throw new ServiceUnavailableException(
+              `Mercado Pago respondió ${response.status} al consultar la order ${dataIdUrl}`,
+            );
+          }
+
+          this.logger.error(
+            `No se pudo fetchear la order MP ${dataIdUrl} (HTTP ${response.status})`,
+          );
+          return { status: 'ok' };
         }
 
         const mpOrder = await response.json();
@@ -1469,15 +1370,6 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
           return { status: 'ok' };
         }
 
-        const isTerminal =
-          existing.status === OrderStatus.PAID ||
-          existing.status === OrderStatus.CANCELLED;
-
-        if (isTerminal) {
-          this.logger.log(`Order ${extRef} ya terminal (${existing.status})`);
-          return { status: 'ok' };
-        }
-
         // Mapear estado MP → nuestro OrderStatus
         const webhookMpPaymentId = mpOrder.transactions?.payments?.[0]?.id;
         const newStatus = this.paymentsSync.mapMercadoPagoStatus(
@@ -1489,6 +1381,23 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
           this.logger.warn(
             `Webhook: estado MP desconocido '${mpOrder.status}' para orden ${extRef} — ignorado`,
           );
+          return { status: 'ok' };
+        }
+
+        // Un reembolso sobre una orden ya pagada SÍ tiene que procesarse: es
+        // plata que vuelve al comprador y mercadería que vuelve al inventario.
+        // Antes el guard cortaba antes de mapear el estado y los descartaba a
+        // todos. Una cancelación no entra: un pago aprobado en MP no se
+        // cancela, así que un 'cancelled' sobre algo ya cobrado es un evento
+        // viejo o de otro intento de pago.
+        const isReversal = newStatus === OrderStatus.REFUNDED;
+        const alreadySettled =
+          existing.status === OrderStatus.CANCELLED ||
+          existing.status === OrderStatus.REFUNDED ||
+          (existing.status === OrderStatus.PAID && !isReversal);
+
+        if (alreadySettled) {
+          this.logger.log(`Order ${extRef} sin cambios (${existing.status})`);
           return { status: 'ok' };
         }
 
@@ -1517,10 +1426,34 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         this.logger.log(`Webhook procesado: Order ${extRef} → ${newStatus}`);
       } catch (error) {
         this.logger.error(`Error procesando webhook order ${dataIdUrl}`, error);
+        // Ver la nota del tópico payment: sin esto el reintento de MP se
+        // descarta como duplicado y la orden queda desincronizada.
+        await this.discardWebhookLog(requestId, typeUrl);
+        throw error;
       }
     }
 
     return { status: 'ok' };
+  }
+
+  /**
+   * Borra el registro de deduplicación de un webhook que no se pudo procesar,
+   * para que el reintento de Mercado Pago no lo vea como duplicado.
+   *
+   * Si el borrado falla, el reintento se va a descartar igual: queda el log
+   * de error y la reconciliación periódica como red de seguridad.
+   */
+  private async discardWebhookLog(requestId: string, type: string) {
+    try {
+      await this.prisma.webhookLog.delete({
+        where: { requestId_type: { requestId, type } },
+      });
+    } catch (error) {
+      this.logger.error(
+        `No se pudo descartar el webhookLog ${requestId}/${type}: el reintento de MP se va a ignorar como duplicado`,
+        error,
+      );
+    }
   }
 
   // -------------------------------------------------------
@@ -1561,7 +1494,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         return false;
       }
 
-      await this.restoreOrderStockInTransaction(tx, order.items);
+      await this.reservation.release(tx, orderId, reason);
 
       await tx.order.update({
         where: { id: orderId },
@@ -1589,66 +1522,6 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
 
       return true;
     });
-  }
-
-  private async restoreOrderStockInTransaction(
-    tx: Prisma.TransactionClient,
-    orderItems: { variantId: string; quantity: number }[],
-  ) {
-    for (const item of orderItems) {
-      const variant = await tx.productVariant.findUnique({
-        where: { id: item.variantId },
-        include: { ingredients: true },
-      });
-
-      if (!variant) continue;
-
-      if (variant.ingredients && variant.ingredients.length > 0) {
-        for (const ingredient of variant.ingredients) {
-          const totalQuantityToRestore =
-            ingredient.quantityRequired * item.quantity;
-          await tx.inventoryItem.update({
-            where: { id: ingredient.inventoryItemId },
-            data: { currentStock: { increment: totalQuantityToRestore } },
-          });
-        }
-      } else {
-        await tx.productVariant.update({
-          where: { id: variant.id },
-          data: { stock: { increment: item.quantity } },
-        });
-      }
-    }
-  }
-
-  private async calculateOrderItemsSubtotal(
-    orderItems: { variantId: string; quantity: number }[],
-  ): Promise<number> {
-    if (orderItems.length === 0) {
-      throw new BadRequestException('La orden no tiene items para cobrar');
-    }
-
-    const variantIds = [...new Set(orderItems.map((item) => item.variantId))];
-    const variants = await this.prisma.productVariant.findMany({
-      where: { id: { in: variantIds } },
-      select: { id: true, price: true },
-    });
-
-    const priceByVariant = new Map<string, number>();
-    for (const variant of variants) {
-      priceByVariant.set(variant.id, Number(variant.price));
-    }
-
-    let subtotal = 0;
-    for (const item of orderItems) {
-      const unitPrice = priceByVariant.get(item.variantId);
-      if (unitPrice == null) {
-        throw new NotFoundException(`Variante ${item.variantId} no encontrada`);
-      }
-      subtotal += unitPrice * item.quantity;
-    }
-
-    return subtotal;
   }
 
   private validateBrickFormDataByMethod(dto: CreateBrickPaymentDto) {
@@ -1695,6 +1568,385 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
   }
 
   // -------------------------------------------------------
+  // CHECKOUT OFFLINE (transferencia / efectivo en retiro)
+  // -------------------------------------------------------
+  getTransferInfo(): {
+    transferInstructions: TransferInstructions | null;
+    test: boolean;
+  } {
+    const transferInstructions = this.getTransferInstructions();
+    const test = Boolean(transferInstructions?.test);
+    return {
+      transferInstructions: test ? null : transferInstructions,
+      test,
+    };
+  }
+
+  async createPaymentLink(dto: CreatePaymentLinkDto): Promise<{
+    initPoint: string;
+    sandboxInitPoint: string | null;
+    preferenceId: string;
+    amount: number;
+    title: string;
+  }> {
+    const frontendUrl = (
+      this.config.get<string>('FRONTEND_URL') ||
+      this.config.get<string>('NEXT_PUBLIC_SITE_URL') ||
+      ''
+    ).replace(/\/$/, '');
+    const apiUrl = (
+      this.config.get<string>('API_URL') || 'http://localhost:3001'
+    ).replace(/\/$/, '');
+
+    let orderId: string;
+    let amount: number;
+    let title: string;
+    let payerEmail = dto.payerEmail?.trim() || undefined;
+    let createdStandalone = false;
+
+    if (dto.orderId) {
+      const order = await this.prisma.order.findUnique({
+        where: { id: dto.orderId },
+        include: {
+          items: {
+            include: {
+              variant: { include: { product: { select: { name: true } } } },
+            },
+          },
+        },
+      });
+      if (!order || order.deletedAt) {
+        throw new NotFoundException(`Orden #${dto.orderId} no encontrada`);
+      }
+      if (order.status === OrderStatus.PAID) {
+        throw new BadRequestException('La orden ya está pagada');
+      }
+      if (order.status !== OrderStatus.PENDING) {
+        throw new BadRequestException(
+          'Solo se puede generar un link para órdenes pendientes',
+        );
+      }
+      amount = Number(order.total);
+      if (!Number.isFinite(amount) || amount < 1) {
+        throw new BadRequestException('El monto de la orden no es válido');
+      }
+      orderId = order.id;
+      title =
+        dto.title?.trim() ||
+        order.items[0]?.variant?.product?.name ||
+        DEFAULT_PAYMENT_LINK_TITLE;
+      payerEmail = payerEmail || order.customerEmail || undefined;
+    } else {
+      amount = Number(dto.amount);
+      if (!Number.isFinite(amount) || amount < 1) {
+        throw new BadRequestException(
+          'Indicá un monto en ARS o una orden pendiente',
+        );
+      }
+      title = dto.title?.trim() || DEFAULT_PAYMENT_LINK_TITLE;
+      const order = await this.prisma.order.create({
+        data: {
+          customerEmail: payerEmail || 'pago@yerbaxanaes.local',
+          customerName: title,
+          total: amount,
+          status: OrderStatus.PENDING,
+          paymentProvider: PaymentProvider.MERCADOPAGO,
+          channel: SalesChannel.STORE,
+          notes: PAYMENT_LINK_NOTES,
+          deliveryType: 'pickup',
+        },
+      });
+      orderId = order.id;
+      createdStandalone = true;
+    }
+
+    try {
+      const preference = await this.preferenceClient.create({
+        body: {
+          items: [
+            {
+              id: orderId,
+              title,
+              quantity: 1,
+              unit_price: amount,
+              currency_id: 'ARS',
+            },
+          ],
+          ...(payerEmail ? { payer: { email: payerEmail } } : {}),
+          ...(frontendUrl
+            ? {
+                back_urls: {
+                  success: `${frontendUrl}/checkout/success?orderId=${orderId}`,
+                  failure: `${frontendUrl}/checkout/failure?orderId=${orderId}`,
+                  pending: `${frontendUrl}/checkout/success?orderId=${orderId}&status=pending`,
+                },
+                ...(frontendUrl.startsWith('https')
+                  ? { auto_return: 'approved' as const }
+                  : {}),
+              }
+            : {}),
+          external_reference: orderId,
+          notification_url: `${apiUrl}/payments/webhook`,
+          statement_descriptor: this.getStatementDescriptor(),
+          binary_mode: false,
+          expires: true,
+          expiration_date_from: new Date().toISOString(),
+          expiration_date_to: new Date(
+            Date.now() + 24 * 60 * 60 * 1000,
+          ).toISOString(),
+        },
+        requestOptions: { idempotencyKey: `payment-link-${orderId}` },
+      });
+
+      const initPoint = preference.init_point ?? null;
+      const sandboxInitPoint = preference.sandbox_init_point ?? null;
+      const link = initPoint || sandboxInitPoint;
+      if (!preference.id || !link) {
+        throw new InternalServerErrorException(
+          'Mercado Pago no devolvió un link de pago',
+        );
+      }
+
+      this.logger.log(
+        `Payment link OK: orden=${orderId} preferenceId=${preference.id} amount=${amount}`,
+      );
+
+      return {
+        initPoint: link,
+        sandboxInitPoint,
+        preferenceId: preference.id,
+        amount,
+        title,
+      };
+    } catch (error) {
+      this.logger.error('Error creando link de pago MP', error);
+      if (createdStandalone) {
+        await this.cancelPendingOrderWithStockRestore(
+          orderId,
+          'payment_link_preference_error',
+          undefined,
+          'PAYMENT_REJECTED',
+        );
+      }
+      if (error instanceof HttpException) throw error;
+      throw new InternalServerErrorException(
+        'Error al generar el link de Mercado Pago',
+      );
+    }
+  }
+
+  async offlineCheckout(dto: OfflineCheckoutDto): Promise<{
+    orderId: string;
+    total: number;
+    paymentProvider: PaymentProvider;
+    transferInstructions: TransferInstructions | null;
+  }> {
+    if (
+      dto.paymentProvider !== PaymentProvider.CASH &&
+      dto.paymentProvider !== PaymentProvider.TRANSFER
+    ) {
+      throw new BadRequestException('Método de pago offline inválido');
+    }
+
+    await this.assertPaymentMethodEnabled(dto.paymentProvider);
+
+    if (
+      dto.paymentProvider === PaymentProvider.CASH &&
+      dto.deliveryType !== 'pickup'
+    ) {
+      throw new BadRequestException(
+        'El pago en efectivo solo está disponible para retiro en el local',
+      );
+    }
+
+    if (dto.paymentProvider === PaymentProvider.TRANSFER) {
+      const transfer = this.getTransferInstructions();
+      if (!transfer || transfer.test) {
+        throw new BadRequestException(
+          'La transferencia no está disponible por ahora. Pagá con Mercado Pago o efectivo en el local.',
+        );
+      }
+    }
+
+    await this.assertPendingEmailRateLimit(dto.customerEmail);
+
+    // Igual que el camino de Mercado Pago: si la orden ya existe, sus items y
+    // su envio mandan sobre el body. El email tiene que coincidir.
+    const existing = dto.existingOrderId
+      ? await this.prisma.order.findUnique({
+          where: { id: dto.existingOrderId },
+          select: {
+            id: true,
+            total: true,
+            status: true,
+            deletedAt: true,
+            customerEmail: true,
+            shippingCost: true,
+            items: {
+              select: { variantId: true, quantity: true, price: true },
+            },
+          },
+        })
+      : null;
+
+    const reusable =
+      existing &&
+      !existing.deletedAt &&
+      existing.status === OrderStatus.PENDING &&
+      existing.customerEmail === dto.customerEmail
+        ? existing
+        : null;
+
+    // Cotizacion server-side, igual que los caminos de Mercado Pago.
+    const quote = reusable
+      ? await this.pricing.quoteExistingOrder({
+          items: reusable.items.map((item) => ({
+            quantity: item.quantity,
+            price: Number(item.price),
+          })),
+          shippingCost: Number(reusable.shippingCost ?? 0),
+          couponCode: dto.couponCode,
+        })
+      : await this.pricing.quote({
+          orderItems: dto.orderItems,
+          deliveryType: dto.deliveryType === 'pickup' ? 'pickup' : 'shipping',
+          shippingDeliveryType: dto.shippingDeliveryType as
+            'D' | 'S' | undefined,
+          shippingZip: dto.shippingZip,
+          shippingProductName: dto.shippingProductName,
+          couponCode: dto.couponCode,
+        });
+
+    if (quote.couponError) {
+      throw new BadRequestException(quote.couponError);
+    }
+
+    const finalAmount = quote.total;
+    const shippingCost = quote.shippingCost;
+    const couponValidation = quote.couponId
+      ? { couponId: quote.couponId, discountAmount: quote.couponDiscount }
+      : null;
+
+    let order: { id: string; total: number | Prisma.Decimal } | null = null;
+
+    if (reusable) {
+      order = await this.prisma.order.update({
+        where: { id: reusable.id },
+        data: {
+          paymentProvider: dto.paymentProvider,
+          total: finalAmount,
+          ...(dto.notes ? { notes: dto.notes } : {}),
+        },
+      });
+
+      if (couponValidation) {
+        try {
+          await this.prisma.$transaction(async (tx) => {
+            await this.coupons.applyToOrder(
+              tx,
+              reusable.id,
+              couponValidation.couponId,
+              couponValidation.discountAmount,
+            );
+          });
+        } catch (error) {
+          this.logger.warn(
+            `Cupón ya aplicado o falla aplicándolo en orden ${reusable.id}`,
+            error,
+          );
+        }
+      }
+
+      this.logger.log(
+        `Offline checkout reutiliza orden ${order.id} → ${dto.paymentProvider}`,
+      );
+    }
+
+    if (!order) {
+      order = await this.createPendingOrder({
+        customerEmail: dto.customerEmail,
+        customerName: dto.customerName,
+        customerPhone: dto.customerPhone,
+        orderItems: dto.orderItems,
+        totalAmount: finalAmount,
+        deliveryType: dto.deliveryType,
+        shippingStreetName: dto.shippingStreetName,
+        shippingStreetNumber: dto.shippingStreetNumber,
+        shippingFloor: dto.shippingFloor,
+        shippingApartment: dto.shippingApartment,
+        shippingAddress: dto.shippingAddress,
+        shippingCity: dto.shippingCity,
+        shippingProvinceCode: dto.shippingProvinceCode,
+        shippingZip: dto.shippingZip,
+        shippingCost,
+        shippingProvider: dto.shippingProvider,
+        shippingDeliveryType: dto.shippingDeliveryType,
+        shippingAgencyCode: dto.shippingAgencyCode,
+        notes: dto.notes,
+        paymentProvider: dto.paymentProvider,
+      });
+
+      if (couponValidation) {
+        await this.prisma.$transaction(async (tx) => {
+          await this.coupons.applyToOrder(
+            tx,
+            order!.id,
+            couponValidation.couponId,
+            couponValidation.discountAmount,
+          );
+        });
+      }
+
+      this.logger.log(
+        `Offline checkout creó orden ${order.id} → ${dto.paymentProvider} PENDING`,
+      );
+    }
+
+    return {
+      orderId: order.id,
+      total: Number(order.total),
+      paymentProvider: dto.paymentProvider,
+      transferInstructions:
+        dto.paymentProvider === PaymentProvider.TRANSFER
+          ? this.getTransferInstructions()
+          : null,
+    };
+  }
+
+  private getTransferInstructions(): TransferInstructions | null {
+    const alias = this.config.get<string>('TRANSFER_ALIAS')?.trim() || null;
+    const cbu = this.config.get<string>('TRANSFER_CBU')?.trim() || null;
+    const holder = this.config.get<string>('TRANSFER_HOLDER')?.trim() || null;
+    const bank = this.config.get<string>('TRANSFER_BANK')?.trim() || null;
+    if (!alias && !cbu && !holder && !bank) return null;
+    const blob = `${holder ?? ''} ${alias ?? ''}`.toLowerCase();
+    return {
+      alias,
+      cbu,
+      holder,
+      bank,
+      test: blob.includes('prueba'),
+    };
+  }
+
+  private async assertPendingEmailRateLimit(customerEmail: string) {
+    const activePending = await this.prisma.order.count({
+      where: {
+        customerEmail,
+        status: OrderStatus.PENDING,
+        deletedAt: null,
+      },
+    });
+    if (activePending >= MAX_PENDING_ORDERS_PER_EMAIL) {
+      throw new HttpException(
+        'Demasiadas órdenes pendientes de pago para este email. ' +
+          'Completá el pago de una o esperá a que expiren.',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+  }
+
+  // -------------------------------------------------------
   // HELPER INTERNO: Crear Orden y Descontar Stock
   // -------------------------------------------------------
   private async createPendingOrder(params: {
@@ -1719,76 +1971,17 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     // Correo Argentino: D (domicilio) | S (sucursal)
     shippingDeliveryType?: string;
     shippingAgencyCode?: string;
+    notes?: string;
+    paymentProvider?: PaymentProvider;
   }) {
     return this.prisma.$transaction(async (tx) => {
-      const orderItemsData: {
-        variantId: string;
-        quantity: number;
-        price: number;
-      }[] = [];
-
-      for (const item of params.orderItems) {
-        const variant = await tx.productVariant.findUnique({
-          where: { id: item.variantId },
-          include: {
-            ingredients: { include: { inventoryItem: true } },
-            product: { select: { name: true } },
-          },
-        });
-
-        if (!variant) {
-          throw new NotFoundException(
-            `Variante ${item.variantId} no encontrada`,
-          );
-        }
-
-        orderItemsData.push({
-          variantId: item.variantId,
-          quantity: item.quantity,
-          price: Number(variant.price),
-        });
-
-        // Descontar stock
-        if (variant.ingredients && variant.ingredients.length > 0) {
-          for (const ingredient of variant.ingredients) {
-            const totalNeeded = ingredient.quantityRequired * item.quantity;
-
-            // SELECT FOR UPDATE: bloquea la fila hasta que la transacción termine
-            await tx.$queryRaw`SELECT id FROM "InventoryItem" WHERE id = ${ingredient.inventoryItemId} FOR UPDATE`;
-            const lockedItem = await tx.inventoryItem.findUnique({
-              where: { id: ingredient.inventoryItemId },
-            });
-            const currentStock = lockedItem!.currentStock;
-
-            if (currentStock < totalNeeded) {
-              throw new BadRequestException(
-                `Stock insuficiente de '${ingredient.inventoryItem.name}'.`,
-              );
-            }
-            await tx.inventoryItem.update({
-              where: { id: ingredient.inventoryItemId },
-              data: { currentStock: { decrement: totalNeeded } },
-            });
-          }
-        } else {
-          // SELECT FOR UPDATE: bloquea la fila de la variante
-          await tx.$queryRaw`SELECT id FROM "ProductVariant" WHERE id = ${variant.id} FOR UPDATE`;
-          const lockedVariant = await tx.productVariant.findUnique({
-            where: { id: variant.id },
-          });
-          const available = lockedVariant!.stock || 0;
-
-          if (available < item.quantity) {
-            throw new BadRequestException(
-              `Stock insuficiente de '${variant.product.name}'.`,
-            );
-          }
-          await tx.productVariant.update({
-            where: { id: variant.id },
-            data: { stock: { decrement: item.quantity } },
-          });
-        }
-      }
+      // La reserva vive en InventoryReservationService, junto a su liberacion:
+      // decrementar y devolver stock son la misma logica en dos direcciones y
+      // antes estaban escritas por separado en dos lugares de este archivo.
+      const orderItemsData = await this.reservation.reserve(
+        tx,
+        params.orderItems,
+      );
 
       return tx.order.create({
         data: {
@@ -1797,7 +1990,8 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
           customerPhone: params.customerPhone,
           total: params.totalAmount,
           status: OrderStatus.PENDING,
-          paymentProvider: PaymentProvider.MERCADOPAGO,
+          paymentProvider:
+            params.paymentProvider ?? PaymentProvider.MERCADOPAGO,
           deliveryType: params.deliveryType || 'pickup',
           // Dirección estructurada
           shippingStreetName: params.shippingStreetName,
@@ -1817,6 +2011,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
           // Correo: D/S + sucursal
           shippingDeliveryType: params.shippingDeliveryType,
           shippingAgencyCode: params.shippingAgencyCode,
+          notes: params.notes,
           items: { create: orderItemsData },
         },
       });

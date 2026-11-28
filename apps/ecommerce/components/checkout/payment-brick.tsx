@@ -9,6 +9,7 @@ import { Loader2 } from "lucide-react";
 import { useCartStore } from "@/stores/cart-store";
 import { CheckoutFormData } from "@/schemas/checkout-schema";
 import { ApiEnvelope, BrickPaymentResult } from "@repo/types";
+import { buildPublicCheckoutPayload } from "@/lib/checkout-payload";
 
 type BrickSelectedPaymentMethod =
   | "credit_card"
@@ -30,6 +31,11 @@ interface PaymentBrickProps {
   existingPreferenceId?: string | null;
   /** Callback que notifica al padre cuando se completa el brick-init */
   onInit?: (data: { orderId: string; preferenceId: string }) => void;
+  /**
+   * Avisa al padre si el brick-init está en vuelo, para que bloquee la
+   * navegación: irse en ese hueco deja la orden a medio reportar.
+   */
+  onInitializingChange?: (isInitializing: boolean) => void;
   onSuccess?: (data: { orderId: string; status: string }) => void;
   onError?: (error: Error) => void;
   /** Callback para editar datos de envío desde el review step del Brick */
@@ -137,6 +143,9 @@ function normalizeMpErrorMessage(error: unknown): string {
   return "Error al inicializar el formulario de pago";
 }
 
+/** Cota del brick-init. Ver el comentario del fetch: bloquea la navegación. */
+const BRICK_INIT_TIMEOUT_MS = 15_000;
+
 function createCorrelationId(): string {
   if (
     typeof crypto !== "undefined" &&
@@ -153,6 +162,7 @@ export function PaymentBrick({
   existingOrderId,
   existingPreferenceId,
   onInit,
+  onInitializingChange,
   onSuccess,
   onError,
   onGoToDelivery,
@@ -181,6 +191,13 @@ export function PaymentBrick({
   const [isInitializing, setIsInitializing] = useState(!hasExistingInit);
   const [initError, setInitError] = useState<string | null>(null);
 
+  // Espejo del estado hacia el padre. Al desmontar se reporta false para no
+  // dejarle el botón "Volver" trabado.
+  useEffect(() => {
+    onInitializingChange?.(isInitializing);
+    return () => onInitializingChange?.(false);
+  }, [isInitializing, onInitializingChange]);
+
   const {
     customerName,
     customerEmail,
@@ -199,6 +216,7 @@ export function PaymentBrick({
     couponCode,
     couponDiscount,
     customerPhone,
+    notes,
   } = getValues();
 
   const hasAddress = !!(streetName || streetNumber || city || zipCode || shippingProvinceCode);
@@ -303,30 +321,19 @@ export function PaymentBrick({
         const res = await fetch(`${API_URL}/payments/brick-init`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            customerEmail,
-            customerName,
-            customerPhone: customerPhone || undefined,
-            orderItems: items.map((item) => ({
-              variantId: item.variantId,
-              quantity: item.quantity,
-            })),
-            deliveryType: deliveryType || undefined,
-            // Dirección estructurada (preferida — para MiCorreo)
-            shippingStreetName: streetName || undefined,
-            shippingStreetNumber: streetNumber || undefined,
-            shippingFloor: floor || undefined,
-            shippingApartment: apartment || undefined,
-            shippingCity: city || undefined,
-            shippingProvinceCode: shippingProvinceCode || undefined,
-            shippingZip: zipCode || undefined,
-            shippingCost: shippingCost ?? 0,
-            shippingProvider: shippingProvider || undefined,
-            // D/S + sucursal (si retira en sucursal)
-            shippingDeliveryType: shippingDeliveryType || undefined,
-            shippingAgencyCode: shippingAgencyCode || undefined,
-            couponCode: couponCode || undefined,
-          }),
+          // Con timeout porque mientras esto está en vuelo el padre bloquea
+          // el botón "Volver": sin cota, una request colgada deja al
+          // comprador encerrado en el paso de pago.
+          signal: AbortSignal.timeout(BRICK_INIT_TIMEOUT_MS),
+          body: JSON.stringify(
+            buildPublicCheckoutPayload(
+              getValues(),
+              items.map((item) => ({
+                variantId: item.variantId,
+                quantity: item.quantity,
+              })),
+            ),
+          ),
         });
 
         if (!res.ok) {
@@ -334,11 +341,19 @@ export function PaymentBrick({
         }
 
         const json = await res.json();
+
+        // El hoist va ANTES del guard de desmontaje: la orden ya existe en la
+        // base y el stock ya se descontó. Si el comprador volvió atrás
+        // mientras esto viajaba, perder el id acá lo obliga a crear otra.
+        onInit?.({
+          orderId: json.data.orderId,
+          preferenceId: json.data.preferenceId,
+        });
+
         if (isMountedRef.current) {
           setPreferenceId(json.data.preferenceId);
           setBrickOrderId(json.data.orderId);
           setIsInitializing(false);
-          onInit?.({ orderId: json.data.orderId, preferenceId: json.data.preferenceId });
         }
       } catch {
         if (isMountedRef.current) {
@@ -403,6 +418,7 @@ export function PaymentBrick({
         shippingDeliveryType,
         shippingAgencyCode,
         couponCode,
+        notes,
       } = getValues();
 
       const controller = new AbortController();
@@ -449,6 +465,7 @@ export function PaymentBrick({
           shippingDeliveryType: shippingDeliveryType || undefined,
           shippingAgencyCode: shippingAgencyCode || undefined,
           couponCode: couponCode || undefined,
+          notes: notes || undefined,
           orderItems: items.map((item) => ({
             variantId: item.variantId,
             quantity: item.quantity,
@@ -622,13 +639,13 @@ export function PaymentBrick({
             style: {
               theme: "default",
               customVariables: {
-                baseColor: "#365314",
-                textPrimaryColor: "#292524",
+                baseColor: "#657F38",
+                textPrimaryColor: "#212C1B",
                 textSecondaryColor: "#57534e",
-                buttonTextColor: "#fafaf9",
+                buttonTextColor: "#ffffff",
                 borderRadiusMedium: "0.75rem",
-                formBackgroundColor: "#ffffff",
-                outlinePrimaryColor: "#84cc16",
+                formBackgroundColor: "#FFF6EA",
+                outlinePrimaryColor: "#657F38",
               },
             },
             defaultPaymentOption: {

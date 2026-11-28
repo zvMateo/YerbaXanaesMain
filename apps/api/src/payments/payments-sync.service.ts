@@ -8,6 +8,15 @@ import { ConfigService } from '@nestjs/config';
 import { OrderStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import {
+  InventoryReservationService,
+  STOCK_RELEASING_STATUSES,
+} from '../inventory/inventory-reservation.service';
+import { fetchWithTimeout } from '../common/fetch-with-timeout';
+
+// La reconciliación corre en batch y en background: un timeout corto evita
+// que una orden lenta frene las 99 restantes del lote.
+const MP_RECONCILIATION_TIMEOUT_MS = 5_000;
 
 /**
  * PAYMENTS SYNC SERVICE
@@ -25,6 +34,7 @@ export class PaymentsSyncService implements OnModuleInit, OnModuleDestroy {
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
     private readonly notifications: NotificationsService,
+    private readonly reservation: InventoryReservationService,
   ) {}
 
   onModuleInit() {
@@ -102,6 +112,18 @@ export class PaymentsSyncService implements OnModuleInit, OnModuleDestroy {
 
       // 🔄 REEMBOLSADO
       case 'refunded':
+        return OrderStatus.REFUNDED;
+
+      // 💳 CONTRACARGO: el comprador desconoció el consumo y el banco le
+      // devolvió la plata. Se trata como reembolso porque el dinero salió
+      // igual; sin esto el webhook caía en el default y la orden quedaba
+      // como pagada para siempre.
+      //
+      // shortcut: comparte estado con el reembolso, así que también devuelve
+      // el stock al inventario. En un contracargo el comprador suele quedarse
+      // con la mercadería, así que eso puede inflar el inventario y hay que
+      // ajustarlo a mano. Si pasa seguido, corresponde un estado propio.
+      case 'charged_back':
         return OrderStatus.REFUNDED;
 
       default:
@@ -184,7 +206,15 @@ export class PaymentsSyncService implements OnModuleInit, OnModuleDestroy {
         return false;
       }
 
-      // 5. UPDATE: Actualiza estado + metadata
+      // 5. STOCK: Los estados terminales devuelven la mercadería al inventario.
+      //    Va después de las guardas (idempotencia y manual override) para no
+      //    liberar en un cambio que se va a descartar, y dentro de la misma
+      //    transacción que el update para que sea atómico con el estado.
+      if (STOCK_RELEASING_STATUSES.includes(params.newStatus)) {
+        await this.reservation.release(tx, params.orderId, params.newStatus);
+      }
+
+      // 6. UPDATE: Actualiza estado + metadata
       await tx.order.update({
         where: { id: params.orderId },
         data: {
@@ -201,7 +231,7 @@ export class PaymentsSyncService implements OnModuleInit, OnModuleDestroy {
         },
       });
 
-      // 6. AUDIT: Registra en tabla OrderStateChange
+      // 7. AUDIT: Registra en tabla OrderStateChange
       await tx.orderStateChange.create({
         data: {
           orderId: params.orderId,
@@ -264,12 +294,31 @@ export class PaymentsSyncService implements OnModuleInit, OnModuleDestroy {
       return { reconciled: 0, updated: 0, errors: 0 };
     }
 
+    // Los reembolsos llegan sobre órdenes que ya están PAID, así que la pasada
+    // periódica también las mira: es la red que recupera un webhook perdido.
+    // Van acotadas por fecha porque las pagadas se acumulan para siempre y sin
+    // ventana terminarían llenando el batch, dejando sin reconciliar justo las
+    // PENDING, que son las urgentes.
+    const paidLookbackDays = Math.max(
+      1,
+      Number(this.config.get('MP_PAID_RECONCILIATION_DAYS') ?? 30),
+    );
+    const paidCutoff = new Date(
+      Date.now() - paidLookbackDays * 24 * 60 * 60_000,
+    );
+
     // Buscar órdenes que necesitan reconciliar
+    // shortcut: un solo batch para los dos grupos; si el volumen de pagadas
+    // dentro de la ventana llegara a superar el take, hay que partirlo en dos
+    // queries (pendientes primero) para que no se coman el lote.
     const ordersToReconcile = await this.prisma.order.findMany({
       where: {
-        status: { in: [OrderStatus.PENDING, OrderStatus.PROCESSING] },
         deletedAt: null,
         mpPaymentId: { not: null },
+        OR: [
+          { status: { in: [OrderStatus.PENDING, OrderStatus.PROCESSING] } },
+          { status: OrderStatus.PAID, createdAt: { gte: paidCutoff } },
+        ],
       },
       select: {
         id: true,
@@ -277,6 +326,7 @@ export class PaymentsSyncService implements OnModuleInit, OnModuleDestroy {
         mpPaymentId: true,
         manualOverrideAt: true,
       },
+      orderBy: { createdAt: 'desc' },
       take: 100, // Procesar en batches para no sobrecargar
     });
 
@@ -292,20 +342,11 @@ export class PaymentsSyncService implements OnModuleInit, OnModuleDestroy {
 
       try {
         // Fetch payment status desde Mercado Pago
-        const controller = new AbortController();
-        const timeoutId = setTimeout(() => controller.abort(), 5000);
-        let response: Response;
-        try {
-          response = await fetch(
-            `https://api.mercadopago.com/v1/payments/${order.mpPaymentId}`,
-            {
-              headers: { Authorization: `Bearer ${accessToken}` },
-              signal: controller.signal,
-            },
-          );
-        } finally {
-          clearTimeout(timeoutId);
-        }
+        const response = await fetchWithTimeout(
+          `https://api.mercadopago.com/v1/payments/${order.mpPaymentId}`,
+          { headers: { Authorization: `Bearer ${accessToken}` } },
+          MP_RECONCILIATION_TIMEOUT_MS,
+        );
 
         if (!response.ok) {
           this.logger.warn(

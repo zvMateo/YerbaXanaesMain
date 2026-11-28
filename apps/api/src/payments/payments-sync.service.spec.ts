@@ -4,12 +4,13 @@ import { OrderStatus } from '@prisma/client';
 import { PaymentsSyncService } from './payments-sync.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { InventoryReservationService } from '../inventory/inventory-reservation.service';
 
 /**
  * TESTS UNITARIOS: PaymentsSyncService
  *
  * Cubre:
- * 1. mapMercadoPagoStatus() — 9 estados MP + estado desconocido
+ * 1. mapMercadoPagoStatus() — 10 estados MP + estado desconocido
  * 2. updateOrderStatusWithAudit() — idempotencia, override protection, audit trail
  * 3. manuallyOverrideOrderStatus() — delega correctamente a updateOrderStatusWithAudit
  * 4. reconcileOrdersWithMercadoPago() — skip override manual, sincroniza diferencias, métricas
@@ -18,6 +19,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 describe('PaymentsSyncService - Unit Tests', () => {
   let service: PaymentsSyncService;
   let prismaService: jest.Mocked<PrismaService>;
+  let reservation: { reserve: jest.Mock; release: jest.Mock };
 
   const buildMockTx = (orderOverrides: Record<string, any> = {}) => ({
     $queryRaw: jest.fn().mockResolvedValue(null),
@@ -66,11 +68,19 @@ describe('PaymentsSyncService - Unit Tests', () => {
             notifyOrderPaidIfNeeded: jest.fn().mockResolvedValue(undefined),
           },
         },
+        {
+          provide: InventoryReservationService,
+          useValue: {
+            reserve: jest.fn(),
+            release: jest.fn().mockResolvedValue(true),
+          },
+        },
       ],
     }).compile();
 
     service = module.get<PaymentsSyncService>(PaymentsSyncService);
     prismaService = module.get(PrismaService);
+    reservation = module.get(InventoryReservationService);
 
     // Evitar que onModuleInit arrange intervals en los tests
     jest.useFakeTimers();
@@ -95,6 +105,7 @@ describe('PaymentsSyncService - Unit Tests', () => {
       ['closed', OrderStatus.CANCELLED],
       ['expired', OrderStatus.CANCELLED],
       ['refunded', OrderStatus.REFUNDED],
+      ['charged_back', OrderStatus.REFUNDED],
     ])('"%s" → %s', (mpStatus, expected) => {
       expect(service.mapMercadoPagoStatus(mpStatus)).toBe(expected);
     });
@@ -222,6 +233,79 @@ describe('PaymentsSyncService - Unit Tests', () => {
       );
     });
 
+    it('devuelve el stock cuando el webhook lleva la orden a REFUNDED', async () => {
+      const mockTx = buildMockTx({ status: OrderStatus.PAID });
+
+      jest
+        .spyOn(prismaService, '$transaction')
+        .mockImplementation(async (fn: any) => fn(mockTx));
+
+      await service.updateOrderStatusWithAudit({
+        orderId: 'order-1',
+        newStatus: OrderStatus.REFUNDED,
+        source: 'WEBHOOK_MERCADOPAGO',
+      });
+
+      expect(reservation.release).toHaveBeenCalledWith(
+        mockTx,
+        'order-1',
+        OrderStatus.REFUNDED,
+      );
+    });
+
+    it('devuelve el stock cuando la orden se cancela desde el backoffice', async () => {
+      const mockTx = buildMockTx({ status: OrderStatus.PAID });
+
+      jest
+        .spyOn(prismaService, '$transaction')
+        .mockImplementation(async (fn: any) => fn(mockTx));
+
+      await service.updateOrderStatusWithAudit({
+        orderId: 'order-1',
+        newStatus: OrderStatus.CANCELLED,
+        source: 'MANUAL_OVERRIDE',
+        changedByEmail: 'luz@yerbaxanaes.com',
+      });
+
+      expect(reservation.release).toHaveBeenCalled();
+    });
+
+    it('no devuelve stock en una transicion que no es terminal', async () => {
+      const mockTx = buildMockTx({ status: OrderStatus.PAID });
+
+      jest
+        .spyOn(prismaService, '$transaction')
+        .mockImplementation(async (fn: any) => fn(mockTx));
+
+      await service.updateOrderStatusWithAudit({
+        orderId: 'order-1',
+        newStatus: OrderStatus.SHIPPED,
+        source: 'MANUAL_OVERRIDE',
+      });
+
+      expect(reservation.release).not.toHaveBeenCalled();
+    });
+
+    it('no devuelve stock si el webhook fue ignorado por manual override', async () => {
+      const mockTx = buildMockTx({
+        status: OrderStatus.PAID,
+        manualOverrideAt: new Date(),
+      });
+
+      jest
+        .spyOn(prismaService, '$transaction')
+        .mockImplementation(async (fn: any) => fn(mockTx));
+
+      const result = await service.updateOrderStatusWithAudit({
+        orderId: 'order-1',
+        newStatus: OrderStatus.REFUNDED,
+        source: 'WEBHOOK_MERCADOPAGO',
+      });
+
+      expect(result).toBe(false);
+      expect(reservation.release).not.toHaveBeenCalled();
+    });
+
     it('MANUAL_OVERRIDE: setea manualOverrideAt y manualOverrideReason', async () => {
       const mockTx = buildMockTx({ status: OrderStatus.PENDING });
 
@@ -327,6 +411,32 @@ describe('PaymentsSyncService - Unit Tests', () => {
 
       expect(global.fetch).not.toHaveBeenCalled(); // Nunca consulta MP para esa orden
       expect(result).toEqual({ reconciled: 0, updated: 0, errors: 0 });
+    });
+
+    it('incluye las órdenes pagadas recientes para recuperar un reembolso perdido', async () => {
+      jest.spyOn(prismaService.order, 'findMany').mockResolvedValue([]);
+
+      await service.reconcileOrdersWithMercadoPago();
+
+      const where = (prismaService.order.findMany as jest.Mock).mock.calls[0][0]
+        .where;
+      const paidBranch = where.OR.find(
+        (branch: any) => branch.status === OrderStatus.PAID,
+      );
+
+      expect(paidBranch).toBeDefined();
+      // Acotadas por fecha: las pagadas se acumulan para siempre y sin ventana
+      // llenarían el batch, dejando sin reconciliar las PENDING.
+      expect(paidBranch.createdAt.gte).toBeInstanceOf(Date);
+      expect(where.OR).toEqual(
+        expect.arrayContaining([
+          {
+            status: {
+              in: [OrderStatus.PENDING, OrderStatus.PROCESSING],
+            },
+          },
+        ]),
+      );
     });
 
     it('actualiza órdenes donde el estado de MP difiere del local', async () => {

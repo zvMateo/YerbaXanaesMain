@@ -61,3 +61,8 @@ Img-claude/
 
 # Prisma client generated for the backoffice (see apps/api/prisma/schema.prisma)
 apps/backoffice/lib/generated/
+# Worktrees generados por Orca (herramienta local, no es codigo del proyecto)
+.orca/
+
+# Backups de configs ya versionadas
+*.bak
