@@ -1494,7 +1494,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     // intento de pago.
     const isReversal = newStatus === OrderStatus.REFUNDED;
     const alreadySettled =
-      order.status === OrderStatus.CANCELLED ||
+      isCancelledLike(order.status) ||
       order.status === OrderStatus.REFUNDED ||
       (order.status === OrderStatus.PAID && !isReversal);
 
@@ -1555,6 +1555,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       void this.notifications.notifyOrderPaidIfNeeded(orderId);
       return;
     }
+    if (outcome === 'already_flagged') return;
     if (outcome === 'not_cancelled') {
       // Otro aviso concurrente ya la reactivó: el update es idempotente.
       const amount = this.checkPaidAmount(params);
@@ -1586,7 +1587,11 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
   private async reinstateAsPaid(
     params: MercadoPagoUpdate,
   ): Promise<
-    'reinstated' | 'not_cancelled' | 'manual_override' | 'stock_unavailable'
+    | 'reinstated'
+    | 'not_cancelled'
+    | 'already_flagged'
+    | 'manual_override'
+    | 'stock_unavailable'
   > {
     const orderId = params.order.id;
     const amount = this.checkPaidAmount(params);
@@ -1599,6 +1604,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
           where: { id: orderId },
           select: {
             status: true,
+            mpStatus: true,
             manualOverrideAt: true,
             stockReleasedAt: true,
             items: { select: { variantId: true, quantity: true } },
@@ -1606,6 +1612,9 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         });
 
         if (!order || !isCancelledLike(order.status)) return 'not_cancelled';
+        // Ya marcada para reembolso: la dueña puede haber devuelto la plata
+        // por MP. Un aviso repetido no la reactiva sola; decide ella.
+        if (order.mpStatus === APPROVED_NEEDS_REFUND) return 'already_flagged';
         if (order.manualOverrideAt) return 'manual_override';
 
         if (order.stockReleasedAt) {
@@ -1668,7 +1677,8 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         where: { id: orderId },
         select: { status: true, mpStatus: true, mpPaymentId: true },
       });
-      if (!order) return;
+      // Un aviso concurrente pudo reactivarla entre las dos transacciones.
+      if (!order || !isCancelledLike(order.status)) return;
       // Mercado Pago avisa más de una vez por pago (created, updated): una
       // sola marca y una sola fila de auditoría por pago.
       if (
