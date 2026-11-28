@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useEffect, useCallback } from "react";
+import { useState, useMemo, useEffect } from "react";
 import {
   X,
   Plus,
@@ -225,40 +225,59 @@ export function CreateOrderModal({ isOpen, onClose }: CreateOrderModalProps) {
     });
   }, [agencies, agencyFilter]);
 
-  const fetchAgencies = useCallback(async (province: string) => {
-    if (!province) return;
-    setAgenciesLoading(true);
-    setAgenciesError(null);
-    try {
-      const response = await fetchWithAuth(
-        `${API_URL}/shipping/agencies?provinceCode=${encodeURIComponent(province)}`,
-      );
-      if (!response.ok) throw new Error("Error al cargar sucursales");
-      const data = (await response.json()) as Agency[];
-      setAgencies(Array.isArray(data) ? data : []);
-    } catch {
-      setAgenciesError(
-        "No pudimos cargar las sucursales. Probá de nuevo o coordiná el envío a domicilio.",
-      );
-      setAgencies([]);
-    } finally {
-      setAgenciesLoading(false);
+  // When the selection changes, start a load (loader on, error cleared) or
+  // reset the list; a province change also clears the chosen agency. Adjusted
+  // during render with the same triggers as the fetch effect below.
+  const [agenciesFor, setAgenciesFor] = useState<{
+    isSucursal: boolean;
+    province: string;
+  } | null>(null);
+  if (
+    agenciesFor === null ||
+    agenciesFor.isSucursal !== isSucursal ||
+    agenciesFor.province !== shippingProvinceCode
+  ) {
+    if (agenciesFor !== null && agenciesFor.province !== shippingProvinceCode) {
+      setShippingAgencyCode("");
+      setAgencyFilter("");
     }
-  }, []);
-
-  useEffect(() => {
+    setAgenciesFor({ isSucursal, province: shippingProvinceCode });
+    setAgenciesError(null);
     if (isSucursal && shippingProvinceCode) {
-      void fetchAgencies(shippingProvinceCode);
+      setAgenciesLoading(true);
     } else {
       setAgencies([]);
-      setAgenciesError(null);
     }
-  }, [isSucursal, shippingProvinceCode, fetchAgencies]);
+  }
 
   useEffect(() => {
-    setShippingAgencyCode("");
-    setAgencyFilter("");
-  }, [shippingProvinceCode]);
+    if (!isSucursal || !shippingProvinceCode) return;
+    let cancelled = false;
+
+    const fetchAgencies = async () => {
+      try {
+        const response = await fetchWithAuth(
+          `${API_URL}/shipping/agencies?provinceCode=${encodeURIComponent(shippingProvinceCode)}`,
+        );
+        if (!response.ok) throw new Error("Error al cargar sucursales");
+        const data = (await response.json()) as Agency[];
+        if (!cancelled) setAgencies(Array.isArray(data) ? data : []);
+      } catch {
+        if (cancelled) return;
+        setAgenciesError(
+          "No pudimos cargar las sucursales. Probá de nuevo o coordiná el envío a domicilio.",
+        );
+        setAgencies([]);
+      } finally {
+        if (!cancelled) setAgenciesLoading(false);
+      }
+    };
+
+    void fetchAgencies();
+    return () => {
+      cancelled = true;
+    };
+  }, [isSucursal, shippingProvinceCode]);
 
   // ────────────────────────────────────────────────
   // Handlers de items
