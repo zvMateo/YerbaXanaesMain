@@ -215,6 +215,33 @@ function StatusBadge({
   );
 }
 
+/** Payment problems the owner has to resolve before shipping (set by the API webhook). */
+const PAYMENT_ALERTS: Record<string, { label: string; className: string }> = {
+  approved_needs_refund: {
+    label: "Cobrada: reembolsar",
+    className: "bg-red-100 text-red-700",
+  },
+  amount_mismatch: {
+    label: "Cobro incompleto",
+    className: "bg-amber-100 text-amber-800",
+  },
+};
+
+function PaymentAlert({ mpStatus }: { mpStatus?: string }) {
+  const alert = mpStatus ? PAYMENT_ALERTS[mpStatus] : undefined;
+  if (!alert) return null;
+
+  return (
+    <span
+      role="status"
+      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium ${alert.className}`}
+    >
+      <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" />
+      {alert.label}
+    </span>
+  );
+}
+
 // ─── Override Modal ────────────────────────────────────────────────────────
 const OVERRIDEABLE_STATUSES: OrderStatus[] = [
   "PENDING",
@@ -857,7 +884,10 @@ function OrderCard({
                 {name}
               </h3>
             </div>
-            <StatusBadge status={order.status} pickup={pickup} />
+            <div className="flex flex-col items-end gap-1">
+              <StatusBadge status={order.status} pickup={pickup} />
+              <PaymentAlert mpStatus={order.mpStatus} />
+            </div>
           </div>
           <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
             <p className="text-lg font-bold text-stone-900" suppressHydrationWarning>
@@ -1092,6 +1122,7 @@ export function OrdersTable() {
             status={row.original.status}
             pickup={isPickupOrder(row.original)}
           />
+          <PaymentAlert mpStatus={row.original.mpStatus} />
           {row.original.manualOverrideAt && (
             <span
               className="inline-flex items-center gap-1 text-[10px] text-amber-600 font-medium"
@@ -1972,7 +2003,10 @@ function OrderDetailDrawer({
             <>
               <section className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <StatusBadge status={order.status} pickup={pickup} />
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <StatusBadge status={order.status} pickup={pickup} />
+                    <PaymentAlert mpStatus={order.mpStatus} />
+                  </div>
                   <span className="text-xs text-stone-500">
                     {new Date(order.createdAt).toLocaleString("es-AR")}
                   </span>

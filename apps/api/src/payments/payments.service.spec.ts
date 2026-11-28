@@ -1574,4 +1574,325 @@ describe('PaymentsService - Integration Tests', () => {
       expect(totalUpdate[0].data.total).toBe(99000);
     });
   });
+
+  describe('aprobación tardía y monto cobrado (webhook payment)', () => {
+    const signWebhook = (dataIdUrl: string, requestId: string) => {
+      const ts = String(Math.floor(Date.now() / 1000));
+      const manifest = `id:${dataIdUrl.toLowerCase()};request-id:${requestId};ts:${ts};`;
+      const hash = crypto
+        .createHmac('sha256', 'test-webhook-secret')
+        .update(manifest)
+        .digest('hex');
+      return `ts=${ts},v1=${hash}`;
+    };
+
+    const deliverApprovedPayment = async (opts: {
+      orderId: string;
+      mpPaymentId: string;
+      transactionAmount: number;
+    }) => {
+      (global.fetch as jest.Mock).mockResolvedValue({
+        ok: true,
+        json: () =>
+          Promise.resolve({
+            id: opts.mpPaymentId,
+            external_reference: opts.orderId,
+            status: 'approved',
+            status_detail: 'accredited',
+            transaction_amount: opts.transactionAmount,
+          }),
+      });
+      jest
+        .spyOn(paymentsSyncService, 'mapMercadoPagoStatus')
+        .mockReturnValue(OrderStatus.PAID);
+
+      const requestId = `req-${opts.mpPaymentId}`;
+      return service.handleWebhook({
+        body: {},
+        signature: signWebhook(opts.mpPaymentId, requestId),
+        requestId,
+        dataIdUrl: opts.mpPaymentId,
+        typeUrl: 'payment',
+      });
+    };
+
+    /** Transacción simulada: guarda las escrituras para inspeccionarlas. */
+    const mockTransaction = (order: Record<string, unknown>, stock: number) => {
+      const tx = {
+        $queryRaw: jest.fn(),
+        order: {
+          findUnique: jest.fn().mockResolvedValue(order),
+          update: jest.fn(),
+        },
+        orderStateChange: { create: jest.fn() },
+        productVariant: {
+          findUnique: jest.fn().mockResolvedValue({
+            id: 'var-1',
+            price: 10000,
+            stock,
+            ingredients: [],
+            product: { name: 'Yerba' },
+          }),
+          update: jest.fn(),
+        },
+        inventoryItem: { findUnique: jest.fn(), update: jest.fn() },
+      };
+      (prismaService.$transaction as jest.Mock).mockImplementation(
+        (fn: (client: typeof tx) => Promise<unknown>) => fn(tx),
+      );
+      return tx;
+    };
+
+    const cancelledByCleanup = {
+      id: 'order-late-1',
+      status: OrderStatus.CANCELLED,
+      total: 19000,
+      deletedAt: new Date(),
+      manualOverrideAt: null,
+      stockReleasedAt: new Date(),
+      items: [{ variantId: 'var-1', quantity: 2 }],
+    };
+
+    it('reactiva y marca pagada una orden que el cleanup canceló antes de que llegara la aprobación', async () => {
+      jest
+        .spyOn(prismaService.order, 'findUnique')
+        .mockResolvedValue(cancelledByCleanup as any);
+      const tx = mockTransaction(cancelledByCleanup, 10);
+
+      await deliverApprovedPayment({
+        orderId: 'order-late-1',
+        mpPaymentId: 'mp-late-1',
+        transactionAmount: 19000,
+      });
+
+      // El stock vuelve a reservarse antes de reactivar la orden.
+      expect(tx.productVariant.update).toHaveBeenCalledWith({
+        where: { id: 'var-1' },
+        data: { stock: { decrement: 2 } },
+      });
+      expect(tx.order.update).toHaveBeenCalledWith({
+        where: { id: 'order-late-1' },
+        data: expect.objectContaining({
+          status: OrderStatus.PENDING,
+          deletedAt: null,
+          stockReleasedAt: null,
+          mpPaymentId: 'mp-late-1',
+        }),
+      });
+      expect(
+        paymentsSyncService.updateOrderStatusWithAudit,
+      ).toHaveBeenCalledWith(
+        expect.objectContaining({
+          orderId: 'order-late-1',
+          newStatus: OrderStatus.PAID,
+          mpPaymentId: 'mp-late-1',
+        }),
+      );
+    });
+
+    it('sin stock para reactivarla, deja la orden visible y marcada para reembolso en vez de esconder el cobro', async () => {
+      jest
+        .spyOn(prismaService.order, 'findUnique')
+        .mockResolvedValue(cancelledByCleanup as any);
+      const tx = mockTransaction(cancelledByCleanup, 1);
+
+      await deliverApprovedPayment({
+        orderId: 'order-late-1',
+        mpPaymentId: 'mp-late-2',
+        transactionAmount: 19000,
+      });
+
+      expect(
+        paymentsSyncService.updateOrderStatusWithAudit,
+      ).not.toHaveBeenCalled();
+      expect(tx.order.update).toHaveBeenCalledWith({
+        where: { id: 'order-late-1' },
+        data: {
+          deletedAt: null,
+          mpPaymentId: 'mp-late-2',
+          mpStatus: 'approved_needs_refund',
+        },
+      });
+      expect(tx.orderStateChange.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          orderId: 'order-late-1',
+          fromStatus: OrderStatus.CANCELLED,
+          toStatus: OrderStatus.CANCELLED,
+          mpPaymentId: 'mp-late-2',
+        }),
+      });
+    });
+
+    it('no reactiva una orden que la dueña canceló a mano: la marca para reembolso', async () => {
+      const cancelledByOwner = {
+        ...cancelledByCleanup,
+        manualOverrideAt: new Date(),
+      };
+      jest
+        .spyOn(prismaService.order, 'findUnique')
+        .mockResolvedValue(cancelledByOwner as any);
+      const tx = mockTransaction(cancelledByOwner, 10);
+
+      await deliverApprovedPayment({
+        orderId: 'order-late-1',
+        mpPaymentId: 'mp-late-3',
+        transactionAmount: 19000,
+      });
+
+      expect(tx.productVariant.update).not.toHaveBeenCalled();
+      expect(
+        paymentsSyncService.updateOrderStatusWithAudit,
+      ).not.toHaveBeenCalled();
+      expect(tx.order.update).toHaveBeenCalledWith({
+        where: { id: 'order-late-1' },
+        data: expect.objectContaining({ mpStatus: 'approved_needs_refund' }),
+      });
+    });
+
+    it('marca la diferencia cuando Mercado Pago cobró menos que el total de la orden', async () => {
+      jest.spyOn(prismaService.order, 'findUnique').mockResolvedValue({
+        id: 'order-short-1',
+        status: OrderStatus.PENDING,
+        total: 19000,
+        deletedAt: null,
+        manualOverrideAt: null,
+      } as any);
+
+      await deliverApprovedPayment({
+        orderId: 'order-short-1',
+        mpPaymentId: 'mp-short-1',
+        transactionAmount: 10000,
+      });
+
+      expect(
+        paymentsSyncService.updateOrderStatusWithAudit,
+      ).toHaveBeenCalledWith(
+        expect.objectContaining({
+          orderId: 'order-short-1',
+          newStatus: OrderStatus.PAID,
+          mpRawStatus: 'amount_mismatch',
+          notes: expect.stringContaining('10000'),
+        }),
+      );
+    });
+
+    it('no marca diferencia cuando el monto cobrado coincide con el total', async () => {
+      jest.spyOn(prismaService.order, 'findUnique').mockResolvedValue({
+        id: 'order-ok-1',
+        status: OrderStatus.PENDING,
+        total: 19000,
+        deletedAt: null,
+        manualOverrideAt: null,
+      } as any);
+
+      await deliverApprovedPayment({
+        orderId: 'order-ok-1',
+        mpPaymentId: 'mp-ok-1',
+        transactionAmount: 19000,
+      });
+
+      expect(
+        paymentsSyncService.updateOrderStatusWithAudit,
+      ).toHaveBeenCalledWith(
+        expect.objectContaining({
+          newStatus: OrderStatus.PAID,
+          mpRawStatus: 'accredited',
+        }),
+      );
+    });
+  });
+
+  describe('preferencia de billetera: suma exactamente el total de la orden', () => {
+    const baseQuote = {
+      lines: [
+        {
+          variantId: 'var-1',
+          quantity: 2,
+          unitPrice: 5000,
+          lineTotal: 10000,
+          productName: 'Yerba',
+        },
+      ],
+      itemsSubtotal: 10000,
+      shippingCost: 9000,
+      shippingProvider: 'correo_argentino',
+      freeShippingApplied: false,
+      couponCode: null,
+      couponId: null,
+      couponDiscount: 0,
+      couponError: null,
+      total: 19000,
+    };
+
+    const runBrickInit = async (quote: typeof baseQuote) => {
+      pricingService.quote.mockResolvedValue(quote);
+      const createOrderSpy = jest
+        .spyOn(
+          service as unknown as {
+            createPendingOrder: (p: unknown) => Promise<unknown>;
+          },
+          'createPendingOrder',
+        )
+        .mockResolvedValue({ id: 'order-pref-1', total: quote.total });
+      (prismaService.order.count as jest.Mock).mockResolvedValue(0);
+      (prismaService.productVariant.findMany as jest.Mock).mockResolvedValue([
+        { id: 'var-1', name: '1kg', price: 5000, product: { name: 'Yerba' } },
+      ]);
+      (prismaService.$transaction as jest.Mock).mockResolvedValue(undefined);
+      const createPreference = jest
+        .spyOn(
+          (
+            service as unknown as {
+              preferenceClient: {
+                create: (args: unknown) => Promise<{ id: string }>;
+              };
+            }
+          ).preferenceClient,
+          'create',
+        )
+        .mockResolvedValue({ id: 'pref-1' });
+
+      await service.brickInit({
+        orderItems: [{ variantId: 'var-1', quantity: 2 }],
+        customerEmail: 'test@example.com',
+        deliveryType: 'shipping',
+        shippingDeliveryType: 'D',
+        shippingZip: '5000',
+        couponCode: quote.couponCode ?? undefined,
+      } as never);
+
+      createOrderSpy.mockRestore();
+      const body = (
+        createPreference.mock.calls[0][0] as {
+          body: { items: { quantity: number; unit_price: number }[] };
+        }
+      ).body;
+      return body.items;
+    };
+
+    const sum = (items: { quantity: number; unit_price: number }[]) =>
+      items.reduce((acc, item) => acc + item.quantity * item.unit_price, 0);
+
+    it('incluye el envío como una línea propia', async () => {
+      const items = await runBrickInit(baseQuote);
+
+      expect(sum(items)).toBe(19000);
+      expect(items).toContainEqual(
+        expect.objectContaining({ quantity: 1, unit_price: 9000 }),
+      );
+    });
+
+    it('con cupón cobra una sola línea por el total, porque Mercado Pago no acepta precios negativos', async () => {
+      const items = await runBrickInit({
+        ...baseQuote,
+        couponCode: 'BIENVENIDO' as never,
+        couponId: 'coupon-1' as never,
+        couponDiscount: 1900,
+        total: 17100,
+      });
+
+      expect(items).toHaveLength(1);
+      expect(sum(items)).toBe(17100);
+    });
+  });
 });

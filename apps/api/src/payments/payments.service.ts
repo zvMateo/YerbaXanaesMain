@@ -27,7 +27,11 @@ import { MercadoPagoConfig, Preference } from 'mercadopago';
 import { CouponsService } from '../coupons/coupons.service';
 import { PaymentsSyncService } from './payments-sync.service';
 import { ShippingService } from '../shipping/shipping.service';
-import { CheckoutPricingService } from '../checkout/checkout-pricing.service';
+import {
+  CheckoutPricingService,
+  type CheckoutQuote,
+  type PricedLine,
+} from '../checkout/checkout-pricing.service';
 import { SettingsService } from '../settings/settings.service';
 import { InventoryReservationService } from '../inventory/inventory-reservation.service';
 import { fetchWithTimeout } from '../common/fetch-with-timeout';
@@ -73,6 +77,75 @@ export interface CleanupMetrics {
   pendingPaymentTtlMinutes: number; // TTL aplicado a órdenes esperando pago
   durationMs: number; // Tiempo total en milisegundos
   timestamp: Date;
+}
+
+// Diferencia tolerada entre lo cobrado por MP y el total, por redondeo.
+const AMOUNT_TOLERANCE = 0.5;
+
+/** mpStatus de una orden cancelada que igual recibió un pago aprobado. */
+export const APPROVED_NEEDS_REFUND = 'approved_needs_refund';
+/** mpStatus de una orden pagada por menos que su total. */
+export const AMOUNT_MISMATCH = 'amount_mismatch';
+
+interface PreferenceItem {
+  id: string;
+  title: string;
+  quantity: number;
+  unit_price: number;
+  currency_id: string;
+}
+
+/**
+ * Items de la preferencia de Mercado Pago. La billetera cobra la suma de los
+ * items, no `order.total`, así que tienen que sumar exactamente el total
+ * cotizado: productos más envío menos cupón. MP no acepta precios negativos,
+ * por eso con cupón (o si el detalle no cierra al centavo) va una sola línea
+ * por el total.
+ */
+export function buildPreferenceItems(
+  quote: CheckoutQuote,
+  titleFor: (line: PricedLine) => string,
+): PreferenceItem[] {
+  const itemized: PreferenceItem[] = quote.lines.map((line) => ({
+    id: line.variantId,
+    title: titleFor(line),
+    quantity: line.quantity,
+    unit_price: line.unitPrice,
+    currency_id: 'ARS',
+  }));
+  if (quote.shippingCost > 0) {
+    itemized.push({
+      id: 'shipping',
+      title: 'Envío',
+      quantity: 1,
+      unit_price: quote.shippingCost,
+      currency_id: 'ARS',
+    });
+  }
+
+  const itemizedTotal = itemized.reduce(
+    (sum, item) => sum + item.quantity * item.unit_price,
+    0,
+  );
+  if (
+    quote.couponDiscount === 0 &&
+    Math.abs(itemizedTotal - quote.total) < 0.01
+  ) {
+    return itemized;
+  }
+
+  return [
+    {
+      id: 'order',
+      title: itemized
+        .map((item) => item.title)
+        .join(', ')
+        .slice(0, 250),
+      quantity: 1,
+      unit_price: quote.total,
+      currency_id: 'ARS',
+    },
+  ];
 }
 
 @Injectable()
@@ -270,19 +343,14 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       include: { product: { select: { name: true } } },
     });
     const variantMap = new Map(variants.map((v) => [v.id, v]));
+    const titleFor = (line: PricedLine) => {
+      const variant = variantMap.get(line.variantId);
+      return variant
+        ? `${variant.product.name} — ${variant.name}`
+        : line.productName;
+    };
 
-    const preferenceItems = dto.orderItems.map((item) => {
-      const variant = variantMap.get(item.variantId);
-      return {
-        id: item.variantId,
-        title: variant
-          ? `${variant.product.name} — ${variant.name}`
-          : 'Producto',
-        quantity: item.quantity,
-        unit_price: variant ? Number(variant.price) : 0,
-        currency_id: 'ARS',
-      };
-    });
+    const preferenceItems = buildPreferenceItems(quote, titleFor);
 
     // 4. Crear preferencia MP
     try {
@@ -1267,46 +1335,16 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
           return { status: 'ok' };
         }
 
-        // Un reembolso sobre una orden ya pagada SÍ tiene que procesarse: es
-        // plata que vuelve al comprador y mercadería que vuelve al inventario.
-        // Antes el guard cortaba antes de mapear el estado y los descartaba a
-        // todos. Una cancelación no entra: un pago aprobado en MP no se
-        // cancela, así que un 'cancelled' sobre algo ya cobrado es un evento
-        // viejo o de otro intento de pago.
-        const isReversal = newStatus === OrderStatus.REFUNDED;
-        const alreadySettled =
-          existing.status === OrderStatus.CANCELLED ||
-          existing.status === OrderStatus.REFUNDED ||
-          (existing.status === OrderStatus.PAID && !isReversal);
+        const paidAmount = Number(mpPayment.transaction_amount);
 
-        if (alreadySettled) {
-          this.logger.log(`Order ${extRef} sin cambios (${existing.status})`);
-          return { status: 'ok' };
-        }
-
-        const mpPaymentId = String(mpPayment.id);
-
-        if (
-          (newStatus === OrderStatus.CANCELLED ||
-            newStatus === OrderStatus.REFUNDED) &&
-          existing.status === OrderStatus.PENDING
-        ) {
-          // Rechazo / cancelación desde PENDING: restaurar stock + auditoría
-          await this.cancelPendingOrderWithStockRestore(
-            extRef,
-            `webhook_payment_${mpPayment.status}`,
-            mpPaymentId,
-            'WEBHOOK_MERCADOPAGO',
-          );
-        } else {
-          await this.paymentsSync.updateOrderStatusWithAudit({
-            orderId: extRef,
-            newStatus,
-            source: 'WEBHOOK_MERCADOPAGO',
-            mpPaymentId,
-            mpRawStatus: mpPayment.status_detail,
-          });
-        }
+        await this.applyMercadoPagoStatus({
+          order: existing,
+          newStatus,
+          mpPaymentId: String(mpPayment.id),
+          mpRawStatus: mpPayment.status_detail,
+          cancelReason: `webhook_payment_${mpPayment.status}`,
+          paidAmount: Number.isFinite(paidAmount) ? paidAmount : undefined,
+        });
 
         this.logger.log(
           `Webhook payment procesado: Order ${extRef} → ${newStatus} (MP status: ${mpPayment.status})`,
@@ -1384,45 +1422,13 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
           return { status: 'ok' };
         }
 
-        // Un reembolso sobre una orden ya pagada SÍ tiene que procesarse: es
-        // plata que vuelve al comprador y mercadería que vuelve al inventario.
-        // Antes el guard cortaba antes de mapear el estado y los descartaba a
-        // todos. Una cancelación no entra: un pago aprobado en MP no se
-        // cancela, así que un 'cancelled' sobre algo ya cobrado es un evento
-        // viejo o de otro intento de pago.
-        const isReversal = newStatus === OrderStatus.REFUNDED;
-        const alreadySettled =
-          existing.status === OrderStatus.CANCELLED ||
-          existing.status === OrderStatus.REFUNDED ||
-          (existing.status === OrderStatus.PAID && !isReversal);
-
-        if (alreadySettled) {
-          this.logger.log(`Order ${extRef} sin cambios (${existing.status})`);
-          return { status: 'ok' };
-        }
-
-        if (
-          (newStatus === OrderStatus.CANCELLED ||
-            newStatus === OrderStatus.REFUNDED) &&
-          existing.status === OrderStatus.PENDING
-        ) {
-          // Cancelación desde PENDING: requiere restaurar stock + auditoría
-          await this.cancelPendingOrderWithStockRestore(
-            extRef,
-            `webhook_${mpOrder.status}`,
-            webhookMpPaymentId,
-            'WEBHOOK_MERCADOPAGO',
-          );
-        } else {
-          // Cualquier otra transición: auditoría completa con protección de manual override
-          await this.paymentsSync.updateOrderStatusWithAudit({
-            orderId: extRef,
-            newStatus,
-            source: 'WEBHOOK_MERCADOPAGO',
-            mpPaymentId: webhookMpPaymentId,
-            mpRawStatus: mpOrder.status_detail,
-          });
-        }
+        await this.applyMercadoPagoStatus({
+          order: existing,
+          newStatus,
+          mpPaymentId: webhookMpPaymentId,
+          mpRawStatus: mpOrder.status_detail,
+          cancelReason: `webhook_${mpOrder.status}`,
+        });
         this.logger.log(`Webhook procesado: Order ${extRef} → ${newStatus}`);
       } catch (error) {
         this.logger.error(`Error procesando webhook order ${dataIdUrl}`, error);
@@ -1434,6 +1440,219 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     }
 
     return { status: 'ok' };
+  }
+
+  /**
+   * Aplica a la orden local un estado informado por Mercado Pago. Los tópicos
+   * `payment` y `order` comparten este ruteo para no desincronizarse.
+   */
+  private async applyMercadoPagoStatus(params: {
+    order: { id: string; status: OrderStatus; total: Prisma.Decimal | number };
+    newStatus: OrderStatus;
+    mpPaymentId?: string;
+    mpRawStatus?: string;
+    cancelReason: string;
+    paidAmount?: number;
+  }): Promise<void> {
+    const { order, newStatus } = params;
+
+    if (
+      newStatus === OrderStatus.PAID &&
+      order.status === OrderStatus.CANCELLED
+    ) {
+      // Pago aprobado sobre una orden que el sistema ya canceló: el cleanup
+      // venció el carrito, o un intento rechazado antes en la misma
+      // preferencia la canceló. Es plata cobrada, así que la orden se
+      // reactiva o queda visible para reembolsar; descartarlo la escondía.
+      const outcome = await this.reinstateCancelledOrder(
+        order.id,
+        params.mpPaymentId,
+      );
+      if (outcome === 'manual_override' || outcome === 'out_of_stock') {
+        await this.flagApprovedPaymentOnCancelledOrder(
+          order.id,
+          params.mpPaymentId,
+          outcome,
+        );
+        return;
+      }
+    } else {
+      // Un reembolso sobre una orden ya pagada SÍ tiene que procesarse: es
+      // plata que vuelve al comprador y mercadería que vuelve al inventario.
+      // Una cancelación no entra: un pago aprobado en MP no se cancela, así
+      // que un 'cancelled' sobre algo ya cobrado es un evento viejo o de otro
+      // intento de pago.
+      const isReversal = newStatus === OrderStatus.REFUNDED;
+      const alreadySettled =
+        order.status === OrderStatus.CANCELLED ||
+        order.status === OrderStatus.REFUNDED ||
+        (order.status === OrderStatus.PAID && !isReversal);
+
+      if (alreadySettled) {
+        this.logger.log(`Order ${order.id} sin cambios (${order.status})`);
+        return;
+      }
+
+      if (
+        (newStatus === OrderStatus.CANCELLED ||
+          newStatus === OrderStatus.REFUNDED) &&
+        order.status === OrderStatus.PENDING
+      ) {
+        // Rechazo / cancelación desde PENDING: restaurar stock + auditoría
+        await this.cancelPendingOrderWithStockRestore(
+          order.id,
+          params.cancelReason,
+          params.mpPaymentId,
+          'WEBHOOK_MERCADOPAGO',
+        );
+        return;
+      }
+    }
+
+    // Defensa en profundidad: la preferencia y el Brick ya cobran el total
+    // del server. Si igual llega menos, la orden se marca para que la dueña
+    // lo vea antes de despachar; bloquear el PAID la dejaría en el limbo.
+    const expected = Number(order.total);
+    const underpaid =
+      newStatus === OrderStatus.PAID &&
+      params.paidAmount !== undefined &&
+      expected - params.paidAmount > AMOUNT_TOLERANCE;
+    if (underpaid) {
+      this.logger.error(
+        `Monto cobrado menor al total en la orden ${order.id}: cobrado=${params.paidAmount} total=${expected}`,
+      );
+    }
+
+    await this.paymentsSync.updateOrderStatusWithAudit({
+      orderId: order.id,
+      newStatus,
+      source: 'WEBHOOK_MERCADOPAGO',
+      mpPaymentId: params.mpPaymentId,
+      mpRawStatus: underpaid ? AMOUNT_MISMATCH : params.mpRawStatus,
+      ...(underpaid
+        ? {
+            notes: `Mercado Pago cobró ${params.paidAmount} y el total de la orden es ${expected}`,
+          }
+        : {}),
+    });
+  }
+
+  /**
+   * Reactiva una orden que el sistema canceló pero Mercado Pago cobró igual:
+   * vuelve a reservar el stock y la deja PENDING, lista para pasar a PAID por
+   * el camino normal (auditoría y email). No toca una orden que la dueña
+   * canceló a mano ni una cuyo stock ya no alcanza.
+   */
+  private async reinstateCancelledOrder(
+    orderId: string,
+    mpPaymentId?: string,
+  ): Promise<
+    'reinstated' | 'not_cancelled' | 'manual_override' | 'out_of_stock'
+  > {
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`;
+
+        const order = await tx.order.findUnique({
+          where: { id: orderId },
+          select: {
+            status: true,
+            manualOverrideAt: true,
+            stockReleasedAt: true,
+            items: { select: { variantId: true, quantity: true } },
+          },
+        });
+
+        if (!order || order.status !== OrderStatus.CANCELLED) {
+          return 'not_cancelled';
+        }
+        if (order.manualOverrideAt) return 'manual_override';
+
+        if (order.stockReleasedAt) {
+          await this.reservation.reserve(tx, order.items);
+        }
+
+        await tx.order.update({
+          where: { id: orderId },
+          data: {
+            status: OrderStatus.PENDING,
+            deletedAt: null,
+            stockReleasedAt: null,
+            ...(mpPaymentId ? { mpPaymentId } : {}),
+          },
+        });
+
+        await tx.orderStateChange.create({
+          data: {
+            orderId,
+            fromStatus: OrderStatus.CANCELLED,
+            toStatus: OrderStatus.PENDING,
+            source: 'WEBHOOK_MERCADOPAGO',
+            mpPaymentId: mpPaymentId ?? null,
+            reason: 'late_approval_reinstated',
+          },
+        });
+
+        return 'reinstated';
+      });
+    } catch (error) {
+      // reserve() lanza BadRequestException si el stock no alcanza. Al salir
+      // de $transaction se revierte todo, sin descuentos a medias.
+      if (error instanceof BadRequestException) return 'out_of_stock';
+      throw error;
+    }
+  }
+
+  /**
+   * Deja visible en el backoffice una orden cancelada que recibió un pago
+   * aprobado, marcada con mpStatus `approved_needs_refund`, para que la dueña
+   * devuelva la plata o la reactive a mano.
+   */
+  private async flagApprovedPaymentOnCancelledOrder(
+    orderId: string,
+    mpPaymentId: string | undefined,
+    cause: 'manual_override' | 'out_of_stock',
+  ) {
+    this.logger.error(
+      `Pago aprobado ${mpPaymentId ?? '(sin id)'} sobre la orden cancelada ${orderId} (${cause}): requiere reembolso`,
+    );
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Order" WHERE id = ${orderId} FOR UPDATE`;
+
+      const order = await tx.order.findUnique({
+        where: { id: orderId },
+        select: { mpStatus: true, mpPaymentId: true },
+      });
+      // Mercado Pago avisa más de una vez por pago (created, updated): una
+      // sola marca y una sola fila de auditoría por pago.
+      if (
+        order?.mpStatus === APPROVED_NEEDS_REFUND &&
+        order.mpPaymentId === (mpPaymentId ?? null)
+      ) {
+        return;
+      }
+
+      await tx.order.update({
+        where: { id: orderId },
+        data: {
+          deletedAt: null,
+          ...(mpPaymentId ? { mpPaymentId } : {}),
+          mpStatus: APPROVED_NEEDS_REFUND,
+        },
+      });
+
+      await tx.orderStateChange.create({
+        data: {
+          orderId,
+          fromStatus: OrderStatus.CANCELLED,
+          toStatus: OrderStatus.CANCELLED,
+          source: 'WEBHOOK_MERCADOPAGO',
+          mpPaymentId: mpPaymentId ?? null,
+          reason: `approved_payment_on_cancelled_order: ${cause}`,
+        },
+      });
+    });
   }
 
   /**
