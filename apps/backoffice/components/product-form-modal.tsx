@@ -105,7 +105,9 @@ export function ProductFormModal({
 
       const mappedVariants = activeProduct.variants.map((v: ProductVariant) => ({
         id: v.id,
-        originalStock: v.stock || 0,
+        // Bulk variants show a stock computed from the recipe, not a stored
+        // one: leave the baseline unset so switching to packaged saves it.
+        originalStock: v.ingredients?.length ? undefined : v.stock || 0,
         name: v.name,
         price: Number(v.price),
         stock: v.stock || 0,
