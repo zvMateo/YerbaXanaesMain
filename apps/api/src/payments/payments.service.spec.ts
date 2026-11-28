@@ -11,6 +11,7 @@ import { CheckoutPricingService } from '../checkout/checkout-pricing.service';
 import { SettingsService } from '../settings/settings.service';
 import { OrderStatus, PaymentProvider, Prisma } from '@prisma/client';
 import { InventoryReservationService } from '../inventory/inventory-reservation.service';
+import { NotificationsService } from '../notifications/notifications.service';
 
 /** Todos los medios de pago habilitados — el estado por defecto de la tienda. */
 const ALL_PAYMENT_METHODS_ENABLED = {
@@ -37,6 +38,7 @@ describe('PaymentsService - Integration Tests', () => {
   let paymentsSyncService: PaymentsSyncService;
   let pricingService: { quote: jest.Mock; quoteExistingOrder: jest.Mock };
   let settingsService: { get: jest.Mock };
+  let notificationsService: { notifyOrderPaidIfNeeded: jest.Mock };
 
   beforeAll(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -122,6 +124,12 @@ describe('PaymentsService - Integration Tests', () => {
             get: jest.fn(),
           },
         },
+        {
+          provide: NotificationsService,
+          useValue: {
+            notifyOrderPaidIfNeeded: jest.fn().mockResolvedValue(undefined),
+          },
+        },
       ],
     }).compile();
 
@@ -130,6 +138,7 @@ describe('PaymentsService - Integration Tests', () => {
     paymentsSyncService = module.get<PaymentsSyncService>(PaymentsSyncService);
     pricingService = module.get(CheckoutPricingService);
     settingsService = module.get(SettingsService);
+    notificationsService = module.get(NotificationsService);
   });
 
   beforeEach(() => {
@@ -1670,24 +1679,124 @@ describe('PaymentsService - Integration Tests', () => {
         where: { id: 'var-1' },
         data: { stock: { decrement: 2 } },
       });
+      // PAID en la misma transacción: sin un PENDING intermedio que el
+      // cleanup pueda volver a cancelar.
       expect(tx.order.update).toHaveBeenCalledWith({
         where: { id: 'order-late-1' },
         data: expect.objectContaining({
-          status: OrderStatus.PENDING,
+          status: OrderStatus.PAID,
           deletedAt: null,
           stockReleasedAt: null,
           mpPaymentId: 'mp-late-1',
         }),
       });
+      expect(tx.orderStateChange.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          fromStatus: OrderStatus.CANCELLED,
+          toStatus: OrderStatus.PAID,
+          reason: 'late_approval_reinstated',
+        }),
+      });
       expect(
         paymentsSyncService.updateOrderStatusWithAudit,
-      ).toHaveBeenCalledWith(
-        expect.objectContaining({
-          orderId: 'order-late-1',
-          newStatus: OrderStatus.PAID,
-          mpPaymentId: 'mp-late-1',
-        }),
+      ).not.toHaveBeenCalled();
+      expect(notificationsService.notifyOrderPaidIfNeeded).toHaveBeenCalledWith(
+        'order-late-1',
       );
+    });
+
+    it('marca para reembolso un pago aprobado sobre una orden que la dueña rechazó a mano', async () => {
+      const rejectedByOwner = {
+        ...cancelledByCleanup,
+        status: OrderStatus.REJECTED,
+        manualOverrideAt: new Date(),
+      };
+      jest
+        .spyOn(prismaService.order, 'findUnique')
+        .mockResolvedValue(rejectedByOwner as any);
+      const tx = mockTransaction(rejectedByOwner, 10);
+
+      await deliverApprovedPayment({
+        orderId: 'order-late-1',
+        mpPaymentId: 'mp-late-4',
+        transactionAmount: 19000,
+      });
+
+      expect(
+        paymentsSyncService.updateOrderStatusWithAudit,
+      ).not.toHaveBeenCalled();
+      expect(tx.order.update).toHaveBeenCalledWith({
+        where: { id: 'order-late-1' },
+        data: expect.objectContaining({ mpStatus: 'approved_needs_refund' }),
+      });
+    });
+
+    it('si el cleanup canceló la orden entre la lectura y el update, igual la reactiva', async () => {
+      // Primera lectura (ruteo): PENDING. Relectura tras el update fallido:
+      // ya cancelada por el cleanup.
+      jest
+        .spyOn(prismaService.order, 'findUnique')
+        .mockResolvedValueOnce({
+          ...cancelledByCleanup,
+          status: OrderStatus.PENDING,
+          deletedAt: null,
+          stockReleasedAt: null,
+        } as any)
+        .mockResolvedValueOnce({ status: OrderStatus.CANCELLED } as any);
+      (
+        paymentsSyncService.updateOrderStatusWithAudit as jest.Mock
+      ).mockResolvedValueOnce(false);
+      const tx = mockTransaction(cancelledByCleanup, 10);
+
+      await deliverApprovedPayment({
+        orderId: 'order-late-1',
+        mpPaymentId: 'mp-late-5',
+        transactionAmount: 19000,
+      });
+
+      expect(tx.order.update).toHaveBeenCalledWith({
+        where: { id: 'order-late-1' },
+        data: expect.objectContaining({ status: OrderStatus.PAID }),
+      });
+    });
+
+    it('el reembolso de un cobro marcado cierra la marca y deja la orden REFUNDED', async () => {
+      const flagged = {
+        ...cancelledByCleanup,
+        mpStatus: 'approved_needs_refund',
+        mpPaymentId: 'mp-late-2',
+      };
+      jest
+        .spyOn(prismaService.order, 'findUnique')
+        .mockResolvedValue(flagged as any);
+      const tx = mockTransaction(flagged, 10);
+      (global.fetch as jest.Mock).mockResolvedValue({
+        ok: true,
+        json: () =>
+          Promise.resolve({
+            id: 'mp-late-2',
+            external_reference: 'order-late-1',
+            status: 'refunded',
+            status_detail: 'refunded',
+          }),
+      });
+      jest
+        .spyOn(paymentsSyncService, 'mapMercadoPagoStatus')
+        .mockReturnValue(OrderStatus.REFUNDED);
+
+      await service.handleWebhook({
+        body: {},
+        signature: signWebhook('mp-late-2', 'req-refund-flagged'),
+        requestId: 'req-refund-flagged',
+        dataIdUrl: 'mp-late-2',
+        typeUrl: 'payment',
+      });
+
+      expect(tx.order.update).toHaveBeenCalledWith({
+        where: { id: 'order-late-1' },
+        data: { status: OrderStatus.REFUNDED, mpStatus: 'refunded' },
+      });
+      expect(tx.productVariant.update).not.toHaveBeenCalled();
     });
 
     it('sin stock para reactivarla, deja la orden visible y marcada para reembolso en vez de esconder el cobro', async () => {
