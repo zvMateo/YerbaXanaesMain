@@ -28,6 +28,10 @@ interface ProductFormModalProps {
 type ProductType = "packaged" | "bulk";
 
 interface VariantForm {
+  /** Set for variants that already exist, so the API edits them in place. */
+  id?: string;
+  /** Stock when the form was opened; stock is only sent if it changed. */
+  originalStock?: number;
   name: string;
   price: number;
   stock: number; // Para pre-empacados
@@ -100,6 +104,8 @@ export function ProductFormModal({
       setImages(activeProduct.images || []);
 
       const mappedVariants = activeProduct.variants.map((v: ProductVariant) => ({
+        id: v.id,
+        originalStock: v.stock || 0,
         name: v.name,
         price: Number(v.price),
         stock: v.stock || 0,
@@ -148,6 +154,7 @@ export function ProductFormModal({
         v.quantityRequired > 0
       ) {
         return {
+          ...(v.id ? { id: v.id } : {}),
           name: v.name,
           price: v.price,
           ingredients: [
@@ -158,7 +165,16 @@ export function ProductFormModal({
           ],
         };
       }
-      return { name: v.name, price: v.price, stock: v.stock };
+      // Sending an unchanged stock would overwrite units sold while the
+      // form was open, so existing variants only send it when it changed.
+      const stockChanged = !v.id || v.stock !== v.originalStock;
+      return {
+        ...(v.id ? { id: v.id } : {}),
+        name: v.name,
+        price: v.price,
+        ingredients: [],
+        ...(stockChanged ? { stock: v.stock } : {}),
+      };
     });
 
   const handleSubmit = (e: React.FormEvent) => {

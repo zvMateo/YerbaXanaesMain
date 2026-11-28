@@ -55,6 +55,8 @@ export interface Product {
 }
 
 export interface VariantDto {
+  /** Existing variant to update in place (edit only). */
+  id?: string;
   name: string;
   price: number;
   stock?: number;

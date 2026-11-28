@@ -7,7 +7,10 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { CreateCatalogDto } from './dto/create-catalog.dto';
-import { UpdateCatalogDto } from './dto/update-catalog.dto';
+import {
+  UpdateCatalogDto,
+  UpdateProductVariantDto,
+} from './dto/update-catalog.dto';
 import { CreateCategoryDto } from './dto/create-category.dto';
 import { CatalogQueryDto } from './dto/catalog-query.dto';
 import { PrismaService } from '../prisma/prisma.service';
@@ -303,56 +306,10 @@ export class CatalogService {
 
       await tx.product.update({ where: { id }, data });
 
-      // 2. Si vienen variantes, reemplazarlas completamente (delete+create)
+      // 2. Variantes: se editan en el lugar por id (pueden tener ventas),
+      //    las nuevas se crean y las quitadas se borran si no tienen ventas.
       if (variants !== undefined) {
-        // Borrar ingredientes y variantes existentes
-        const existingVariants = await tx.productVariant.findMany({
-          where: { productId: id },
-          select: { id: true },
-        });
-        const variantIds = existingVariants.map((v) => v.id);
-
-        // Verificar que ninguna variante a eliminar tenga OrderItems
-        const orderedItems = await tx.orderItem.findFirst({
-          where: { variantId: { in: variantIds } },
-          select: { variantId: true },
-        });
-        if (orderedItems) {
-          throw new ConflictException(
-            'No se pueden reemplazar variantes que tienen órdenes asociadas. ' +
-              'Modificá el stock, precio o nombre de las variantes existentes en lugar de reemplazarlas.',
-          );
-        }
-
-        await tx.variantIngredient.deleteMany({
-          where: { variantId: { in: variantIds } },
-        });
-        await tx.productVariant.deleteMany({ where: { productId: id } });
-
-        // Crear las nuevas variantes
-        for (const variantDto of variants) {
-          const variant = await tx.productVariant.create({
-            data: {
-              productId: id,
-              name: variantDto.name,
-              price: variantDto.price,
-              stock: variantDto.stock,
-              sku: variantDto.sku,
-              costPrice: variantDto.costPrice,
-              weight: variantDto.weight,
-            },
-          });
-
-          if (variantDto.ingredients && variantDto.ingredients.length > 0) {
-            await tx.variantIngredient.createMany({
-              data: variantDto.ingredients.map((ing) => ({
-                variantId: variant.id,
-                inventoryItemId: ing.inventoryItemId,
-                quantityRequired: ing.quantityRequired,
-              })),
-            });
-          }
-        }
+        await this.syncVariants(tx, id, variants);
       }
 
       // 3. Retornar producto actualizado
@@ -367,6 +324,81 @@ export class CatalogService {
 
       return this.mapProductWithStock(product);
     });
+  }
+
+  /**
+   * Reconciles the stored variants of a product with the edited list.
+   * Variants keep their id, so order lines that reference them stay valid and
+   * a price change does not need to delete anything.
+   */
+  private async syncVariants(
+    tx: Prisma.TransactionClient,
+    productId: string,
+    variants: UpdateProductVariantDto[],
+  ) {
+    const existing = await tx.productVariant.findMany({
+      where: { productId },
+      select: { id: true, _count: { select: { orderItems: true } } },
+    });
+    const existingIds = new Set(existing.map((v) => v.id));
+    const keptIds = new Set(variants.flatMap((v) => (v.id ? [v.id] : [])));
+
+    const foreign = variants.find((v) => v.id && !existingIds.has(v.id));
+    if (foreign) {
+      throw new BadRequestException(
+        'Una de las variantes no pertenece a este producto.',
+      );
+    }
+
+    const removed = existing.filter((v) => !keptIds.has(v.id));
+    if (removed.some((v) => v._count.orderItems > 0)) {
+      throw new ConflictException(
+        'No se puede eliminar una variante que ya tiene ventas. Podés cambiarle el precio, el stock o el nombre.',
+      );
+    }
+    if (removed.length > 0) {
+      const removedIds = removed.map((v) => v.id);
+      await tx.variantIngredient.deleteMany({
+        where: { variantId: { in: removedIds } },
+      });
+      await tx.productVariant.deleteMany({ where: { id: { in: removedIds } } });
+    }
+
+    for (const variantDto of variants) {
+      const data = {
+        name: variantDto.name,
+        price: variantDto.price,
+        sku: variantDto.sku,
+        costPrice: variantDto.costPrice,
+        weight: variantDto.weight,
+        ...(variantDto.stock !== undefined ? { stock: variantDto.stock } : {}),
+      };
+
+      let variantId: string;
+      if (variantDto.id) {
+        variantId = variantDto.id;
+        await tx.productVariant.update({ where: { id: variantId }, data });
+        // Recipe sent → replace it. Not sent → keep the current one.
+        if (variantDto.ingredients !== undefined) {
+          await tx.variantIngredient.deleteMany({ where: { variantId } });
+        }
+      } else {
+        const created = await tx.productVariant.create({
+          data: { productId, ...data },
+        });
+        variantId = created.id;
+      }
+
+      if (variantDto.ingredients && variantDto.ingredients.length > 0) {
+        await tx.variantIngredient.createMany({
+          data: variantDto.ingredients.map((ing) => ({
+            variantId,
+            inventoryItemId: ing.inventoryItemId,
+            quantityRequired: ing.quantityRequired,
+          })),
+        });
+      }
+    }
   }
 
   async remove(id: string) {

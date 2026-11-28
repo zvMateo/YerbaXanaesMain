@@ -21,7 +21,7 @@ class CreateProductIngredientDto {
   quantityRequired!: number;
 }
 
-class CreateProductVariantDto {
+export class CreateProductVariantDto {
   @IsString()
   @IsNotEmpty()
   name!: string; // Ej: "1kg", "Kit Matero"
