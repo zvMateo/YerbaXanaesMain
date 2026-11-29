@@ -422,7 +422,9 @@ export function PaymentBrick({
       } = getValues();
 
       const controller = new AbortController();
-      timeoutId = setTimeout(() => controller.abort(), 30000);
+      // Above the server's worst case (MiCorreo quote ~16 s + Mercado Pago
+      // 15 s): aborting first left the buyer guessing whether they were charged.
+      timeoutId = setTimeout(() => controller.abort(), 60000);
 
       const response = await fetch(`${API_URL}/payments/brick`, {
         method: "POST",
@@ -538,7 +540,7 @@ export function PaymentBrick({
 
       if (error.name === "AbortError") {
         error.message =
-          "La operación tardó demasiado. Revisá tu conexión e intentá nuevamente.";
+          "No pudimos confirmar el pago a tiempo. Antes de volver a intentar, revisá tu email: si el cobro entró, te llega la confirmación.";
       }
 
       toast.error("Error en el pago", {
