@@ -1213,6 +1213,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
   private async lookupMpPaymentsForOrder(orderId: string): Promise<
     | {
         approved?: { id: string; amount?: number; statusDetail?: string };
+        approvedIds: string[];
         inProgress?: { id: string };
         cardInProgress?: { id: string };
       }
@@ -1236,7 +1237,8 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         }[];
       };
       const results = body.results ?? [];
-      const approved = results.find((p) => p.status === 'approved');
+      const approvedResults = results.filter((p) => p.status === 'approved');
+      const approved = approvedResults[0];
       const live = results.filter((p) =>
         ['in_process', 'pending', 'authorized'].includes(p.status ?? ''),
       );
@@ -1249,6 +1251,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         ),
       );
       return {
+        approvedIds: approvedResults.map((p) => String(p.id)),
         ...(approved
           ? {
               approved: {
@@ -1810,19 +1813,6 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
           return { status: 'ok' };
         }
 
-        if (
-          isReversal(newStatus, paymentStatus) &&
-          (await this.isReversalOfOtherPayment(
-            existing,
-            webhookMpPaymentId ? String(webhookMpPaymentId) : undefined,
-          ))
-        ) {
-          this.logger.warn(
-            `Reversión de la order MP ${dataIdUrl} ignorada: la orden ${extRef} sigue cubierta por otro pago aprobado`,
-          );
-          return { status: 'ok' };
-        }
-
         if (newStatus) {
           await this.applyMercadoPagoStatus({
             order: existing,
@@ -1870,31 +1860,36 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
   /**
    * Un reembolso, reclamo o contracargo de un pago que no es el registrado en
    * la orden puede ser de un cobro duplicado (dos intentos aprobados). Si a la
-   * orden le queda otro pago aprobado en MP, la reversión no es suya: antes
+   * orden le queda OTRO pago aprobado en MP, la reversión no es suya: antes
    * cerraba el pedido bueno, devolvía el stock y lo marcaba "no despachar".
-   * Sin poder consultar se pide el reintento a MP en vez de decidir a ciegas.
-   * Los ids distintos también pueden ser el mismo pago visto por la Orders API
-   * (PAY...) y la Payments API (numérico): la búsqueda lo resuelve, porque ese
-   * pago ya no figura como aprobado.
+   *
+   * Solo para ids de la Payments API (numéricos), que se pueden comparar con
+   * la búsqueda. Ante cualquier duda (sin id registrado, búsqueda caída) se
+   * aplica la reversión como antes: perder un reembolso real es peor que una
+   * falsa alarma. Por eso tampoco se pide reintento: un error permanente de la
+   * búsqueda agotaría los reintentos de MP y la reversión se perdería.
    */
   private async isReversalOfOtherPayment(
     order: { id: string; mpPaymentId?: string | null },
-    eventPaymentId: string | undefined,
+    eventPaymentId: string,
   ): Promise<boolean> {
     if (
       !order.mpPaymentId ||
-      !eventPaymentId ||
-      order.mpPaymentId === eventPaymentId
+      order.mpPaymentId === eventPaymentId ||
+      !/^\d+$/.test(eventPaymentId)
     ) {
       return false;
     }
     const lookup = await this.lookupMpPaymentsForOrder(order.id);
     if (lookup === undefined) {
-      throw new ServiceUnavailableException(
-        `No se pudo confirmar qué pago de la orden ${order.id} se revirtió`,
+      this.logger.warn(
+        `No se pudo confirmar si la reversión del pago ${eventPaymentId} es de un duplicado (orden ${order.id}): se aplica`,
       );
+      return false;
     }
-    return !!lookup.approved && lookup.approved.id !== eventPaymentId;
+    // Cualquier aprobado que no sea el pago revertido: con el índice de
+    // búsqueda atrasado, el revertido puede seguir figurando como aprobado.
+    return lookup.approvedIds.some((id) => id !== eventPaymentId);
   }
 
   /**

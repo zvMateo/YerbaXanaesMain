@@ -2408,7 +2408,7 @@ describe('PaymentsService - Integration Tests', () => {
           status: OrderStatus.PAID,
           total: 19000,
           mpStatus: 'accredited',
-          mpPaymentId: 'mp-real',
+          mpPaymentId: '9000',
           manualOverrideAt: null,
         };
 
@@ -2420,7 +2420,7 @@ describe('PaymentsService - Integration Tests', () => {
               ok: true,
               json: () =>
                 Promise.resolve({
-                  id: 'mp-dup',
+                  id: '9001',
                   external_reference: 'order-dup-1',
                   status: 'refunded',
                   status_detail: 'refunded',
@@ -2442,9 +2442,9 @@ describe('PaymentsService - Integration Tests', () => {
         const deliver = () =>
           service.handleWebhook({
             body: {},
-            signature: signWebhook('mp-dup', 'req-dup'),
+            signature: signWebhook('9001', 'req-dup'),
             requestId: 'req-dup',
-            dataIdUrl: 'mp-dup',
+            dataIdUrl: '9001',
             typeUrl: 'payment',
           });
 
@@ -2455,8 +2455,8 @@ describe('PaymentsService - Integration Tests', () => {
               json: () =>
                 Promise.resolve({
                   results: [
-                    { id: 'mp-dup', status: 'refunded' },
-                    { id: 'mp-real', status: 'approved' },
+                    { id: '9001', status: 'refunded' },
+                    { id: '9000', status: 'approved' },
                   ],
                 }),
             }),
@@ -2479,7 +2479,7 @@ describe('PaymentsService - Integration Tests', () => {
               ok: true,
               json: () =>
                 Promise.resolve({
-                  results: [{ id: 'mp-dup', status: 'refunded' }],
+                  results: [{ id: '9001', status: 'refunded' }],
                 }),
             }),
           );
@@ -2492,13 +2492,59 @@ describe('PaymentsService - Integration Tests', () => {
           );
         });
 
-        it('pide el reintento a MP si no puede confirmar qué pago se revirtió', async () => {
-          mockMp(Promise.resolve({ ok: false, status: 503 }));
+        it('ignora el duplicado aunque la búsqueda atrasada lo liste primero como aprobado', async () => {
+          mockMp(
+            Promise.resolve({
+              ok: true,
+              json: () =>
+                Promise.resolve({
+                  results: [
+                    { id: '9001', status: 'approved' },
+                    { id: '9000', status: 'approved' },
+                  ],
+                }),
+            }),
+          );
 
-          await expect(deliver()).rejects.toThrow();
+          await deliver();
+
           expect(
             paymentsSyncService.recordPaymentStatus,
           ).not.toHaveBeenCalled();
+        });
+
+        it('no ignora un reembolso real si la búsqueda todavía lista ese mismo pago como aprobado', async () => {
+          // Índice de búsqueda atrasado: el único aprobado es el pago revertido.
+          mockMp(
+            Promise.resolve({
+              ok: true,
+              json: () =>
+                Promise.resolve({
+                  results: [{ id: '9001', status: 'approved' }],
+                }),
+            }),
+          );
+
+          await deliver();
+
+          expect(paymentsSyncService.recordPaymentStatus).toHaveBeenCalledWith(
+            'order-dup-1',
+            PaymentStatus.REFUNDED,
+          );
+        });
+
+        it('si no puede consultar los pagos, aplica la reversión como antes', async () => {
+          // Reintentar podría agotar los reintentos de MP con un error
+          // permanente y perder la reversión: se aplica.
+          mockMp(Promise.resolve({ ok: false, status: 403 }));
+
+          const result = await deliver();
+
+          expect(result).toEqual({ status: 'ok' });
+          expect(paymentsSyncService.recordPaymentStatus).toHaveBeenCalledWith(
+            'order-dup-1',
+            PaymentStatus.REFUNDED,
+          );
         });
       });
 
