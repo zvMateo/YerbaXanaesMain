@@ -597,7 +597,7 @@ export function ProductFormModal({
                                 ? "Con el envase: así se cotiza el envío."
                                 : productType === "bulk" &&
                                     variant.quantityRequired > 0
-                                  ? `Con el envase. Vacío: se usa el peso de la unidad (${variant.quantityRequired.toLocaleString("es-AR")} g).`
+                                  ? `Con el envase. Vacío: se usa el peso de la receta (${variant.quantityRequired.toLocaleString("es-AR")} g).`
                                   : "Con el envase. Vacío: el envío se cotiza como si pesara 600 g."}
                             </p>
                           </div>

@@ -16,28 +16,26 @@ export interface VariantFormValues {
 }
 
 /**
- * Shipping weight to send. Empty means the API quotes 600 g per unit; a bulk
- * unit falls back to its recipe grams, which is far closer than that default.
+ * Shipping weight to send. An empty field stores no weight: the API then uses
+ * the recipe grams of a bulk unit, or 600 g. That fallback is derived when
+ * quoting, never stored, so it follows recipe changes. Emptying the field of
+ * an existing variant sends null to clear what was stored.
  */
-function shippingWeight(
-  v: VariantFormValues,
-  productType: "packaged" | "bulk",
-): number | undefined {
+function shippingWeight(v: VariantFormValues): number | null | undefined {
   if (v.weight && v.weight > 0) return v.weight;
-  if (productType === "bulk" && v.quantityRequired > 0) return v.quantityRequired;
-  return undefined;
+  return v.id ? null : undefined;
 }
 
 export function buildVariantPayload(
   v: VariantFormValues,
   productType: "packaged" | "bulk",
 ): VariantDto {
-  const weight = shippingWeight(v, productType);
+  const weight = shippingWeight(v);
   const common = {
     ...(v.id ? { id: v.id } : {}),
     name: v.name,
     price: v.price,
-    ...(weight ? { weight } : {}),
+    ...(weight !== undefined ? { weight } : {}),
   };
 
   if (productType === "bulk" && v.inventoryItemId && v.quantityRequired > 0) {

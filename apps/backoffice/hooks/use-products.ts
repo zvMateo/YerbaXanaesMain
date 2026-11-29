@@ -64,7 +64,8 @@ export interface VariantDto {
   stock?: number;
   sku?: string;
   costPrice?: number;
-  weight?: number;
+  /** Grams per unit; null clears a stored weight. */
+  weight?: number | null;
   ingredients?: {
     inventoryItemId: string;
     quantityRequired: number;

@@ -16,14 +16,20 @@ describe("buildVariantPayload — shipping weight", () => {
     assert.equal(buildVariantPayload({ ...base, weight: 1050 }, "packaged").weight, 1050);
   });
 
-  it("omits an empty weight so the API keeps its 600 g default", () => {
+  it("omits an empty weight on a new variant (the API quotes its default)", () => {
     assert.equal("weight" in buildVariantPayload(base, "packaged"), false);
     assert.equal("weight" in buildVariantPayload({ ...base, weight: 0 }, "packaged"), false);
   });
 
-  it("falls back to the recipe grams for a bulk unit without a weight", () => {
+  it("clears the stored weight when the owner empties the field", () => {
+    const existing = { ...base, id: "var-1", originalStock: 10, weight: 0 };
+    assert.equal(buildVariantPayload(existing, "packaged").weight, null);
+  });
+
+  it("never stores a recipe-based weight: the API derives it when quoting", () => {
+    // Stored once, it would go stale when the recipe changes.
     const bulk = { ...base, inventoryItemId: "inv-1", quantityRequired: 500 };
-    assert.equal(buildVariantPayload(bulk, "bulk").weight, 500);
+    assert.equal("weight" in buildVariantPayload(bulk, "bulk"), false);
     assert.equal(buildVariantPayload({ ...bulk, weight: 560 }, "bulk").weight, 560);
   });
 });
