@@ -15,6 +15,7 @@ import {
   CHECKOUT_STEP_KEY,
   cartFingerprint,
   clearCheckoutStorage,
+  deliveryFingerprint,
   readCheckoutOrder,
   writeCheckoutOrder,
 } from "@/lib/checkout-storage";
@@ -172,6 +173,8 @@ export function CheckoutForm() {
   >([]);
   // Hoist brick state so PaymentBrick doesn't re-init on every remount (step nav)
   const [brickOrderId, setBrickOrderId] = useState<string | null>(null);
+  // Entrega con la que se creó brickOrderId (ver activeOrderId más abajo).
+  const [brickDeliveryKey, setBrickDeliveryKey] = useState<string | null>(null);
   const [brickPreferenceId, setBrickPreferenceId] = useState<string | null>(
     null,
   );
@@ -214,6 +217,27 @@ export function CheckoutForm() {
   const watchedZip = watch("zipCode");
   const watchedShippingProductName = watch("shippingProductName");
   const watchedCouponCode = watch("couponCode");
+  const deliveryKey = deliveryFingerprint(
+    watch([
+      "deliveryType",
+      "shippingDeliveryType",
+      "zipCode",
+      "shippingAgencyCode",
+      "streetName",
+      "streetNumber",
+      "floor",
+      "apartment",
+      "city",
+      "shippingProvinceCode",
+    ]),
+  );
+  // La orden de brick-init congela dirección y costo de envío. Si el comprador
+  // volvió y cambió la entrega, esa orden ya no coincide: el pago se rechazaba
+  // con "Recargá la página" y recargar traía la misma orden. Sin coincidencia
+  // no se reusa y brick-init crea una nueva; la vieja vence sola.
+  const activeOrderId =
+    brickOrderId && brickDeliveryKey === deliveryKey ? brickOrderId : null;
+  const activePreferenceId = activeOrderId ? brickPreferenceId : null;
 
   const quote = useCheckoutQuote(
     items.length > 0
@@ -299,6 +323,7 @@ export function CheckoutForm() {
     if (!saved) return;
     setBrickOrderId(saved.orderId);
     setBrickPreferenceId(saved.preferenceId);
+    setBrickDeliveryKey(saved.deliveryFingerprint ?? null);
   }, [items.length, cartKey]);
 
   // Persistir datos en localStorage
@@ -613,7 +638,7 @@ export function CheckoutForm() {
                     <PaymentMethodSelector
                       amount={brickAmount}
                       isPickup={isPickup}
-                      existingOrderId={brickOrderId}
+                      existingOrderId={activeOrderId}
                       onOfflineSuccess={({ orderId, method }) => {
                         clearCheckoutStorage();
                         clearCart();
@@ -631,17 +656,19 @@ export function CheckoutForm() {
                         </h3>
                         <PaymentBrick
                           amount={brickAmount}
-                          existingOrderId={brickOrderId}
-                          existingPreferenceId={brickPreferenceId}
+                          existingOrderId={activeOrderId}
+                          existingPreferenceId={activePreferenceId}
                           onInit={({ orderId, preferenceId }) => {
                             setBrickOrderId(orderId);
                             setBrickPreferenceId(preferenceId);
+                            setBrickDeliveryKey(deliveryKey);
                             // Se persiste acá y no en un efecto para congelar
                             // el carrito exacto que originó esta orden.
                             writeCheckoutOrder({
                               orderId,
                               preferenceId,
                               cartFingerprint: cartKey,
+                              deliveryFingerprint: deliveryKey,
                               savedAt: Date.now(),
                             });
                           }}

@@ -33,7 +33,19 @@ export interface PersistedCheckoutOrder {
   preferenceId: string | null;
   /** Carrito con el que se creó la orden. */
   cartFingerprint: string;
+  /**
+   * Datos de entrega con los que se creó la orden. La orden congela envío y
+   * dirección: si el comprador los cambia, ya no sirve (ver deliveryFingerprint).
+   */
+  deliveryFingerprint?: string;
   savedAt: number;
+}
+
+/** Huella de los datos de entrega que la orden deja congelados. */
+export function deliveryFingerprint(
+  values: (string | null | undefined)[],
+): string {
+  return values.map((value) => (value ?? "").trim()).join("#");
 }
 
 /**
@@ -78,6 +90,10 @@ export function readCheckoutOrder(
       preferenceId:
         typeof parsed.preferenceId === "string" ? parsed.preferenceId : null,
       cartFingerprint: parsed.cartFingerprint,
+      deliveryFingerprint:
+        typeof parsed.deliveryFingerprint === "string"
+          ? parsed.deliveryFingerprint
+          : undefined,
       savedAt: parsed.savedAt,
     };
   } catch {
