@@ -4,6 +4,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  IsUUID,
   Min,
   ValidateNested,
 } from 'class-validator';
@@ -28,6 +29,14 @@ class BrickInitOrderItemDto {
 export class BrickInitDto {
   @IsEmail()
   customerEmail!: string;
+
+  /**
+   * Orden de un checkout anterior que este reemplaza (el comprador cambió la
+   * entrega). Se cancela si sigue PENDING y es del mismo email.
+   */
+  @IsUUID()
+  @IsOptional()
+  replacesOrderId?: string;
 
   @IsString()
   customerName!: string;

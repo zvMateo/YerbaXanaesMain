@@ -335,6 +335,14 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
   }> {
     await this.assertPaymentMethodEnabled(PaymentProvider.MERCADOPAGO);
 
+    // El comprador cambió la entrega después de crear una orden: esa orden
+    // congeló dirección y envío y ya no sirve. Se cancela (devuelve su stock)
+    // antes de crear la nueva, así no compite por la última unidad ni cuenta
+    // para el límite de órdenes pendientes por email.
+    if (dto.replacesOrderId) {
+      await this.cancelReplacedOrder(dto.replacesOrderId, dto.customerEmail);
+    }
+
     // Rate-limit por email (complementa el throttle por IP del controller):
     // rechaza si el comprador ya tiene demasiadas órdenes PENDING activas.
     await this.assertPendingEmailRateLimit(dto.customerEmail);
@@ -1251,6 +1259,42 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       );
       return undefined;
     }
+  }
+
+  /**
+   * Cancela la orden que un checkout nuevo reemplaza. Solo si sigue PENDING,
+   * es del mismo comprador y no tiene un pago en curso o en duda: esas las
+   * resuelven el webhook o el cleanup, nunca un checkout nuevo.
+   */
+  private async cancelReplacedOrder(orderId: string, customerEmail: string) {
+    const previous = await this.prisma.order.findUnique({
+      where: { id: orderId },
+      select: {
+        id: true,
+        status: true,
+        deletedAt: true,
+        customerEmail: true,
+        mpPaymentId: true,
+        mpStatus: true,
+      },
+    });
+    if (
+      !previous ||
+      previous.deletedAt ||
+      previous.status !== OrderStatus.PENDING ||
+      previous.mpPaymentId ||
+      previous.mpStatus === PAYMENT_CONFIRMATION_PENDING ||
+      previous.customerEmail.trim().toLowerCase() !==
+        customerEmail.trim().toLowerCase()
+    ) {
+      return;
+    }
+    await this.cancelPendingOrderWithStockRestore(
+      previous.id,
+      'replaced_by_new_checkout',
+      undefined,
+      'CLEANUP_TIMEOUT',
+    );
   }
 
   async cleanupExpiredPendingOrders(ttlMinuteOverride?: number): Promise<{

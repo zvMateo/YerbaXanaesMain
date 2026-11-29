@@ -853,6 +853,67 @@ describe('PaymentsService - Integration Tests', () => {
     });
   });
 
+  describe('brick-init - orden reemplazada por cambio de entrega', () => {
+    it('cancela la orden anterior del mismo comprador antes del límite y la reserva', async () => {
+      jest.spyOn(prismaService.order, 'findUnique').mockResolvedValue({
+        id: 'order-old',
+        status: OrderStatus.PENDING,
+        deletedAt: null,
+        customerEmail: 'cliente@example.com',
+        mpPaymentId: null,
+        mpStatus: null,
+      } as any);
+      const cancelSpy = jest
+        .spyOn(service, 'cancelPendingOrderWithStockRestore')
+        .mockResolvedValue(true);
+      // Corta después del reemplazo: alcanza con ver el orden de las llamadas.
+      jest.spyOn(prismaService.order, 'count').mockResolvedValue(5);
+
+      await expect(
+        service.brickInit({
+          customerEmail: 'Cliente@Example.com',
+          customerName: 'Cliente',
+          orderItems: [{ variantId: 'var-1', quantity: 1 }],
+          replacesOrderId: 'order-old',
+        } as any),
+      ).rejects.toMatchObject({ status: 429 });
+
+      expect(cancelSpy).toHaveBeenCalledWith(
+        'order-old',
+        'replaced_by_new_checkout',
+        undefined,
+        'CLEANUP_TIMEOUT',
+      );      cancelSpy.mockRestore();
+    });
+
+    it('no toca la orden de otro comprador', async () => {
+      jest.spyOn(prismaService.order, 'findUnique').mockResolvedValue({
+        id: 'order-old',
+        status: OrderStatus.PENDING,
+        deletedAt: null,
+        customerEmail: 'otro@example.com',
+        mpPaymentId: null,
+        mpStatus: null,
+      } as any);
+      const cancelSpy = jest
+        .spyOn(service, 'cancelPendingOrderWithStockRestore')
+        .mockResolvedValue(true);
+      jest.spyOn(prismaService.order, 'count').mockResolvedValue(5);
+
+      await expect(
+        service.brickInit({
+          customerEmail: 'cliente@example.com',
+          customerName: 'Cliente',
+          orderItems: [{ variantId: 'var-1', quantity: 1 }],
+          replacesOrderId: 'order-old',
+        } as any),
+      ).rejects.toMatchObject({ status: 429 });
+
+      expect(cancelSpy).not.toHaveBeenCalled();
+      cancelSpy.mockRestore();
+    });
+  });
+
   describe('brick-init - Rate limit por email (PENDING)', () => {
     it('rechaza con 429 cuando el email ya acumula el tope de PENDING activas', async () => {
       jest.spyOn(prismaService.order, 'count').mockResolvedValue(5);
