@@ -168,10 +168,10 @@ export function OrderSummary({
               {/* Precio */}
               <div className="text-right">
                 <p className="font-semibold text-stone-900">
-                  ${(item.price * item.quantity).toLocaleString()}
+                  ${(item.price * item.quantity).toLocaleString("es-AR")}
                 </p>
                 <p className="text-xs text-stone-500">
-                  ${item.price.toLocaleString()} c/u
+                  ${item.price.toLocaleString("es-AR")} c/u
                 </p>
               </div>
             </div>
@@ -312,7 +312,7 @@ export function OrderSummary({
         <div className="space-y-2 text-sm">
           <div className="flex justify-between">
             <span className="text-yerba-100">Subtotal</span>
-            <span>${total.toLocaleString()}</span>
+            <span>${total.toLocaleString("es-AR")}</span>
           </div>
           <div className="flex justify-between">
             <span className="text-yerba-100">Envío</span>
@@ -321,19 +321,19 @@ export function OrderSummary({
                 ? "Gratis"
                 : shippingCost === null
                   ? "A calcular"
-                  : `$${shippingCost.toLocaleString()}`}
+                  : `$${shippingCost.toLocaleString("es-AR")}`}
             </span>
           </div>
           {couponDiscount > 0 && (
             <div className="flex justify-between text-green-300">
               <span>Cupón ({formData.couponCode})</span>
-              <span>-${couponDiscount.toLocaleString()}</span>
+              <span>-${couponDiscount.toLocaleString("es-AR")}</span>
             </div>
           )}
           <div className="border-t border-yerba-500 pt-2 mt-2">
             <div className="flex justify-between text-lg font-bold">
               <span>Total a pagar</span>
-              <span>${finalTotal.toLocaleString()}</span>
+              <span>${finalTotal.toLocaleString("es-AR")}</span>
             </div>
           </div>
         </div>

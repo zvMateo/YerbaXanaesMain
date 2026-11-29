@@ -197,7 +197,7 @@ function VariantSelector({
             >
               <div className="text-sm font-medium">{variant.name}</div>
               <div className="text-xs opacity-80">
-                ${variant.price.toLocaleString()}
+                ${variant.price.toLocaleString("es-AR")}
               </div>
 
               {/* Stock Indicator - Human-Core: Estado vivo */}
@@ -291,7 +291,7 @@ function AddToCartSection({
       setTimeout(() => {
         setIsAdding(false);
         toast.success(`${product.name} agregado`, {
-          description: `${variant.name} x${quantity} = $${(variant.price * quantity).toLocaleString()}`,
+          description: `${variant.name} x${quantity} = $${(variant.price * quantity).toLocaleString("es-AR")}`,
           action: {
             label: "Deshacer",
             onClick: () => {
@@ -350,11 +350,11 @@ function AddToCartSection({
             animate={{ opacity: 1, y: 0 }}
             className="font-serif text-3xl font-bold text-yerba-700"
           >
-            ${(variant.price * quantity).toLocaleString()}
+            ${(variant.price * quantity).toLocaleString("es-AR")}
           </motion.span>
         </div>
         <div className="text-xs text-stone-500 mt-1">
-          {variant.price.toLocaleString()} c/u
+          {variant.price.toLocaleString("es-AR")} c/u
         </div>
       </div>
 

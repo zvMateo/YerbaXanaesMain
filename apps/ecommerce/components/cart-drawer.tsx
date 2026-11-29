@@ -120,7 +120,7 @@ function CartItem({ item, index }: CartItemProps) {
 
           {/* Price */}
           <span className="font-semibold text-stone-900">
-            ${(Number(item.price) * item.quantity).toLocaleString()}
+            ${(Number(item.price) * item.quantity).toLocaleString("es-AR")}
           </span>
         </div>
       </div>
@@ -221,7 +221,7 @@ function FreeShippingProgress({
           <div className="flex justify-between text-sm mb-2">
             <span className="text-stone-600">Te faltan</span>
             <span className="font-semibold text-yerba-700">
-              ${remaining.toLocaleString()}
+              ${remaining.toLocaleString("es-AR")}
             </span>
           </div>
           <p className="text-xs text-stone-500 mb-3">
@@ -379,7 +379,7 @@ export function CartDrawer() {
                 <div className="flex justify-between items-center">
                   <span className="text-stone-600">Subtotal</span>
                   <span className="font-serif text-2xl font-bold text-stone-900">
-                    ${total.toLocaleString()}
+                    ${total.toLocaleString("es-AR")}
                   </span>
                 </div>
 
