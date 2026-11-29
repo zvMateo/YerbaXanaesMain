@@ -20,12 +20,14 @@ import { CreatePaymentLinkDto } from './dto/create-payment-link.dto';
 import {
   OrderStatus,
   PaymentProvider,
+  PaymentStatus,
   Prisma,
   SalesChannel,
 } from '@prisma/client';
 import { MercadoPagoConfig, Preference } from 'mercadopago';
 import { CouponsService } from '../coupons/coupons.service';
 import { PaymentsSyncService } from './payments-sync.service';
+import { IN_FULFILLMENT } from './payment-status';
 import { ShippingService } from '../shipping/shipping.service';
 import {
   CheckoutPricingService,
@@ -1680,27 +1682,34 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
           mpPayment.status,
           mpPayment.status_detail,
         );
+        const paymentStatus = this.paymentsSync.mapMercadoPagoPaymentStatus(
+          mpPayment.status,
+          mpPayment.status_detail,
+        );
 
-        if (!newStatus) {
+        if (!newStatus && !paymentStatus) {
           this.logger.warn(
             `Webhook payment: estado MP desconocido '${mpPayment.status}' para orden ${extRef} — ignorado`,
           );
           return { status: 'ok' };
         }
 
-        const paidAmount = Number(mpPayment.transaction_amount);
+        if (newStatus) {
+          const paidAmount = Number(mpPayment.transaction_amount);
 
-        await this.applyMercadoPagoStatus({
-          order: existing,
-          newStatus,
-          mpPaymentId: String(mpPayment.id),
-          mpRawStatus: mpPayment.status_detail,
-          cancelReason: `webhook_payment_${mpPayment.status}`,
-          paidAmount: Number.isFinite(paidAmount) ? paidAmount : undefined,
-        });
+          await this.applyMercadoPagoStatus({
+            order: existing,
+            newStatus,
+            mpPaymentId: String(mpPayment.id),
+            mpRawStatus: mpPayment.status_detail,
+            cancelReason: `webhook_payment_${mpPayment.status}`,
+            paidAmount: Number.isFinite(paidAmount) ? paidAmount : undefined,
+          });
+        }
+        await this.recordPaymentReversal(existing.id, paymentStatus);
 
         this.logger.log(
-          `Webhook payment procesado: Order ${extRef} → ${newStatus} (MP status: ${mpPayment.status})`,
+          `Webhook payment procesado: Order ${extRef} → ${newStatus ?? 'sin cambio de pedido'} / cobro ${paymentStatus ?? 'sin cambio'} (MP status: ${mpPayment.status})`,
         );
       } catch (error) {
         this.logger.error(
@@ -1767,23 +1776,32 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
           mpOrder.status,
           mpOrder.status_detail,
         );
+        const paymentStatus = this.paymentsSync.mapMercadoPagoPaymentStatus(
+          mpOrder.status,
+          mpOrder.status_detail,
+        );
 
-        if (!newStatus) {
+        if (!newStatus && !paymentStatus) {
           this.logger.warn(
             `Webhook: estado MP desconocido '${mpOrder.status}' para orden ${extRef} — ignorado`,
           );
           return { status: 'ok' };
         }
 
-        await this.applyMercadoPagoStatus({
-          order: existing,
-          newStatus,
-          mpPaymentId: webhookMpPaymentId,
-          mpRawStatus: mpOrder.status_detail,
-          cancelReason: `webhook_${mpOrder.status}`,
-          paidAmount: paidAmountOfMpOrder(mpOrder),
-        });
-        this.logger.log(`Webhook procesado: Order ${extRef} → ${newStatus}`);
+        if (newStatus) {
+          await this.applyMercadoPagoStatus({
+            order: existing,
+            newStatus,
+            mpPaymentId: webhookMpPaymentId,
+            mpRawStatus: mpOrder.status_detail,
+            cancelReason: `webhook_${mpOrder.status}`,
+            paidAmount: paidAmountOfMpOrder(mpOrder),
+          });
+        }
+        await this.recordPaymentReversal(existing.id, paymentStatus);
+        this.logger.log(
+          `Webhook procesado: Order ${extRef} → ${newStatus ?? 'sin cambio de pedido'} / cobro ${paymentStatus ?? 'sin cambio'}`,
+        );
       } catch (error) {
         this.logger.error(`Error procesando webhook order ${dataIdUrl}`, error);
         // Ver la nota del tópico payment: sin esto el reintento de MP se
@@ -1798,12 +1816,47 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
 
   /**
    * Aplica a la orden local un estado informado por Mercado Pago. Los tópicos
-   * `payment` y `order` comparten este ruteo para no desincronizarse.
+   * `payment` y `order`, el cleanup y los reintentos comparten este ruteo para
+   * no desincronizarse. Un pago aprobado también deja el cobro en PAID, por
+   * cualquiera de esos caminos.
    */
   private async applyMercadoPagoStatus(
     params: MercadoPagoUpdate,
   ): Promise<void> {
+    await this.applyOrderStatusFromMercadoPago(params);
+    if (params.newStatus === OrderStatus.PAID) {
+      await this.paymentsSync.recordPaymentStatus(
+        params.order.id,
+        PaymentStatus.PAID,
+      );
+    }
+  }
+
+  /**
+   * Reclamo, reembolso o contracargo: van al estado del cobro aunque la dueña
+   * haya tocado el pedido. El aprobado ya lo registra applyMercadoPagoStatus.
+   */
+  private async recordPaymentReversal(
+    orderId: string,
+    paymentStatus: PaymentStatus | null,
+  ): Promise<void> {
+    if (!paymentStatus || paymentStatus === PaymentStatus.PAID) return;
+    await this.paymentsSync.recordPaymentStatus(orderId, paymentStatus);
+  }
+
+  private async applyOrderStatusFromMercadoPago(
+    params: MercadoPagoUpdate,
+  ): Promise<void> {
     const { order, newStatus } = params;
+
+    // Pedido en preparación o enviado: Mercado Pago no lo mueve ni devuelve
+    // stock. Lo que pase con el cobro queda en paymentStatus y decide la dueña.
+    if (IN_FULFILLMENT.includes(order.status)) {
+      this.logger.log(
+        `Order ${order.id} en ${order.status}: MP no mueve el pedido (${newStatus})`,
+      );
+      return;
+    }
 
     if (newStatus === OrderStatus.PAID && isCancelledLike(order.status)) {
       await this.settleLateApproval(params);

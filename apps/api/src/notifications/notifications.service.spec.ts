@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
-import { OrderStatus } from '@prisma/client';
+import { OrderStatus, PaymentStatus } from '@prisma/client';
 import { NotificationsService } from './notifications.service';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -91,6 +91,37 @@ describe('NotificationsService', () => {
     );
     const tos = bodies.map((b: { to: string[] }) => b.to[0]).sort();
     expect(tos).toEqual(['ana@test.com', 'duena@test.com']);
+  });
+
+  it('avisa solo a la dueña cuando el cobro de un pedido enviado se revierte', async () => {
+    prisma.order.findUnique.mockResolvedValue({
+      ...paidOrder,
+      status: OrderStatus.SHIPPED,
+    });
+    configGet.mockImplementation((key: string) => {
+      const map: Record<string, string> = {
+        ORDER_NOTIFY_EMAIL: 'duena@test.com',
+        RESEND_API_KEY: 're_test',
+        EMAIL_FROM: 'YerbaXanaes <hola@test.com>',
+      };
+      return map[key];
+    });
+    (global.fetch as jest.Mock).mockResolvedValue({
+      ok: true,
+      text: () => Promise.resolve(''),
+    });
+
+    await service.notifyPaymentAtRisk('order-1', PaymentStatus.CHARGED_BACK);
+
+    // Al comprador no se le escribe por esto.
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    const body = JSON.parse(
+      (global.fetch as jest.Mock).mock.calls[0][1].body as string,
+    );
+    expect(body.to).toEqual(['duena@test.com']);
+    expect(body.subject).toContain('Contracargo');
+    // Ya salió: la indicación es sumar la devolución, no frenar el envío.
+    expect(body.text).toContain('Devolución recibida');
   });
 
   it('usa SMTP cuando no hay Resend pero hay SMTP_*', async () => {

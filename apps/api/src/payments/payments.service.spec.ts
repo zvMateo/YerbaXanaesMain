@@ -9,7 +9,12 @@ import { CouponsService } from '../coupons/coupons.service';
 import { ShippingService } from '../shipping/shipping.service';
 import { CheckoutPricingService } from '../checkout/checkout-pricing.service';
 import { SettingsService } from '../settings/settings.service';
-import { OrderStatus, PaymentProvider, Prisma } from '@prisma/client';
+import {
+  OrderStatus,
+  PaymentProvider,
+  PaymentStatus,
+  Prisma,
+} from '@prisma/client';
 import { InventoryReservationService } from '../inventory/inventory-reservation.service';
 import { NotificationsService } from '../notifications/notifications.service';
 
@@ -102,6 +107,8 @@ describe('PaymentsService - Integration Tests', () => {
           provide: PaymentsSyncService,
           useValue: {
             mapMercadoPagoStatus: jest.fn(),
+            mapMercadoPagoPaymentStatus: jest.fn().mockReturnValue(null),
+            recordPaymentStatus: jest.fn().mockResolvedValue(true),
             updateOrderStatusWithAudit: jest.fn().mockResolvedValue(true),
             reconcileOrdersWithMercadoPago: jest.fn(),
             manuallyOverrideOrderStatus: jest.fn(),
@@ -2275,6 +2282,125 @@ describe('PaymentsService - Integration Tests', () => {
           mpRawStatus: 'accredited',
         }),
       );
+    });
+
+    describe('estado del cobro separado del pedido', () => {
+      const deliverPayment = async (opts: {
+        orderId: string;
+        mpPaymentId: string;
+        status: string;
+        statusDetail: string;
+        orderStatus: OrderStatus | null;
+        paymentStatus: PaymentStatus | null;
+      }) => {
+        (global.fetch as jest.Mock).mockResolvedValue({
+          ok: true,
+          json: () =>
+            Promise.resolve({
+              id: opts.mpPaymentId,
+              external_reference: opts.orderId,
+              status: opts.status,
+              status_detail: opts.statusDetail,
+              transaction_amount: 19000,
+            }),
+        });
+        jest
+          .spyOn(paymentsSyncService, 'mapMercadoPagoStatus')
+          .mockReturnValue(opts.orderStatus);
+        jest
+          .spyOn(paymentsSyncService, 'mapMercadoPagoPaymentStatus')
+          .mockReturnValue(opts.paymentStatus);
+
+        const requestId = `req-${opts.mpPaymentId}-${opts.status}`;
+        return service.handleWebhook({
+          body: {},
+          signature: signWebhook(opts.mpPaymentId, requestId),
+          requestId,
+          dataIdUrl: opts.mpPaymentId,
+          typeUrl: 'payment',
+        });
+      };
+
+      it('registra un contracargo sobre un pedido enviado sin tocar el pedido ni el stock', async () => {
+        jest.spyOn(prismaService.order, 'findUnique').mockResolvedValue({
+          id: 'order-cb-1',
+          status: OrderStatus.SHIPPED,
+          total: 19000,
+          mpStatus: 'accredited',
+          manualOverrideAt: new Date(),
+        } as any);
+
+        const result = await deliverPayment({
+          orderId: 'order-cb-1',
+          mpPaymentId: 'mp-cb-1',
+          status: 'charged_back',
+          statusDetail: 'settled',
+          orderStatus: null,
+          paymentStatus: PaymentStatus.CHARGED_BACK,
+        });
+
+        expect(result).toEqual({ status: 'ok' });
+        expect(paymentsSyncService.recordPaymentStatus).toHaveBeenCalledWith(
+          'order-cb-1',
+          PaymentStatus.CHARGED_BACK,
+        );
+        expect(
+          paymentsSyncService.updateOrderStatusWithAudit,
+        ).not.toHaveBeenCalled();
+      });
+
+      it('un reembolso sobre un pedido en preparación no lo mueve ni devuelve stock', async () => {
+        // Sin override manual a propósito: la guarda es el estado del pedido,
+        // no una marca que otro camino podría no poner.
+        jest.spyOn(prismaService.order, 'findUnique').mockResolvedValue({
+          id: 'order-rf-1',
+          status: OrderStatus.PROCESSING,
+          total: 19000,
+          mpStatus: 'accredited',
+          manualOverrideAt: null,
+        } as any);
+
+        await deliverPayment({
+          orderId: 'order-rf-1',
+          mpPaymentId: 'mp-rf-1',
+          status: 'refunded',
+          statusDetail: 'refunded',
+          orderStatus: OrderStatus.REFUNDED,
+          paymentStatus: PaymentStatus.REFUNDED,
+        });
+
+        expect(
+          paymentsSyncService.updateOrderStatusWithAudit,
+        ).not.toHaveBeenCalled();
+        expect(paymentsSyncService.recordPaymentStatus).toHaveBeenCalledWith(
+          'order-rf-1',
+          PaymentStatus.REFUNDED,
+        );
+      });
+
+      it('un pago aprobado deja el cobro en PAID', async () => {
+        jest.spyOn(prismaService.order, 'findUnique').mockResolvedValue({
+          id: 'order-ok-2',
+          status: OrderStatus.PENDING,
+          total: 19000,
+          mpStatus: null,
+          manualOverrideAt: null,
+        } as any);
+
+        await deliverPayment({
+          orderId: 'order-ok-2',
+          mpPaymentId: 'mp-ok-2',
+          status: 'approved',
+          statusDetail: 'accredited',
+          orderStatus: OrderStatus.PAID,
+          paymentStatus: PaymentStatus.PAID,
+        });
+
+        expect(paymentsSyncService.recordPaymentStatus).toHaveBeenCalledWith(
+          'order-ok-2',
+          PaymentStatus.PAID,
+        );
+      });
     });
   });
 

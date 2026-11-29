@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
-import { OrderStatus } from '@prisma/client';
+import { OrderStatus, PaymentStatus } from '@prisma/client';
 import { PaymentsSyncService } from './payments-sync.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -46,7 +46,11 @@ describe('PaymentsSyncService - Unit Tests', () => {
           provide: PrismaService,
           useValue: {
             $transaction: jest.fn(),
-            order: { findMany: jest.fn(), findUnique: jest.fn() },
+            order: {
+              findMany: jest.fn(),
+              findUnique: jest.fn(),
+              updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+            },
             orderStateChange: { findMany: jest.fn() },
           },
         },
@@ -66,6 +70,7 @@ describe('PaymentsSyncService - Unit Tests', () => {
           provide: NotificationsService,
           useValue: {
             notifyOrderPaidIfNeeded: jest.fn().mockResolvedValue(undefined),
+            notifyPaymentAtRisk: jest.fn().mockResolvedValue(undefined),
           },
         },
         {
@@ -105,10 +110,18 @@ describe('PaymentsSyncService - Unit Tests', () => {
       ['closed', OrderStatus.CANCELLED],
       ['expired', OrderStatus.CANCELLED],
       ['refunded', OrderStatus.REFUNDED],
-      ['charged_back', OrderStatus.REFUNDED],
     ])('"%s" → %s', (mpStatus, expected) => {
       expect(service.mapMercadoPagoStatus(mpStatus)).toBe(expected);
     });
+
+    // Reclamos y contracargos son del cobro, no del pedido: no mueven el
+    // estado ni devuelven stock (ver mapMercadoPagoPaymentStatus).
+    it.each([['charged_back'], ['in_mediation']])(
+      '"%s" no cambia el estado del pedido',
+      (mpStatus) => {
+        expect(service.mapMercadoPagoStatus(mpStatus)).toBeNull();
+      },
+    );
 
     it('estado desconocido → null (no crashea)', () => {
       expect(service.mapMercadoPagoStatus('unknown_state')).toBeNull();
@@ -123,9 +136,183 @@ describe('PaymentsSyncService - Unit Tests', () => {
   });
 
   // ─────────────────────────────────────────────────────────────
+  // mapMercadoPagoPaymentStatus()
+  // ─────────────────────────────────────────────────────────────
+  describe('mapMercadoPagoPaymentStatus()', () => {
+    it.each([
+      ['approved', undefined, PaymentStatus.PAID],
+      ['processed', 'accredited', PaymentStatus.PAID],
+      ['in_mediation', undefined, PaymentStatus.IN_DISPUTE],
+      // Orders API: el reclamo en curso llega como charged_back/in_process.
+      ['charged_back', 'in_process', PaymentStatus.IN_DISPUTE],
+      ['charged_back', 'settled', PaymentStatus.CHARGED_BACK],
+      // La doc de MP se contradice sobre quién cobra en reimbursed: queda como
+      // contracargo, una falsa alarma es mejor que despachar sin cobro.
+      ['charged_back', 'reimbursed', PaymentStatus.CHARGED_BACK],
+      ['refunded', 'refunded', PaymentStatus.REFUNDED],
+    ])('"%s/%s" → %s', (mpStatus, detail, expected) => {
+      expect(service.mapMercadoPagoPaymentStatus(mpStatus, detail)).toBe(
+        expected,
+      );
+    });
+
+    it.each([['pending'], ['in_process'], ['rejected'], ['cancelled']])(
+      '"%s" no cambia el estado del cobro',
+      (mpStatus) => {
+        expect(service.mapMercadoPagoPaymentStatus(mpStatus)).toBeNull();
+      },
+    );
+  });
+
+  // ─────────────────────────────────────────────────────────────
+  // recordPaymentStatus()
+  // ─────────────────────────────────────────────────────────────
+  describe('recordPaymentStatus()', () => {
+    let notifications: { notifyPaymentAtRisk: jest.Mock };
+
+    beforeEach(() => {
+      notifications = (service as any).notifications;
+    });
+
+    it('registra el contracargo solo desde un cobro vigente', async () => {
+      (prismaService.order.updateMany as jest.Mock).mockResolvedValue({
+        count: 1,
+      });
+      (prismaService.order.findUnique as jest.Mock).mockResolvedValue({
+        status: OrderStatus.SHIPPED,
+      });
+
+      const changed = await service.recordPaymentStatus(
+        'order-1',
+        PaymentStatus.CHARGED_BACK,
+      );
+
+      expect(changed).toBe(true);
+      // Condicional en la base: un aviso viejo no pisa uno más nuevo.
+      expect(prismaService.order.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: 'order-1',
+          paymentStatus: {
+            in: [PaymentStatus.PAID, PaymentStatus.IN_DISPUTE],
+          },
+        },
+        data: { paymentStatus: PaymentStatus.CHARGED_BACK },
+      });
+    });
+
+    it('avisa a la dueña si el pedido ya está para despachar o enviado', async () => {
+      (prismaService.order.updateMany as jest.Mock).mockResolvedValue({
+        count: 1,
+      });
+      (prismaService.order.findUnique as jest.Mock).mockResolvedValue({
+        status: OrderStatus.PROCESSING,
+      });
+
+      await service.recordPaymentStatus('order-1', PaymentStatus.IN_DISPUTE);
+
+      expect(notifications.notifyPaymentAtRisk).toHaveBeenCalledWith(
+        'order-1',
+        PaymentStatus.IN_DISPUTE,
+      );
+    });
+
+    it('no avisa dos veces: un aviso repetido de MP no cambia nada', async () => {
+      (prismaService.order.updateMany as jest.Mock).mockResolvedValue({
+        count: 0,
+      });
+
+      const changed = await service.recordPaymentStatus(
+        'order-1',
+        PaymentStatus.CHARGED_BACK,
+      );
+
+      expect(changed).toBe(false);
+      expect(notifications.notifyPaymentAtRisk).not.toHaveBeenCalled();
+    });
+
+    it('no avisa un reembolso que ya cerró el pedido', async () => {
+      (prismaService.order.updateMany as jest.Mock).mockResolvedValue({
+        count: 1,
+      });
+      (prismaService.order.findUnique as jest.Mock).mockResolvedValue({
+        status: OrderStatus.REFUNDED,
+      });
+
+      await service.recordPaymentStatus('order-1', PaymentStatus.REFUNDED);
+
+      expect(notifications.notifyPaymentAtRisk).not.toHaveBeenCalled();
+    });
+
+    it('un pago aprobado no genera aviso', async () => {
+      (prismaService.order.updateMany as jest.Mock).mockResolvedValue({
+        count: 1,
+      });
+
+      await service.recordPaymentStatus('order-1', PaymentStatus.PAID);
+
+      expect(prismaService.order.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: 'order-1',
+          paymentStatus: {
+            in: [PaymentStatus.UNPAID, PaymentStatus.IN_DISPUTE],
+          },
+        },
+        data: { paymentStatus: PaymentStatus.PAID },
+      });
+      expect(notifications.notifyPaymentAtRisk).not.toHaveBeenCalled();
+    });
+  });
+
+  // ─────────────────────────────────────────────────────────────
   // updateOrderStatusWithAudit()
   // ─────────────────────────────────────────────────────────────
   describe('updateOrderStatusWithAudit()', () => {
+    it('marca cobrada una orden sin cobro que pasa a PAID', async () => {
+      const mockTx = buildMockTx({
+        status: OrderStatus.PENDING,
+        paymentStatus: PaymentStatus.UNPAID,
+      });
+      jest
+        .spyOn(prismaService, '$transaction')
+        .mockImplementation((fn: any) => fn(mockTx));
+
+      await service.updateOrderStatusWithAudit({
+        orderId: 'order-1',
+        newStatus: OrderStatus.PAID,
+        source: 'MANUAL_OVERRIDE',
+        reason: 'transferencia recibida',
+      });
+
+      expect(mockTx.order.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            status: OrderStatus.PAID,
+            paymentStatus: PaymentStatus.PAID,
+          }),
+        }),
+      );
+    });
+
+    it('no borra un reembolso al volver a marcar PAID', async () => {
+      const mockTx = buildMockTx({
+        status: OrderStatus.REFUNDED,
+        paymentStatus: PaymentStatus.REFUNDED,
+      });
+      jest
+        .spyOn(prismaService, '$transaction')
+        .mockImplementation((fn: any) => fn(mockTx));
+
+      await service.updateOrderStatusWithAudit({
+        orderId: 'order-1',
+        newStatus: OrderStatus.PAID,
+        source: 'MANUAL_OVERRIDE',
+        reason: 'error',
+      });
+
+      const data = mockTx.order.update.mock.calls[0][0].data;
+      expect(data).not.toHaveProperty('paymentStatus');
+    });
+
     it('retorna false si la orden no existe', async () => {
       const mockTx = buildMockTx();
       mockTx.order.findUnique.mockResolvedValue(null);
@@ -502,6 +689,59 @@ describe('PaymentsSyncService - Unit Tests', () => {
         }),
       );
       expect(result).toEqual({ reconciled: 1, updated: 1, errors: 0 });
+    });
+
+    it('registra un contracargo sobre un pedido enviado aunque la dueña lo haya tocado', async () => {
+      const shippedOrder = {
+        id: 'order-shipped',
+        status: OrderStatus.SHIPPED,
+        paymentStatus: PaymentStatus.PAID,
+        mpPaymentId: 'mp-789',
+        manualOverrideAt: new Date(),
+      };
+      jest
+        .spyOn(prismaService.order, 'findMany')
+        .mockResolvedValue([shippedOrder] as any);
+      (global.fetch as jest.Mock).mockResolvedValue({
+        ok: true,
+        json: jest.fn().mockResolvedValue({
+          status: 'charged_back',
+          status_detail: 'settled',
+        }),
+      });
+      const updateSpy = jest.spyOn(service, 'updateOrderStatusWithAudit');
+      const recordSpy = jest
+        .spyOn(service, 'recordPaymentStatus')
+        .mockResolvedValue(true);
+
+      const result = await service.reconcileOrdersWithMercadoPago();
+
+      expect(recordSpy).toHaveBeenCalledWith(
+        'order-shipped',
+        PaymentStatus.CHARGED_BACK,
+      );
+      // El pedido no se mueve: ya salió, decide la dueña.
+      expect(updateSpy).not.toHaveBeenCalled();
+      expect(result).toEqual({ reconciled: 1, updated: 1, errors: 0 });
+    });
+
+    it('vigila el cobro de los pedidos recientes en preparación o enviados', async () => {
+      jest.spyOn(prismaService.order, 'findMany').mockResolvedValue([]);
+
+      await service.reconcileOrdersWithMercadoPago();
+
+      const where = (prismaService.order.findMany as jest.Mock).mock.calls[0][0]
+        .where;
+      expect(where.OR).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            paymentStatus: {
+              in: [PaymentStatus.PAID, PaymentStatus.IN_DISPUTE],
+            },
+            createdAt: { gte: expect.any(Date) },
+          }),
+        ]),
+      );
     });
 
     it('no actualiza si el estado de MP coincide con el local', async () => {

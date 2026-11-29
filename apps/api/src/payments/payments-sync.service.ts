@@ -5,7 +5,7 @@ import {
   OnModuleDestroy,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { OrderStatus } from '@prisma/client';
+import { OrderStatus, PaymentStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import {
@@ -13,6 +13,13 @@ import {
   STOCK_RELEASING_STATUSES,
 } from '../inventory/inventory-reservation.service';
 import { fetchWithTimeout } from '../common/fetch-with-timeout';
+import {
+  IN_FULFILLMENT,
+  NOTIFY_AT_RISK_STATUSES,
+  PAYMENT_AT_RISK,
+  PAYMENT_STATUS_FROM,
+  paymentStatusAfterOrderStatus,
+} from './payment-status';
 
 // La reconciliación corre en batch y en background: un timeout corto evita
 // que una orden lenta frene las 99 restantes del lote.
@@ -74,6 +81,8 @@ export class PaymentsSyncService implements OnModuleInit, OnModuleDestroy {
    * - refunded       → REFUNDED (reembolsado)
    * - closed         → CANCELLED (cerrado sin completar)
    * - expired        → CANCELLED (expirado)
+   * - in_mediation / charged_back → null: son del cobro, no del pedido
+   *   (ver mapMercadoPagoPaymentStatus). No mueven el estado ni el stock.
    */
   mapMercadoPagoStatus(
     mpStatus: string,
@@ -114,17 +123,12 @@ export class PaymentsSyncService implements OnModuleInit, OnModuleDestroy {
       case 'refunded':
         return OrderStatus.REFUNDED;
 
-      // 💳 CONTRACARGO: el comprador desconoció el consumo y el banco le
-      // devolvió la plata. Se trata como reembolso porque el dinero salió
-      // igual; sin esto el webhook caía en el default y la orden quedaba
-      // como pagada para siempre.
-      //
-      // shortcut: comparte estado con el reembolso, así que también devuelve
-      // el stock al inventario. En un contracargo el comprador suele quedarse
-      // con la mercadería, así que eso puede inflar el inventario y hay que
-      // ajustarlo a mano. Si pasa seguido, corresponde un estado propio.
+      // ⚖️ RECLAMO / CONTRACARGO: van a paymentStatus. En un contracargo el
+      // comprador suele quedarse con la mercadería, así que devolver stock
+      // inflaba el inventario; la dueña lo suma con "Devolución recibida".
+      case 'in_mediation':
       case 'charged_back':
-        return OrderStatus.REFUNDED;
+        return null;
 
       default:
         this.logger.warn(
@@ -132,6 +136,84 @@ export class PaymentsSyncService implements OnModuleInit, OnModuleDestroy {
         );
         return null;
     }
+  }
+
+  /**
+   * Mapea un estado de Mercado Pago al estado del COBRO. Null cuando el aviso
+   * no cambia el cobro (pendiente, rechazado de un intento, etc.).
+   *
+   * - approved / processed            → PAID
+   * - in_mediation                    → IN_DISPUTE (Payments API)
+   * - charged_back + in_process       → IN_DISPUTE (Orders API: reclamo en curso)
+   * - charged_back + settled/otro     → CHARGED_BACK
+   * - refunded                        → REFUNDED
+   *
+   * charged_back/reimbursed queda como CHARGED_BACK: la doc de MP lo describe
+   * a la vez como plata para el vendedor y para el comprador. Una falsa alarma
+   * (la dueña lo revisa en MP) es mejor que despachar sin cobro.
+   */
+  mapMercadoPagoPaymentStatus(
+    mpStatus: string,
+    mpStatusDetail?: string,
+  ): PaymentStatus | null {
+    switch (mpStatus?.toLowerCase()) {
+      case 'approved':
+      case 'processed':
+        return PaymentStatus.PAID;
+      case 'in_mediation':
+        return PaymentStatus.IN_DISPUTE;
+      case 'charged_back':
+        return mpStatusDetail?.toLowerCase() === 'in_process'
+          ? PaymentStatus.IN_DISPUTE
+          : PaymentStatus.CHARGED_BACK;
+      case 'refunded':
+        return PaymentStatus.REFUNDED;
+      default:
+        return null;
+    }
+  }
+
+  /**
+   * Registra el estado del cobro informado por Mercado Pago. No lo frena un
+   * cambio manual del pedido: es justo el caso que antes quedaba tapado.
+   *
+   * El UPDATE es condicional (PAYMENT_STATUS_FROM), así que es atómico e
+   * idempotente sin lock: un aviso repetido no cambia nada ni avisa dos veces.
+   *
+   * @returns true si el cobro cambió
+   */
+  async recordPaymentStatus(
+    orderId: string,
+    next: PaymentStatus,
+  ): Promise<boolean> {
+    const { count } = await this.prisma.order.updateMany({
+      where: { id: orderId, paymentStatus: { in: PAYMENT_STATUS_FROM[next] } },
+      data: { paymentStatus: next },
+    });
+    if (count === 0) return false;
+
+    this.logger.log(
+      { event: 'order_payment_status_updated', orderId, paymentStatus: next },
+      'OrderStateAudit',
+    );
+
+    if (PAYMENT_AT_RISK.includes(next)) {
+      // Se mira el estado después del cambio: un reembolso que la dueña hizo
+      // desde MP sobre un pedido sin preparar ya lo cerró (REFUNDED) y no
+      // hace falta avisarle de algo que hizo ella.
+      const order = await this.prisma.order.findUnique({
+        where: { id: orderId },
+        select: { status: true },
+      });
+      if (order && NOTIFY_AT_RISK_STATUSES.includes(order.status)) {
+        this.logger.warn(
+          `Cobro en riesgo (${next}) en la orden ${orderId} con estado ${order.status}`,
+        );
+        void this.notifications.notifyPaymentAtRisk(orderId, next);
+      }
+    }
+
+    return true;
   }
 
   /**
@@ -180,6 +262,7 @@ export class PaymentsSyncService implements OnModuleInit, OnModuleDestroy {
           manualOverrideAt: true,
           deletedAt: true,
           stockReleasedAt: true,
+          paymentStatus: true,
           items: { select: { variantId: true, quantity: true } },
         },
       });
@@ -224,6 +307,10 @@ export class PaymentsSyncService implements OnModuleInit, OnModuleDestroy {
       }
 
       // 6. UPDATE: Actualiza estado + metadata
+      const nextPaymentStatus = paymentStatusAfterOrderStatus(
+        params.newStatus,
+        order.paymentStatus,
+      );
       await tx.order.update({
         where: { id: params.orderId },
         data: {
@@ -231,6 +318,7 @@ export class PaymentsSyncService implements OnModuleInit, OnModuleDestroy {
           ...(params.mpPaymentId ? { mpPaymentId: params.mpPaymentId } : {}),
           ...(params.mpRawStatus ? { mpStatus: params.mpRawStatus } : {}),
           ...(reReserved ? { stockReleasedAt: null } : {}),
+          ...(nextPaymentStatus ? { paymentStatus: nextPaymentStatus } : {}),
           // Mark manual override si viene de backoffice
           ...(params.source === 'MANUAL_OVERRIDE'
             ? {
@@ -328,6 +416,14 @@ export class PaymentsSyncService implements OnModuleInit, OnModuleDestroy {
         OR: [
           { status: { in: [OrderStatus.PENDING, OrderStatus.PROCESSING] } },
           { status: OrderStatus.PAID, createdAt: { gte: paidCutoff } },
+          // Reclamos y contracargos llegan sobre pedidos ya en preparación o
+          // enviados, casi siempre tocados a mano: de esos se vigila el cobro.
+          {
+            paymentStatus: {
+              in: [PaymentStatus.PAID, PaymentStatus.IN_DISPUTE],
+            },
+            createdAt: { gte: paidCutoff },
+          },
         ],
       },
       select: {
@@ -335,6 +431,7 @@ export class PaymentsSyncService implements OnModuleInit, OnModuleDestroy {
         status: true,
         mpPaymentId: true,
         manualOverrideAt: true,
+        paymentStatus: true,
       },
       orderBy: { createdAt: 'desc' },
       take: 100, // Procesar en batches para no sobrecargar
@@ -345,8 +442,16 @@ export class PaymentsSyncService implements OnModuleInit, OnModuleDestroy {
       errors = 0;
 
     for (const order of ordersToReconcile) {
-      // Skip si backoffice hizo override manual
-      if (order.manualOverrideAt !== null) {
+      // El pedido se sincroniza solo si nadie lo tocó a mano y no está en
+      // preparación o enviado. El cobro se vigila siempre que haya algo
+      // cobrado que pueda revertirse.
+      const syncOrder =
+        order.manualOverrideAt === null &&
+        !IN_FULFILLMENT.includes(order.status);
+      const watchPayment =
+        order.paymentStatus === PaymentStatus.PAID ||
+        order.paymentStatus === PaymentStatus.IN_DISPUTE;
+      if (!syncOrder && !watchPayment) {
         continue;
       }
 
@@ -367,16 +472,20 @@ export class PaymentsSyncService implements OnModuleInit, OnModuleDestroy {
         }
 
         const mpPayment = await response.json();
-        const newStatus = this.mapMercadoPagoStatus(
+        const newStatus = syncOrder
+          ? this.mapMercadoPagoStatus(mpPayment.status, mpPayment.status_detail)
+          : null;
+        const paymentStatus = this.mapMercadoPagoPaymentStatus(
           mpPayment.status,
           mpPayment.status_detail,
         );
 
         reconciled++;
+        let changed = false;
 
         // Si estado en MP difiere del local, actualizar
         if (newStatus && newStatus !== order.status) {
-          const success = await this.updateOrderStatusWithAudit({
+          changed = await this.updateOrderStatusWithAudit({
             orderId: order.id,
             newStatus,
             source: 'RECONCILIATION',
@@ -384,10 +493,18 @@ export class PaymentsSyncService implements OnModuleInit, OnModuleDestroy {
             mpRawStatus: mpPayment.status_detail,
             reason: `Reconciliation: MP tiene ${mpPayment.status} pero BD tenía ${order.status}`,
           });
+        }
 
-          if (success) {
-            updated++;
-          }
+        if (paymentStatus && paymentStatus !== order.paymentStatus) {
+          const recorded = await this.recordPaymentStatus(
+            order.id,
+            paymentStatus,
+          );
+          changed = recorded || changed;
+        }
+
+        if (changed) {
+          updated++;
         }
       } catch (error) {
         errors++;

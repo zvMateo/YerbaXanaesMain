@@ -225,6 +225,18 @@ enum OrderStatus {
   REFUNDED
 }
 
+// Estado del cobro, separado del avance del pedido (OrderStatus). Lo escribe
+// Mercado Pago aunque la dueña haya tocado el pedido a mano, así un reclamo o
+// un contracargo nunca queda tapado. Efectivo y transferencia pasan a PAID
+// cuando la dueña confirma el cobro.
+enum PaymentStatus {
+  UNPAID
+  PAID
+  IN_DISPUTE // reclamo abierto en MP (in_mediation / charged_back en curso)
+  REFUNDED
+  CHARGED_BACK
+}
+
 enum PaymentProvider {
   MERCADOPAGO
   CASH
@@ -272,6 +284,7 @@ model Order {
   paymentProvider PaymentProvider @default(MERCADOPAGO)
   mpPaymentId     String?         // ID de pago de MP
   mpStatus        String?         // Estado crudo de MP
+  paymentStatus   PaymentStatus   @default(UNPAID)
   mpCardToken     String?         // Opcional: debugging seguro
 
   // Datos de Entrega

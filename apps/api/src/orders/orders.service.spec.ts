@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { NotFoundException } from '@nestjs/common';
-import { OrderStatus } from '@prisma/client';
+import { OrderStatus, PaymentStatus } from '@prisma/client';
 import { OrdersService } from './orders.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { CouponsService } from '../coupons/coupons.service';
@@ -129,10 +129,55 @@ describe('OrdersService - liberacion de stock', () => {
       expect(
         data.items.create.map((i: { price: unknown }) => Number(i.price)),
       ).toEqual([4200, 6500]);
+      // Efectivo: se cobra al registrar la venta.
+      expect(data.paymentStatus).toBe(PaymentStatus.PAID);
+    });
+
+    it('una venta por transferencia queda sin cobrar hasta que la dueña la confirme', async () => {
+      const tx = {
+        order: {
+          create: jest.fn().mockResolvedValue({
+            id: 'order-2',
+            status: OrderStatus.PENDING,
+            items: [],
+          }),
+        },
+      };
+      prismaService.$transaction.mockImplementation(async (fn: any) => fn(tx));
+      reservation.reserve.mockResolvedValue([
+        { variantId: 'var-a', quantity: 1, price: 4200 },
+      ]);
+
+      await service.create({
+        paymentMethod: 'TRANSFER',
+        items: [{ variantId: 'var-a', quantity: 1 }],
+      } as never);
+
+      const data = tx.order.create.mock.calls[0][0].data;
+      expect(data.paymentStatus).toBe(PaymentStatus.UNPAID);
     });
   });
 
   describe('update', () => {
+    it('confirmar a mano una transferencia deja el cobro en PAID', async () => {
+      const tx = givenOrder({
+        ...paidOrder('order-t'),
+        status: OrderStatus.PENDING,
+        paymentStatus: PaymentStatus.UNPAID,
+      });
+
+      await service.update('order-t', { status: 'PAID' });
+
+      expect(tx.order.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            status: 'PAID',
+            paymentStatus: PaymentStatus.PAID,
+          }),
+        }),
+      );
+    });
+
     it('devuelve el stock al cancelar una orden ya pagada', async () => {
       givenOrder(paidOrder('order-1'));
 

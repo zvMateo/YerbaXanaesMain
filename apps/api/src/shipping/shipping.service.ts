@@ -15,6 +15,7 @@ import { GetShippingRatesDto } from './dto/get-rates.dto';
 import CorreoArgentinoApi from 'ylazzari-correoargentino';
 import { Environment } from 'ylazzari-correoargentino/enums';
 import { fetchWithTimeout } from '../common/fetch-with-timeout';
+import { PAYMENT_AT_RISK } from '../payments/payment-status';
 
 // ============================================================
 // TIPOS DE RESPUESTA
@@ -477,6 +478,11 @@ export class ShippingService implements OnModuleInit {
     if (order.status !== 'PAID' && order.status !== 'PROCESSING') {
       throw new BadRequestException(
         `La orden está en estado ${order.status}: solo se importan órdenes pagadas.`,
+      );
+    }
+    if (PAYMENT_AT_RISK.includes(order.paymentStatus)) {
+      throw new BadRequestException(
+        'El cobro de esta orden está en reclamo o se revirtió en Mercado Pago: no la despaches hasta revisarlo.',
       );
     }
 

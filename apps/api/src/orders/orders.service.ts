@@ -13,7 +13,13 @@ import {
   InventoryReservationService,
   STOCK_RELEASING_STATUSES,
 } from '../inventory/inventory-reservation.service';
-import { OrderStatus, PaymentProvider, Prisma } from '@prisma/client';
+import {
+  OrderStatus,
+  PaymentProvider,
+  PaymentStatus,
+  Prisma,
+} from '@prisma/client';
+import { paymentStatusAfterOrderStatus } from '../payments/payment-status';
 
 function composeShippingAddressDisplay(dto: CreateOrderDto): string | null {
   const street = [
@@ -123,6 +129,10 @@ export class OrdersService {
             paymentProvider === PaymentProvider.CASH
               ? OrderStatus.PAID
               : OrderStatus.PENDING,
+          paymentStatus:
+            paymentProvider === PaymentProvider.CASH
+              ? PaymentStatus.PAID
+              : PaymentStatus.UNPAID,
           total: totalWithShipping,
           ...(paymentProvider === PaymentProvider.CASH
             ? { notifiedPaidAt: null }
@@ -278,6 +288,7 @@ export class OrdersService {
           id: true,
           status: true,
           stockReleasedAt: true,
+          paymentStatus: true,
           items: { select: { variantId: true, quantity: true } },
         },
       });
@@ -299,6 +310,11 @@ export class OrdersService {
       if (status) {
         patch.status = status;
         patch.manualOverrideAt = new Date();
+        const nextPaymentStatus = paymentStatusAfterOrderStatus(
+          status,
+          current.paymentStatus,
+        );
+        if (nextPaymentStatus) patch.paymentStatus = nextPaymentStatus;
       }
       if (note !== undefined) {
         patch.notes = note;

@@ -1,10 +1,30 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { OrderStatus } from '@prisma/client';
+import { OrderStatus, PaymentStatus } from '@prisma/client';
 import * as nodemailer from 'nodemailer';
 import type { Transporter } from 'nodemailer';
 import { PrismaService } from '../prisma/prisma.service';
 import { fetchWithTimeout } from '../common/fetch-with-timeout';
+
+/** Qué le pasó al cobro, en palabras de la dueña. */
+const PAYMENT_AT_RISK_COPY: Partial<
+  Record<PaymentStatus, { title: string; detail: string }>
+> = {
+  [PaymentStatus.IN_DISPUTE]: {
+    title: 'Reclamo abierto en Mercado Pago',
+    detail:
+      'El comprador abrió un reclamo. Mercado Pago retiene el dinero hasta resolverlo.',
+  },
+  [PaymentStatus.REFUNDED]: {
+    title: 'Pago reembolsado en Mercado Pago',
+    detail: 'El dinero de este pedido se le devolvió al comprador.',
+  },
+  [PaymentStatus.CHARGED_BACK]: {
+    title: 'Contracargo en Mercado Pago',
+    detail:
+      'El comprador desconoció el pago ante su tarjeta. Revisá en Mercado Pago cómo se resolvió.',
+  },
+};
 
 /**
  * Notificaciones de pedido (email).
@@ -98,6 +118,82 @@ export class NotificationsService {
     } catch (error) {
       this.logger.error(
         `Error notificando orden ${orderId} (fail-open, orden sigue PAID)`,
+        error instanceof Error ? error.stack : error,
+      );
+    }
+  }
+
+  /**
+   * Avisa a la dueña que el cobro de un pedido entró en reclamo o se revirtió
+   * en Mercado Pago, para que no lo despache. Al comprador no se le escribe.
+   * Fail-open como el aviso de pago. No necesita marca propia: quien llama
+   * avisa solo cuando el estado del cobro cambió de verdad.
+   */
+  async notifyPaymentAtRisk(
+    orderId: string,
+    paymentStatus: PaymentStatus,
+  ): Promise<void> {
+    try {
+      const copy = PAYMENT_AT_RISK_COPY[paymentStatus];
+      if (!copy) return;
+
+      const ownerEmail = await this.resolveOwnerEmail();
+      if (!ownerEmail) {
+        this.logger.warn(
+          `Cobro en riesgo en la orden ${orderId} sin email de la dueña configurado`,
+        );
+        return;
+      }
+
+      const order = await this.prisma.order.findUnique({
+        where: { id: orderId },
+        select: {
+          id: true,
+          total: true,
+          status: true,
+          customerName: true,
+          customerEmail: true,
+        },
+      });
+      if (!order) return;
+
+      const shortId = order.id.slice(0, 8);
+      const alreadyShipped =
+        order.status === OrderStatus.SHIPPED ||
+        order.status === OrderStatus.DELIVERED;
+      const advice = alreadyShipped
+        ? 'El pedido ya salió. Si la mercadería vuelve, tocá "Devolución recibida" en el backoffice para sumarla al stock.'
+        : 'No lo despaches. Revisá el caso en Mercado Pago y, si no se envía, cancelalo desde el backoffice: el stock vuelve al inventario.';
+      const customer = order.customerName || order.customerEmail;
+      const total = `$${Number(order.total).toFixed(2)} ARS`;
+
+      await this.sendEmail({
+        to: ownerEmail,
+        subject: `[YerbaXanaes] ${copy.title} · pedido #${shortId}`,
+        text: [
+          copy.title,
+          '',
+          copy.detail,
+          '',
+          `Pedido: ${order.id}`,
+          `Cliente: ${customer}`,
+          `Total: ${total}`,
+          '',
+          advice,
+        ].join('\n'),
+        html: `
+      <div style="font-family:system-ui,sans-serif;max-width:560px;margin:0 auto;color:#1c1917">
+        <h1 style="color:#b91c1c;font-size:20px">${escapeHtml(copy.title)}</h1>
+        <p>${escapeHtml(copy.detail)}</p>
+        <p><strong>Pedido:</strong> ${escapeHtml(order.id)}<br/>
+        <strong>Cliente:</strong> ${escapeHtml(customer)}<br/>
+        <strong>Total:</strong> ${escapeHtml(total)}</p>
+        <p style="font-weight:600">${escapeHtml(advice)}</p>
+      </div>`,
+      });
+    } catch (error) {
+      this.logger.error(
+        `Error avisando cobro en riesgo de la orden ${orderId} (fail-open)`,
         error instanceof Error ? error.stack : error,
       );
     }

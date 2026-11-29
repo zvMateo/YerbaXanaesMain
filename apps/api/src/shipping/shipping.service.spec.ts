@@ -89,6 +89,18 @@ describe('ShippingService', () => {
       );
     });
 
+    it.each([['IN_DISPUTE'], ['REFUNDED'], ['CHARGED_BACK']])(
+      'no importa una orden con el cobro %s en Mercado Pago',
+      async (paymentStatus) => {
+        mockCreds();
+        givenOrder({ ...baseOrder, status: 'PROCESSING', paymentStatus });
+
+        await expect(service.importShipping('order-1')).rejects.toThrow(
+          /no la despaches/,
+        );
+      },
+    );
+
     it('rechaza un segundo import de la misma orden mientras el primero sigue en curso', async () => {
       mockCreds();
       let release!: () => void;
