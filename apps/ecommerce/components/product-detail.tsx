@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import {
   motion,
   AnimatePresence,
@@ -17,7 +17,6 @@ import {
   Plus,
   AlertCircle,
   Package,
-  Truck,
   Leaf,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -76,7 +75,7 @@ function ImageGallery({
       {/* Main Image - Human-Core: Zoom suave */}
       <div
         ref={frameRef}
-        className="relative aspect-square bg-stone-100 rounded-2xl overflow-hidden cursor-zoom-in group"
+        className="relative aspect-square bg-muted rounded-2xl overflow-hidden cursor-zoom-in group"
         onMouseEnter={() => {
           if (!reduceMotion) setIsZoomed(true);
         }}
@@ -85,7 +84,7 @@ function ImageGallery({
       >
         {displayImages[selectedImage] ? (
           <motion.div
-            className="w-full h-full"
+            className="relative w-full h-full"
             animate={{
               scale: !reduceMotion && isZoomed ? 1.5 : 1,
             }}
@@ -103,6 +102,7 @@ function ImageGallery({
               src={displayImages[selectedImage]}
               alt={productName}
               fill
+              sizes="(max-width: 1024px) 100vw, 50vw"
               className="object-cover"
               priority
             />
@@ -120,7 +120,7 @@ function ImageGallery({
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              className="absolute top-4 right-4 bg-white/90 backdrop-blur px-3 py-1 rounded-full text-xs font-medium text-stone-600"
+              className="absolute top-4 right-4 bg-card/90 backdrop-blur px-3 py-1 rounded-full text-xs font-medium text-shadow/80"
             >
               Zoom activo
             </motion.div>
@@ -137,7 +137,7 @@ function ImageGallery({
               onClick={() => setSelectedImage(index)}
               className={`relative h-14 w-14 min-h-11 min-w-11 sm:h-20 sm:w-20 rounded-lg overflow-hidden flex-shrink-0 transition-all ${
                 selectedImage === index
-                  ? "ring-2 ring-yerba-600 ring-offset-2"
+                  ? "ring-2 ring-palm ring-offset-2 ring-offset-cream"
                   : "opacity-60 hover:opacity-100"
               }`}
             >
@@ -146,6 +146,7 @@ function ImageGallery({
                   src={image}
                   alt={`${productName} - Vista ${index + 1}`}
                   fill
+                  sizes="80px"
                   className="object-cover"
                 />
               ) : (
@@ -161,7 +162,12 @@ function ImageGallery({
   );
 }
 
-// Generative UI: Selector de variantes adaptativo
+// Mismo token de peso que reconoce lib/variant-order.ts ("500g", "1kg", "1,5kg").
+const SIZE_PATTERN = /\d+(?:[.,]\d+)?\s*(kg|g)\b/i;
+
+// Selector de variantes: con una sola opción no hay nada que elegir, así que
+// no se muestra (si es un tamaño, queda como dato). El rótulo nombra lo que
+// cambia: tamaños ("500g", "1kg") o una opción genérica (colores, modelos).
 function VariantSelector({
   variants,
   selectedVariant,
@@ -171,66 +177,76 @@ function VariantSelector({
   selectedVariant: ProductVariant;
   onSelect: (variant: ProductVariant) => void;
 }) {
+  const labelId = useId();
+  const isSizes = variants.every((v) => SIZE_PATTERN.test(v.name));
+
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between">
-        <span className="text-sm font-medium text-stone-700">
-          Seleccioná el tamaño
-        </span>
-        {selectedVariant.isVirtualStock && (
-          <span className="text-xs text-yerba-600 flex items-center gap-1">
-            <Package className="h-3 w-3" />
-            Stock calculado
-          </span>
-        )}
-      </div>
+      {variants.length > 1 ? (
+        <>
+          <p id={labelId} className="text-sm font-medium text-shadow">
+            {isSizes ? "Elegí el tamaño" : "Elegí una opción"}
+          </p>
 
-      <div className="flex flex-wrap gap-3">
-        {sortVariantsBySize(variants).map((variant) => {
-          const isSelected = selectedVariant.id === variant.id;
-          const hasStock = variant.stock > 0;
-          const isLowStock = variant.stock > 0 && variant.stock < 5;
+          <div
+            role="group"
+            aria-labelledby={labelId}
+            className="flex flex-wrap gap-3"
+          >
+            {sortVariantsBySize(variants).map((variant) => {
+              const isSelected = selectedVariant.id === variant.id;
+              const hasStock = variant.stock > 0;
+              const isLowStock = variant.stock > 0 && variant.stock < 5;
 
-          return (
-            <motion.button
-              key={variant.id}
-              onClick={() => hasStock && onSelect(variant)}
-              disabled={!hasStock}
-              whileHover={hasStock ? { scale: 1.02 } : {}}
-              whileTap={hasStock ? { scale: 0.98 } : {}}
-              className={`relative min-h-11 px-5 py-3 rounded-xl border-2 transition-all ${
-                isSelected
-                  ? "border-yerba-600 bg-yerba-50 text-yerba-800"
-                  : hasStock
-                    ? "border-stone-200 bg-white text-stone-700 hover:border-yerba-300"
-                    : "border-stone-100 bg-stone-50 text-stone-400 cursor-not-allowed"
-              }`}
-            >
-              <div className="text-sm font-medium">{variant.name}</div>
-              <div className="text-xs opacity-80">
-                {formatARS(variant.price)}
-              </div>
+              return (
+                <motion.button
+                  type="button"
+                  key={variant.id}
+                  onClick={() => hasStock && onSelect(variant)}
+                  disabled={!hasStock}
+                  aria-pressed={isSelected}
+                  whileHover={hasStock ? { scale: 1.02 } : {}}
+                  whileTap={hasStock ? { scale: 0.98 } : {}}
+                  className={`relative min-h-11 px-5 py-3 rounded-xl border-2 transition-all ${
+                    isSelected
+                      ? "border-palm bg-muted text-yerba-800"
+                      : hasStock
+                        ? "border-border bg-card text-shadow hover:border-palm"
+                        : "border-border bg-muted/50 text-shadow/60 cursor-not-allowed"
+                  }`}
+                >
+                  <div className="text-sm font-medium">{variant.name}</div>
+                  <div className="text-xs">{formatARS(variant.price)}</div>
 
-              {/* Stock Indicator - Human-Core: Estado vivo */}
-              {hasStock && isLowStock && (
-                <motion.span
-                  animate={{ opacity: [1, 0.6, 1] }}
-                  transition={{ duration: 2, repeat: Infinity }}
-                  className="absolute -top-1 -right-1 w-3 h-3 bg-earth-500 rounded-full"
-                />
-              )}
+                  {/* Stock Indicator - Human-Core: Estado vivo */}
+                  {hasStock && isLowStock && (
+                    <motion.span
+                      animate={{ opacity: [1, 0.6, 1] }}
+                      transition={{ duration: 2, repeat: Infinity }}
+                      className="absolute -top-1 -right-1 w-3 h-3 bg-earth-500 rounded-full"
+                    />
+                  )}
 
-              {!hasStock && (
-                <span className="absolute inset-0 flex items-center justify-center bg-white/80 rounded-xl">
-                  <span className="text-xs font-medium text-stone-500">
-                    Sin stock
-                  </span>
-                </span>
-              )}
-            </motion.button>
-          );
-        })}
-      </div>
+                  {!hasStock && (
+                    <span className="absolute inset-0 flex items-center justify-center bg-card/85 rounded-xl">
+                      <span className="text-xs font-medium text-shadow/80">
+                        Sin stock
+                      </span>
+                    </span>
+                  )}
+                </motion.button>
+              );
+            })}
+          </div>
+        </>
+      ) : (
+        isSizes && (
+          <p className="text-sm text-shadow/80">
+            Presentación:{" "}
+            <span className="font-medium text-shadow">{variants[0].name}</span>
+          </p>
+        )
+      )}
 
       {/* Stock Info - Generative UI: Contexto de disponibilidad */}
       {selectedVariant.stock > 0 && (
@@ -329,32 +345,36 @@ function AddToCartSection({
     <div className="space-y-4">
       {/* Quantity Selector - Human-Core: Controles intuitivos */}
       <div className="flex items-center gap-4">
-        <span className="text-sm font-medium text-stone-700">Cantidad</span>
-        <div className="flex items-center border border-stone-200 rounded-full">
+        <span className="text-sm font-medium text-shadow">Cantidad</span>
+        <div className="flex items-center border border-border bg-card rounded-full">
           <button
+            type="button"
             onClick={() => setQuantity(Math.max(1, quantity - 1))}
             disabled={quantity <= 1}
+            aria-label="Restar una unidad"
             className="inline-flex h-11 w-11 items-center justify-center text-shadow/70 hover:text-palm disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
           >
-            <Minus className="h-4 w-4" />
+            <Minus className="h-4 w-4" aria-hidden="true" />
           </button>
-          <span className="w-12 text-center font-medium text-stone-900">
+          <span className="w-12 text-center font-medium text-shadow">
             {quantity}
           </span>
           <button
+            type="button"
             onClick={() => setQuantity(Math.min(maxQuantity, quantity + 1))}
             disabled={quantity >= maxQuantity}
+            aria-label="Sumar una unidad"
             className="inline-flex h-11 w-11 items-center justify-center text-shadow/70 hover:text-palm disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
           >
-            <Plus className="h-4 w-4" />
+            <Plus className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
       </div>
 
       {/* Price Display - Generative UI: Precio total actualizado */}
-      <div className="bg-yerba-50 rounded-xl p-4">
+      <div className="bg-muted rounded-xl p-4">
         <div className="flex items-baseline justify-between">
-          <span className="text-stone-600">Total</span>
+          <span className="text-shadow/80">Total</span>
 
           <motion.span
             key={variant.price * quantity}
@@ -365,7 +385,7 @@ function AddToCartSection({
             {formatARS(variant.price * quantity)}
           </motion.span>
         </div>
-        <div className="text-xs text-stone-500 mt-1">
+        <div className="text-xs text-shadow/75 mt-1">
           {formatARS(variant.price)} c/u
         </div>
       </div>
@@ -378,7 +398,7 @@ function AddToCartSection({
         whileTap={{ scale: variant.stock > 0 ? 0.98 : 1 }}
         className={`hidden lg:flex w-full min-h-12 py-4 rounded-full font-semibold text-lg items-center justify-center gap-2 transition-all ${
           variant.stock === 0
-            ? "bg-stone-200 text-stone-400 cursor-not-allowed"
+            ? "bg-muted text-shadow/60 cursor-not-allowed"
             : isAdding
               ? "bg-terra text-shadow"
               : "bg-terra text-shadow hover:bg-terra/90 shadow-lg hover:shadow-xl"
@@ -410,21 +430,30 @@ function AddToCartSection({
         </AnimatePresence>
       </motion.button>
 
-      <div className="space-y-3 rounded-xl border border-border bg-cream/50 p-4 text-sm text-shadow/80">
+      {/* Único bloque de envío de la ficha (antes repetido en una pestaña). */}
+      <div className="space-y-3 rounded-xl border border-border bg-card/60 p-4 text-sm text-shadow/80 [&_p]:max-w-prose">
         <p className="font-medium text-shadow">Cómo lo recibís</p>
         <p>
-          Retiro en {brand.locationLabel}.{" "}
-          <Link href="/envios" className="font-semibold text-palm underline-offset-2 hover:underline">
-            Ver envíos y retiro
-          </Link>
+          Retiro en {brand.locationLabel}. Coordinamos el retiro al confirmar
+          el pago.
         </p>
         <p>
           Envío a todo el país con Correo Argentino; el costo se cotiza en el
-          checkout. Si no hay tarifa, coordinamos por WhatsApp.
+          checkout según tu código postal y el peso del pedido, y el plazo lo
+          informa Correo. Si no hay tarifa, coordinamos por WhatsApp.
         </p>
         {freeShippingThreshold !== null && (
-          <p>Envío gratis en compras desde {formatARS(freeShippingThreshold)}.</p>
+          <p>
+            Envío gratis a domicilio o a sucursal en compras desde{" "}
+            {formatARS(freeShippingThreshold)}.
+          </p>
         )}
+        <Link
+          href="/envios"
+          className="inline-flex min-h-11 items-center font-semibold text-yerba-700 underline-offset-2 hover:underline"
+        >
+          Ver envíos y retiro
+        </Link>
       </div>
 
       <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-cream/95 px-4 py-3 backdrop-blur lg:hidden pb-[max(0.75rem,env(safe-area-inset-bottom))]">
@@ -433,7 +462,7 @@ function AddToCartSection({
             <p className="font-serif text-xl font-bold text-shadow">
               {formatARS(variant.price * quantity)}
             </p>
-            <p className="text-xs text-shadow/60">{variant.name}</p>
+            <p className="text-xs text-shadow/75">{variant.name}</p>
           </div>
           <button
             type="button"
@@ -465,157 +494,20 @@ function AddToCartSection({
   );
 }
 
-// Tabs - Agents-Ready: Información estructurada
-function ProductTabs({ product }: { product: Product }) {
-  const [activeTab, setActiveTab] = useState<
-    "description" | "details" | "shipping"
-  >("description");
-  const freeShippingThreshold = useFreeShippingThreshold();
-
-  const tabs = [
-    { id: "description", label: "Descripción" },
-    { id: "details", label: "Detalles" },
-    { id: "shipping", label: "Envío" },
-  ] as const;
-
+// Único dato de "Detalles" que le sirve al comprador: que el producto se
+// prepara a pedido (variantes con receta) y qué significa el stock que ve.
+function MadeToOrderNote() {
   return (
-    <div className="mt-8">
-      {/* Tab Buttons */}
-      <div className="flex gap-4 overflow-x-auto border-b border-border sm:gap-6">
-        {tabs.map((tab) => (
-          <button
-            key={tab.id}
-            onClick={() => setActiveTab(tab.id)}
-            className={`inline-flex min-h-11 items-center pb-3 text-sm font-medium transition-colors relative shrink-0 ${
-              activeTab === tab.id
-                ? "text-yerba-600"
-                : "text-stone-500 hover:text-stone-700"
-            }`}
-          >
-            {tab.label}
-            {activeTab === tab.id && (
-              <motion.div
-                layoutId="activeTab"
-                className="absolute bottom-0 left-0 right-0 h-0.5 bg-yerba-600"
-              />
-            )}
-          </button>
-        ))}
-      </div>
-
-      {/* Tab Content - Generative UI: Contenido contextual */}
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={activeTab}
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -10 }}
-          transition={{ duration: 0.2 }}
-          className="py-6 text-stone-600 leading-relaxed"
-        >
-          {activeTab === "description" && (
-            <div className="prose prose-stone max-w-none">
-              {product.description ? (
-                <p>{product.description}</p>
-              ) : (
-                <p>Sin descripción adicional para este producto.</p>
-              )}
-            </div>
-          )}
-
-          {activeTab === "details" && (
-            <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div className="bg-stone-50 p-4 rounded-lg">
-                  <span className="text-sm text-stone-500">Categoría</span>
-                  <p className="font-medium text-stone-900">
-                    {product.category?.name}
-                  </p>
-                </div>
-                <div className="bg-stone-50 p-4 rounded-lg">
-                  <span className="text-sm text-stone-500">SKU</span>
-                  <p className="font-medium text-stone-900">{product.slug}</p>
-                </div>
-                <div className="bg-stone-50 p-4 rounded-lg">
-                  <span className="text-sm text-stone-500">Estado</span>
-                  <p className="font-medium text-yerba-600">
-                    {product.isActive ? "Disponible" : "No disponible"}
-                  </p>
-                </div>
-                <div className="bg-stone-50 p-4 rounded-lg">
-                  <span className="text-sm text-stone-500">Variantes</span>
-                  <p className="font-medium text-stone-900">
-                    {product.variants?.length || 0} opciones
-                  </p>
-                </div>
-              </div>
-
-              {/* Variantes con receta */}
-              {product.variants?.some(
-                (v) => v.ingredients && v.ingredients.length > 0,
-              ) && (
-                <div className="mt-6 p-4 bg-yerba-50 rounded-lg border border-yerba-100">
-                  <h4 className="font-medium text-yerba-800 mb-2 flex items-center gap-2">
-                    <Package className="h-4 w-4" />
-                    Stock Calculado
-                  </h4>
-                  <p className="text-sm text-yerba-700">
-                    Este producto se elabora bajo pedido utilizando materia
-                    prima fresca. El stock mostrado es el máximo que podemos
-                    preparar con nuestra disponibilidad actual.
-                  </p>
-                </div>
-              )}
-            </div>
-          )}
-
-          {activeTab === "shipping" && (
-            <div className="space-y-4">
-              <div className="flex items-start gap-3">
-                <Truck className="h-5 w-5 text-palm mt-0.5" />
-                <div>
-                  <h4 className="font-medium text-shadow">
-                    Envío a todo el país
-                  </h4>
-                  <p className="text-sm mt-1">
-                    Cotizamos con Correo Argentino en el checkout, según tu
-                    código postal y el peso del pedido. El plazo lo informa
-                    Correo.
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-start gap-3">
-                <Package className="h-5 w-5 text-palm mt-0.5" />
-                <div>
-                  <h4 className="font-medium text-shadow">Retiro en origen</h4>
-                  <p className="text-sm mt-1">
-                    {brand.locationLabel}. Coordinamos el retiro al confirmar el
-                    pago.
-                  </p>
-                </div>
-              </div>
-              {freeShippingThreshold !== null && (
-                <div className="flex items-start gap-3">
-                  <Truck className="h-5 w-5 text-palm mt-0.5" />
-                  <div>
-                    <h4 className="font-medium text-shadow">Envío gratis</h4>
-                    <p className="text-sm mt-1">
-                      En compras desde {formatARS(freeShippingThreshold)}, el
-                      envío a domicilio o a sucursal no tiene cargo.
-                    </p>
-                  </div>
-                </div>
-              )}
-              <Link
-                href="/envios"
-                className="inline-flex min-h-11 items-center font-semibold text-palm"
-              >
-                Más sobre envíos
-              </Link>
-            </div>
-          )}
-        </motion.div>
-      </AnimatePresence>
+    <div className="rounded-xl border border-border bg-muted p-4">
+      <p className="font-medium text-shadow mb-1 flex items-center gap-2">
+        <Package className="h-4 w-4 text-palm" aria-hidden="true" />
+        Se prepara a pedido
+      </p>
+      <p className="text-sm text-shadow/80">
+        Este producto se elabora bajo pedido utilizando materia prima fresca. El
+        stock mostrado es el máximo que podemos preparar con nuestra
+        disponibilidad actual.
+      </p>
     </div>
   );
 }
@@ -631,11 +523,14 @@ export function ProductDetail({ product }: ProductDetailProps) {
   if (!product.variants || product.variants.length === 0 || !selectedVariant) {
     return (
       <div className="text-center py-12">
-        <AlertCircle className="h-12 w-12 text-stone-400 mx-auto mb-4" />
-        <h2 className="text-xl font-semibold text-stone-900">
+        <AlertCircle
+          className="h-12 w-12 text-palm mx-auto mb-4"
+          aria-hidden="true"
+        />
+        <h2 className="font-serif text-xl font-semibold text-shadow">
           Producto no disponible
         </h2>
-        <p className="text-stone-500 mt-2">
+        <p className="text-shadow/75 mt-2">
           Este producto no tiene variantes disponibles.
         </p>
       </div>
@@ -655,7 +550,7 @@ export function ProductDetail({ product }: ProductDetailProps) {
         <div>
           <Link
             href={`/productos?category=${product.category?.slug}`}
-            className="inline-flex min-h-11 items-center text-sm text-palm font-medium hover:underline"
+            className="inline-flex min-h-11 items-center text-sm text-yerba-700 font-medium hover:underline"
           >
             {product.category?.name}
           </Link>
@@ -664,13 +559,13 @@ export function ProductDetail({ product }: ProductDetailProps) {
           </h1>
         </div>
 
-        {/* Short Description */}
+        {/* Descripción: se muestra una sola vez, junto al nombre. */}
         {product.description ? (
           <p className="text-shadow/80 leading-relaxed">{product.description}</p>
         ) : null}
 
         {/* Divider */}
-        <div className="border-t border-stone-200" />
+        <div className="border-t border-border" />
 
         {/* Variant Selector - Generative UI */}
         <VariantSelector
@@ -679,17 +574,18 @@ export function ProductDetail({ product }: ProductDetailProps) {
           onSelect={setSelectedVariant}
         />
 
+        {product.variants.some((v) => (v.ingredients?.length ?? 0) > 0) && (
+          <MadeToOrderNote />
+        )}
+
         {/* Divider */}
-        <div className="border-t border-stone-200" />
+        <div className="border-t border-border" />
 
         {/* Add to Cart - Systems-Oriented */}
         <AddToCartSection product={product} variant={selectedVariant} />
 
         {/* Brand Brick - Medios de pago aceptados */}
         <BrandBrick variant="full" />
-
-        {/* Tabs - Agents-Ready */}
-        <ProductTabs product={product} />
       </div>
     </div>
   );
