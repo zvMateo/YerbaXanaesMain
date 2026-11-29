@@ -93,6 +93,45 @@ describe('OrdersService - liberacion de stock', () => {
     reservation = module.get(InventoryReservationService);
   });
 
+  describe('create (venta manual)', () => {
+    it('reserva el stock con el servicio compartido y congela sus precios', async () => {
+      const tx = {
+        order: {
+          create: jest.fn().mockResolvedValue({
+            id: 'order-1',
+            status: OrderStatus.PAID,
+            items: [],
+          }),
+        },
+      };
+      prismaService.$transaction.mockImplementation(async (fn: any) => fn(tx));
+      reservation.reserve.mockResolvedValue([
+        { variantId: 'var-a', quantity: 2, price: 4200 },
+        { variantId: 'var-b', quantity: 1, price: 6500 },
+      ]);
+
+      await service.create({
+        paymentMethod: 'CASH',
+        items: [
+          { variantId: 'var-a', quantity: 2 },
+          { variantId: 'var-b', quantity: 1 },
+        ],
+      } as never);
+
+      // Un solo camino de reserva: el mismo orden de locks que el checkout
+      // online, así una venta manual y una compra web no se traban.
+      expect(reservation.reserve).toHaveBeenCalledWith(tx, [
+        { variantId: 'var-a', quantity: 2 },
+        { variantId: 'var-b', quantity: 1 },
+      ]);
+      const data = tx.order.create.mock.calls[0][0].data;
+      expect(Number(data.total)).toBe(14900);
+      expect(
+        data.items.create.map((i: { price: unknown }) => Number(i.price)),
+      ).toEqual([4200, 6500]);
+    });
+  });
+
   describe('update', () => {
     it('devuelve el stock al cancelar una orden ya pagada', async () => {
       givenOrder(paidOrder('order-1'));

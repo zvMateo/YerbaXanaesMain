@@ -65,92 +65,19 @@ export class OrdersService {
     // TRANSACCIÓN: Asegura consistencia de Stock
     // -------------------------------------------------------------
     const order = await this.prisma.$transaction(async (tx) => {
-      let totalAmount = 0;
-      const orderItemsData: Array<{
-        variantId: string;
-        quantity: number;
-        price: Prisma.Decimal;
-      }> = [];
-
-      // 1. Validar Stock y Calcular Precios
-      for (const item of dto.items) {
-        // Buscamos la variante con sus ingredientes
-        const variant = await tx.productVariant.findUnique({
-          where: { id: item.variantId },
-          include: {
-            ingredients: {
-              include: { inventoryItem: true },
-            },
-            product: true, // Para obtener el nombre del producto si falla
-          },
-        });
-
-        if (!variant) {
-          throw new NotFoundException(
-            `Variante ID ${item.variantId} no encontrada`,
-          );
-        }
-
-        const lineTotal = Number(variant.price) * item.quantity;
-        totalAmount += lineTotal;
-
-        // Preparamos el item para guardar (Snapshot de precio)
-        orderItemsData.push({
-          variantId: item.variantId,
-          quantity: item.quantity,
-          price: variant.price, // Guardamos el precio al momento de la compra
-        });
-
-        // 2. DESCONTAR STOCK (La Lógica de Receta)
-        if (variant.ingredients && variant.ingredients.length > 0) {
-          for (const ingredient of variant.ingredients) {
-            // Cuánto necesitamos en total (ej: 2 paquetes * 500g = 1000g)
-            const totalQuantityNeeded =
-              ingredient.quantityRequired * item.quantity;
-
-            // SELECT FOR UPDATE: bloquea la fila hasta que la transacción termine
-            // Previene race conditions cuando dos pedidos compiten por el mismo stock
-            await tx.$queryRaw`SELECT id FROM "InventoryItem" WHERE id = ${ingredient.inventoryItemId} FOR UPDATE`;
-            const lockedItem = await tx.inventoryItem.findUnique({
-              where: { id: ingredient.inventoryItemId },
-            });
-            const currentStock = lockedItem!.currentStock;
-
-            if (currentStock < totalQuantityNeeded) {
-              throw new BadRequestException(
-                `Stock insuficiente de insumo '${ingredient.inventoryItem.name}' para el producto '${variant.product.name} - ${variant.name}'. Necesitas ${totalQuantityNeeded}, hay ${currentStock}.`,
-              );
-            }
-
-            // Restamos del inventario
-            await tx.inventoryItem.update({
-              where: { id: ingredient.inventoryItemId },
-              data: {
-                currentStock: { decrement: totalQuantityNeeded },
-              },
-            });
-          }
-        } else {
-          // Si es un producto simple (sin receta), descontamos su stock directo
-          // SELECT FOR UPDATE: bloquea la fila de la variante
-          await tx.$queryRaw`SELECT id FROM "ProductVariant" WHERE id = ${variant.id} FOR UPDATE`;
-          const lockedVariant = await tx.productVariant.findUnique({
-            where: { id: variant.id },
-          });
-          const currentVariantStock = lockedVariant!.stock || 0;
-
-          if (currentVariantStock < item.quantity) {
-            throw new BadRequestException(
-              `Stock insuficiente de variante '${variant.product.name} - ${variant.name}'`,
-            );
-          }
-
-          await tx.productVariant.update({
-            where: { id: variant.id },
-            data: { stock: { decrement: item.quantity } },
-          });
-        }
-      }
+      // Misma reserva que el checkout online: un solo orden de locks para
+      // todas las ventas, así una venta manual y una compra web simultáneas
+      // no se traban. Devuelve los precios congelados de cada línea.
+      const lines = await this.reservation.reserve(tx, dto.items);
+      const totalAmount = lines.reduce(
+        (sum, line) => sum + line.price * line.quantity,
+        0,
+      );
+      const orderItemsData = lines.map((line) => ({
+        variantId: line.variantId,
+        quantity: line.quantity,
+        price: new Prisma.Decimal(line.price),
+      }));
 
       // 3. Crear la Orden Final
       // Mapeamos el payment method del DTO (si existe) al Provider de DB

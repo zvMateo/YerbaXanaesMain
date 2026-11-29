@@ -21,6 +21,22 @@ export interface ReservedLine {
   price: number;
 }
 
+/** Cantidad pedida a una fila de inventario, con el nombre para el error. */
+interface Demand {
+  needed: number;
+  name: string;
+}
+
+function addDemand(
+  demand: Map<string, Demand>,
+  id: string,
+  quantity: number,
+  name: string,
+) {
+  const current = demand.get(id);
+  demand.set(id, { needed: (current?.needed ?? 0) + quantity, name });
+}
+
 /**
  * Único lugar donde el inventario se reserva y se libera.
  *
@@ -49,6 +65,10 @@ export class InventoryReservationService {
     items: { variantId: string; quantity: number }[],
   ): Promise<ReservedLine[]> {
     const lines: ReservedLine[] = [];
+    // Lo que pide la orden a cada fila, sumado: dos variantes pueden salir
+    // del mismo insumo (500g y 1kg de la misma yerba a granel).
+    const inventoryDemand = new Map<string, Demand>();
+    const variantDemand = new Map<string, Demand>();
 
     for (const item of items) {
       const variant = await tx.productVariant.findUnique({
@@ -73,43 +93,56 @@ export class InventoryReservationService {
 
       if (variant.ingredients.length > 0) {
         for (const ingredient of variant.ingredients) {
-          const needed = ingredient.quantityRequired * item.quantity;
-
-          // FOR UPDATE: bloquea la fila hasta que termine la transacción, para
-          // que dos checkouts simultáneos no lean el mismo stock disponible.
-          await tx.$queryRaw`SELECT id FROM "InventoryItem" WHERE id = ${ingredient.inventoryItemId} FOR UPDATE`;
-          const locked = await tx.inventoryItem.findUnique({
-            where: { id: ingredient.inventoryItemId },
-          });
-
-          if (!locked || locked.currentStock < needed) {
-            throw new BadRequestException(
-              `Stock insuficiente de '${ingredient.inventoryItem.name}'.`,
-            );
-          }
-
-          await tx.inventoryItem.update({
-            where: { id: ingredient.inventoryItemId },
-            data: { currentStock: { decrement: needed } },
-          });
+          addDemand(
+            inventoryDemand,
+            ingredient.inventoryItemId,
+            ingredient.quantityRequired * item.quantity,
+            ingredient.inventoryItem.name,
+          );
         }
-        continue;
-      }
-
-      await tx.$queryRaw`SELECT id FROM "ProductVariant" WHERE id = ${variant.id} FOR UPDATE`;
-      const lockedVariant = await tx.productVariant.findUnique({
-        where: { id: variant.id },
-      });
-
-      if ((lockedVariant?.stock ?? 0) < item.quantity) {
-        throw new BadRequestException(
-          `Stock insuficiente de '${variant.product.name}'.`,
+      } else {
+        addDemand(
+          variantDemand,
+          variant.id,
+          item.quantity,
+          variant.product.name,
         );
       }
+    }
 
+    // FOR UPDATE en un orden fijo (insumos y después variantes, cada grupo
+    // por id): dos checkouts con los mismos productos en distinto orden se
+    // esperan en vez de trabarse en un deadlock.
+    const inventoryIds = [...inventoryDemand.keys()].sort();
+    const variantIds = [...variantDemand.keys()].sort();
+    for (const id of inventoryIds) {
+      await tx.$queryRaw`SELECT id FROM "InventoryItem" WHERE id = ${id} FOR UPDATE`;
+    }
+    for (const id of variantIds) {
+      await tx.$queryRaw`SELECT id FROM "ProductVariant" WHERE id = ${id} FOR UPDATE`;
+    }
+
+    for (const id of inventoryIds) {
+      const { needed, name } = inventoryDemand.get(id)!;
+      const locked = await tx.inventoryItem.findUnique({ where: { id } });
+      if (!locked || locked.currentStock < needed) {
+        throw new BadRequestException(`Stock insuficiente de '${name}'.`);
+      }
+      await tx.inventoryItem.update({
+        where: { id },
+        data: { currentStock: { decrement: needed } },
+      });
+    }
+
+    for (const id of variantIds) {
+      const { needed, name } = variantDemand.get(id)!;
+      const locked = await tx.productVariant.findUnique({ where: { id } });
+      if ((locked?.stock ?? 0) < needed) {
+        throw new BadRequestException(`Stock insuficiente de '${name}'.`);
+      }
       await tx.productVariant.update({
-        where: { id: variant.id },
-        data: { stock: { decrement: item.quantity } },
+        where: { id },
+        data: { stock: { decrement: needed } },
       });
     }
 
@@ -156,6 +189,8 @@ export class InventoryReservationService {
       return false;
     }
 
+    const inventoryReturn = new Map<string, number>();
+    const variantReturn = new Map<string, number>();
     for (const item of order.items) {
       const variant = await tx.productVariant.findUnique({
         where: { id: item.variantId },
@@ -172,21 +207,32 @@ export class InventoryReservationService {
 
       if (variant.ingredients.length > 0) {
         for (const ingredient of variant.ingredients) {
-          await tx.inventoryItem.update({
-            where: { id: ingredient.inventoryItemId },
-            data: {
-              currentStock: {
-                increment: ingredient.quantityRequired * item.quantity,
-              },
-            },
-          });
+          const id = ingredient.inventoryItemId;
+          inventoryReturn.set(
+            id,
+            (inventoryReturn.get(id) ?? 0) +
+              ingredient.quantityRequired * item.quantity,
+          );
         }
-        continue;
+      } else {
+        variantReturn.set(
+          variant.id,
+          (variantReturn.get(variant.id) ?? 0) + item.quantity,
+        );
       }
+    }
 
+    // Mismo orden fijo que reserve(): cada update toma el lock de su fila.
+    for (const id of [...inventoryReturn.keys()].sort()) {
+      await tx.inventoryItem.update({
+        where: { id },
+        data: { currentStock: { increment: inventoryReturn.get(id)! } },
+      });
+    }
+    for (const id of [...variantReturn.keys()].sort()) {
       await tx.productVariant.update({
-        where: { id: variant.id },
-        data: { stock: { increment: item.quantity } },
+        where: { id },
+        data: { stock: { increment: variantReturn.get(id)! } },
       });
     }
 

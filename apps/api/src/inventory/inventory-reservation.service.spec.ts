@@ -63,6 +63,31 @@ describe('InventoryReservationService', () => {
   });
 
   describe('release', () => {
+    it('devuelve el stock en el mismo orden fijo que usa la reserva', async () => {
+      tx.order.findUnique.mockResolvedValue({
+        id: 'order-1',
+        stockReleasedAt: null,
+        items: [
+          { variantId: 'var-b', quantity: 1 },
+          { variantId: 'var-a', quantity: 2 },
+        ],
+      });
+      tx.productVariant.findUnique.mockImplementation(
+        ({ where }: { where: { id: string } }) => ({
+          ...variantWithOwnStock,
+          id: where.id,
+        }),
+      );
+
+      await service.release(tx as never, 'order-1', 'CANCELLED');
+
+      expect(
+        tx.productVariant.update.mock.calls.map(
+          (call: [{ where: { id: string } }]) => call[0].where.id,
+        ),
+      ).toEqual(['var-a', 'var-b']);
+    });
+
     it('libera el stock de una orden con receta devolviendo la cantidad exacta', async () => {
       tx.order.findUnique.mockResolvedValue({
         id: 'order-1',
@@ -170,6 +195,73 @@ describe('InventoryReservationService', () => {
   });
 
   describe('reserve', () => {
+    /** Ids passed to each `SELECT ... FOR UPDATE`, in call order. */
+    const lockedIds = () =>
+      tx.$queryRaw.mock.calls.map((call: unknown[]) => call[1]);
+
+    it('bloquea las filas en orden fijo por id, sin importar el orden del carrito', async () => {
+      // Dos checkouts con los mismos productos en distinto orden se trababan
+      // (deadlock) si cada uno bloqueaba en el orden de su carrito.
+      tx.productVariant.findUnique.mockImplementation(
+        ({ where }: { where: { id: string } }) => ({
+          ...variantWithOwnStock,
+          id: where.id,
+        }),
+      );
+
+      await service.reserve(tx as never, [
+        { variantId: 'var-b', quantity: 1 },
+        { variantId: 'var-a', quantity: 1 },
+      ]);
+
+      expect(lockedIds()).toEqual(['var-a', 'var-b']);
+    });
+
+    it('bloquea los insumos antes que las variantes de stock propio', async () => {
+      tx.productVariant.findUnique.mockImplementation(
+        ({ where }: { where: { id: string } }) =>
+          where.id === 'var-500g' ? variantWithRecipe : variantWithOwnStock,
+      );
+      tx.inventoryItem.findUnique.mockResolvedValue({
+        id: 'inv-yerba',
+        currentStock: 10000,
+      });
+
+      await service.reserve(tx as never, [
+        { variantId: 'var-mate', quantity: 1 },
+        { variantId: 'var-500g', quantity: 1 },
+      ]);
+
+      expect(lockedIds()).toEqual(['inv-yerba', 'var-mate']);
+    });
+
+    it('suma lo que piden dos variantes del mismo insumo antes de validar', async () => {
+      const variant1kg = {
+        ...variantWithRecipe,
+        id: 'var-1kg',
+        ingredients: [
+          { ...variantWithRecipe.ingredients[0], quantityRequired: 1000 },
+        ],
+      };
+      tx.productVariant.findUnique.mockImplementation(
+        ({ where }: { where: { id: string } }) =>
+          where.id === 'var-1kg' ? variant1kg : variantWithRecipe,
+      );
+      tx.inventoryItem.findUnique.mockResolvedValue({
+        id: 'inv-yerba',
+        currentStock: 2000,
+      });
+
+      // 3 x 500g + 1 x 1kg = 2500g con 2000g en stock.
+      await expect(
+        service.reserve(tx as never, [
+          { variantId: 'var-500g', quantity: 3 },
+          { variantId: 'var-1kg', quantity: 1 },
+        ]),
+      ).rejects.toThrow(BadRequestException);
+      expect(tx.inventoryItem.update).not.toHaveBeenCalled();
+    });
+
     it('descuenta del inventario por cada ingrediente de la receta', async () => {
       tx.productVariant.findUnique.mockResolvedValue(variantWithRecipe);
       tx.inventoryItem.findUnique.mockResolvedValue({
