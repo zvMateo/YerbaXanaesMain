@@ -83,6 +83,23 @@ export interface CleanupMetrics {
 // Diferencia tolerada entre lo cobrado por MP y el total, por redondeo.
 const AMOUNT_TOLERANCE = 0.5;
 
+/** Estados de una orden ya cobrada. */
+const PAID_LIKE_STATUSES: OrderStatus[] = [
+  OrderStatus.PAID,
+  OrderStatus.PROCESSING,
+  OrderStatus.SHIPPED,
+  OrderStatus.DELIVERED,
+];
+
+/**
+ * Timeout (fetchWithTimeout lo convierte en ServiceUnavailableException) o
+ * caída de red: la llamada a Mercado Pago pudo haber cobrado igual.
+ */
+function isUnknownPaymentOutcome(error: unknown): boolean {
+  if (error instanceof ServiceUnavailableException) return true;
+  return error instanceof TypeError && /fetch failed/i.test(error.message);
+}
+
 /** mpStatus de una orden cancelada que igual recibió un pago aprobado. */
 export const APPROVED_NEEDS_REFUND = 'approved_needs_refund';
 /** mpStatus de una orden pagada por menos que su total. */
@@ -533,6 +550,27 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         })
       : null;
 
+    // Reintento sobre una orden que ya se cobró (por ejemplo, la respuesta
+    // anterior se cortó en el navegador): se confirma sin cobrar otra vez.
+    const retryEmail = dto.formData?.payer?.email?.trim().toLowerCase();
+    if (
+      existing &&
+      !existing.deletedAt &&
+      PAID_LIKE_STATUSES.includes(existing.status) &&
+      retryEmail &&
+      existing.customerEmail.trim().toLowerCase() === retryEmail
+    ) {
+      this.logger.warn(
+        `Reintento de pago sobre la orden ya pagada ${existing.id}: no se cobra de nuevo`,
+      );
+      return {
+        orderId: existing.id,
+        status: 'approved' as const,
+        detail: 'already_paid',
+        mpPaymentId: undefined,
+      };
+    }
+
     const reusable =
       existing && !existing.deletedAt && existing.status === OrderStatus.PENDING
         ? existing
@@ -748,7 +786,25 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       );
       return { orderId: order.id, status: 'pending' };
     } catch (error) {
-      // Si algo falla después de crear la orden, revertimos
+      // Timeout o caída de red con Mercado Pago: no se sabe si el cobro entró.
+      // Cancelar acá hacía que el reintento creara otra orden (otra clave de
+      // idempotencia) y cobrara dos veces. La orden queda PENDING: el webhook
+      // o la reconciliación la resuelven, el cleanup la vence si nunca hubo
+      // cobro, y un reintento la reusa con la misma clave de idempotencia.
+      if (isUnknownPaymentOutcome(error)) {
+        this.logger.error(
+          `Resultado de pago desconocido para la orden ${order.id}: queda PENDING`,
+          error,
+        );
+        return {
+          orderId: order.id,
+          status: 'pending' as const,
+          detail: 'payment_confirmation_pending',
+          mpPaymentId: undefined,
+        };
+      }
+
+      // Error con resultado conocido después de crear la orden: revertimos
       await this.cancelPendingOrderWithStockRestore(
         order.id,
         'brick_payment_error',

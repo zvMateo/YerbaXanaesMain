@@ -1612,6 +1612,47 @@ describe('PaymentsService - Integration Tests', () => {
       cancelSpy.mockRestore();
     });
 
+    it('deja la orden PENDING si Mercado Pago no responde a tiempo', async () => {
+      // Sin respuesta no se sabe si el cobro entró. Cancelar hacía que el
+      // reintento creara otra orden y cobrara dos veces.
+      const cancelSpy = jest
+        .spyOn(service, 'cancelPendingOrderWithStockRestore')
+        .mockResolvedValue(true);
+      (global.fetch as jest.Mock).mockRejectedValue(
+        Object.assign(new Error('The operation timed out'), {
+          name: 'TimeoutError',
+        }),
+      );
+
+      const result = await service.processBrickPayment(tamperedDto() as never);
+
+      expect(result).toEqual(
+        expect.objectContaining({ orderId: 'order-1', status: 'pending' }),
+      );
+      expect(cancelSpy).not.toHaveBeenCalled();
+    });
+
+    it('no vuelve a cobrar si la orden del reintento ya está pagada', async () => {
+      (prismaService.order.findUnique as jest.Mock).mockResolvedValue({
+        ...persistedOrder,
+        status: OrderStatus.PAID,
+      });
+      const createSpy = jest.spyOn(service as any, 'createPendingOrder');
+
+      const result = await service.processBrickPayment(tamperedDto() as never);
+
+      expect(result).toEqual(
+        expect.objectContaining({ orderId: 'order-1', status: 'approved' }),
+      );
+      expect(createSpy).not.toHaveBeenCalled();
+      expect(
+        (global.fetch as jest.Mock).mock.calls.some((c) =>
+          String(c[0]).includes('/v1/payments'),
+        ),
+      ).toBe(false);
+      createSpy.mockRestore();
+    });
+
     it('aplica el cupon del paso de pago sobre el total persistido', async () => {
       pricingService.quoteExistingOrder.mockResolvedValue({
         ...persistedQuote,
