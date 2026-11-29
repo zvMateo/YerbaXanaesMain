@@ -23,6 +23,10 @@ describe('CreateProductVariantDto - peso para el envío', () => {
     expect(await weightErrors(undefined)).toHaveLength(0);
   });
 
+  it('acepta null para borrar un peso cargado', async () => {
+    expect(await weightErrors(null)).toHaveLength(0);
+  });
+
   // La columna es Int: un decimal llegaba a Prisma y fallaba con un 500.
   it.each([[500.5], [0], [-200]])('rechaza %p', async (weight) => {
     expect(await weightErrors(weight)).not.toHaveLength(0);
