@@ -93,7 +93,9 @@ describe('PaymentsService - Integration Tests', () => {
           useValue: {
             validate: jest.fn(),
             applyToOrder: jest.fn(),
+            applyToOrderOnce: jest.fn(),
             releaseForOrder: jest.fn(),
+            recountForOrder: jest.fn(),
           },
         },
         {
@@ -1870,6 +1872,44 @@ describe('PaymentsService - Integration Tests', () => {
         ),
       ).toBe(false);
       createSpy.mockRestore();
+    });
+
+    it('no cobra si el cupón del paso de pago ya no tiene usos', async () => {
+      pricingService.quoteExistingOrder.mockResolvedValue({
+        ...persistedQuote,
+        couponId: 'cup-1',
+        couponDiscount: 10000,
+        total: 99000,
+      });
+      (prismaService.$transaction as jest.Mock).mockImplementation(
+        async (cb: (tx: unknown) => Promise<unknown>) => cb({}),
+      );
+      const coupons = (service as any).coupons as {
+        applyToOrderOnce: jest.Mock;
+      };
+      coupons.applyToOrderOnce.mockRejectedValueOnce(
+        new BadRequestException('El cupón ha alcanzado su límite de usos'),
+      );
+
+      await expect(
+        service.processBrickPayment(
+          tamperedDto({
+            couponCode: 'BIENVENIDO',
+            formData: {
+              token: 'card-token',
+              payment_method_id: 'visa',
+              installments: 1,
+              transaction_amount: 99000,
+              payer: { email: 'cliente@example.com' },
+            },
+          }) as never,
+        ),
+      ).rejects.toThrow(BadRequestException);
+      expect(
+        (global.fetch as jest.Mock).mock.calls.some((c) =>
+          String(c[0]).endsWith('/v1/payments'),
+        ),
+      ).toBe(false);
     });
 
     it('aplica el cupon del paso de pago sobre el total persistido', async () => {

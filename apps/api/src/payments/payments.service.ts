@@ -399,9 +399,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     // Aplicar cupon a la orden si corresponde
     if (quote.couponId) {
       const { couponId, couponDiscount } = quote;
-      await this.prisma.$transaction(async (tx) => {
-        await this.coupons.applyToOrder(tx, order.id, couponId, couponDiscount);
-      });
+      await this.applyCouponOrCancel(order.id, couponId, couponDiscount);
     }
 
     // 3. Obtener info de los productos para los items de la preferencia
@@ -701,7 +699,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       if (couponValidation) {
         try {
           await this.prisma.$transaction(async (tx) => {
-            await this.coupons.applyToOrder(
+            await this.coupons.applyToOrderOnce(
               tx,
               reusable.id,
               couponValidation.couponId,
@@ -709,6 +707,9 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             );
           });
         } catch (error) {
+          // Sin usos disponibles: no se cobra con un descuento que no quedó
+          // registrado. Antes este catch se tragaba todo.
+          if (error instanceof BadRequestException) throw error;
           // El cupón ya puede estar aplicado desde brick-init — loggear pero no fallar
           this.logger.warn(
             `Cupón ya aplicado o falla aplicándolo en orden ${reusable.id}`,
@@ -759,14 +760,11 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
 
       // Aplicar cupón a la orden si corresponde
       if (couponValidation) {
-        await this.prisma.$transaction(async (tx) => {
-          await this.coupons.applyToOrder(
-            tx,
-            order.id,
-            couponValidation.couponId,
-            couponValidation.discountAmount,
-          );
-        });
+        await this.applyCouponOrCancel(
+          order.id,
+          couponValidation.couponId,
+          couponValidation.discountAmount,
+        );
       }
 
       this.logger.log(
@@ -1258,6 +1256,31 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         `No se pudo consultar los pagos de la orden ${orderId} en MP: ${error instanceof Error ? error.message : String(error)}`,
       );
       return undefined;
+    }
+  }
+
+  /**
+   * Aplica el cupón a una orden recién creada. Si otro comprador se quedó con
+   * el último uso, la orden se cancela (devuelve su stock) antes de propagar
+   * el error: si no, quedaba PENDING con el total descontado hasta el cleanup.
+   */
+  private async applyCouponOrCancel(
+    orderId: string,
+    couponId: string,
+    discountAmount: number,
+  ) {
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        await this.coupons.applyToOrder(tx, orderId, couponId, discountAmount);
+      });
+    } catch (error) {
+      await this.cancelPendingOrderWithStockRestore(
+        orderId,
+        'coupon_not_applied',
+        undefined,
+        'PAYMENT_REJECTED',
+      );
+      throw error;
     }
   }
 
@@ -1929,6 +1952,8 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
 
         if (order.stockReleasedAt) {
           await this.reservation.reserve(tx, order.items);
+          // La cancelación devolvió el uso del cupón: se cobró igual, cuenta.
+          await this.coupons.recountForOrder(tx, orderId);
         }
 
         await tx.order.update({
@@ -2496,7 +2521,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       if (couponValidation) {
         try {
           await this.prisma.$transaction(async (tx) => {
-            await this.coupons.applyToOrder(
+            await this.coupons.applyToOrderOnce(
               tx,
               reusable.id,
               couponValidation.couponId,
@@ -2504,6 +2529,9 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             );
           });
         } catch (error) {
+          // Sin usos disponibles: no se cobra con un descuento que no quedó
+          // registrado. Antes este catch se tragaba todo.
+          if (error instanceof BadRequestException) throw error;
           this.logger.warn(
             `Cupón ya aplicado o falla aplicándolo en orden ${reusable.id}`,
             error,
@@ -2541,14 +2569,11 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       });
 
       if (couponValidation) {
-        await this.prisma.$transaction(async (tx) => {
-          await this.coupons.applyToOrder(
-            tx,
-            order!.id,
-            couponValidation.couponId,
-            couponValidation.discountAmount,
-          );
-        });
+        await this.applyCouponOrCancel(
+          order.id,
+          couponValidation.couponId,
+          couponValidation.discountAmount,
+        );
       }
 
       this.logger.log(

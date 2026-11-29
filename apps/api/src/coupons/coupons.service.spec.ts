@@ -43,6 +43,17 @@ describe('CouponsService - usos del cupón', () => {
     expect(tx.orderDiscount.create).not.toHaveBeenCalled();
   });
 
+  it('no vuelve a contar el cupón de una orden que ya lo tiene aplicado', async () => {
+    // brick-init ya contó el uso: reaplicarlo en el pago chocaba con su propio
+    // conteo cuando era el último uso disponible.
+    const tx = buildTx(1);
+
+    await service.applyToOrderOnce(tx as never, 'order-1', 'cup-1', 1500);
+
+    expect(tx.$executeRaw).not.toHaveBeenCalled();
+    expect(tx.orderDiscount.create).not.toHaveBeenCalled();
+  });
+
   it('devuelve el uso del cupón de una orden cancelada sin cobrarse', async () => {
     const tx = buildTx(1);
 

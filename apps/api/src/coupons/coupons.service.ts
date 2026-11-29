@@ -129,6 +129,42 @@ export class CouponsService {
   }
 
   /**
+   * applyToOrder for an order that may already carry the coupon (brick-init
+   * applied it before the payment step). Counting it again would collide
+   * with its own use when it was the last one available.
+   */
+  async applyToOrderOnce(
+    tx: Prisma.TransactionClient,
+    orderId: string,
+    couponId: string,
+    discountAmount: number,
+  ) {
+    const existing = await tx.orderDiscount.findUnique({
+      where: { orderId },
+      select: { couponId: true },
+    });
+    if (existing) return;
+    await this.applyToOrder(tx, orderId, couponId, discountAmount);
+  }
+
+  /**
+   * Counts the use again when an order cancelled unpaid is reinstated because
+   * Mercado Pago charged it after all (late approval). No maxUses check: the
+   * discount was already charged.
+   */
+  async recountForOrder(tx: Prisma.TransactionClient, orderId: string) {
+    const discount = await tx.orderDiscount.findUnique({
+      where: { orderId },
+      select: { couponId: true },
+    });
+    if (!discount) return;
+    await tx.coupon.update({
+      where: { id: discount.couponId },
+      data: { currentUses: { increment: 1 } },
+    });
+  }
+
+  /**
    * Gives back the coupon use of an order cancelled before being paid
    * (abandoned cart, rejected card), so the buyer can use it again.
    */
