@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { X, Plus, Trash2, Package, Scale, Loader2, Check, Lock, ShoppingCart } from "lucide-react";
+import { X, Plus, Trash2, Package, Scale, Loader2, Check, Lock } from "lucide-react";
 import { motion } from "motion/react";
 import {
   useCreateProduct,
@@ -272,22 +272,25 @@ export function ProductFormModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 sm:p-6">
+    <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-black/50 backdrop-blur-sm p-0 sm:items-center sm:p-6">
       <motion.div
         data-testid="product-form-modal"
         initial={{ opacity: 0, scale: 0.95, y: 20 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.95, y: 20 }}
-        className="bg-white rounded-2xl shadow-xl w-full max-w-4xl flex flex-col max-h-[90vh]"
+        // Full screen on phones so the keyboard cannot hide the save button.
+        className="bg-white shadow-xl w-full max-w-4xl flex flex-col h-dvh sm:h-auto sm:max-h-[90vh] sm:rounded-2xl"
       >
         {/* Header */}
-        <div className="flex items-center justify-between p-6 border-b border-stone-200 shrink-0">
+        <div className="flex items-center justify-between px-4 py-3 sm:p-6 border-b border-stone-200 shrink-0">
           <h2 className="text-lg font-semibold text-stone-900">
             {isEditing ? "Editar producto" : "Nuevo producto"}
           </h2>
           <button
+            type="button"
             onClick={onClose}
-            className="p-1 hover:bg-stone-100 rounded-lg transition-colors"
+            aria-label="Cerrar"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center hover:bg-stone-100 rounded-lg transition-colors"
           >
             <X className="h-5 w-5 text-stone-500" />
           </button>
@@ -295,9 +298,9 @@ export function ProductFormModal({
 
         <form
           onSubmit={handleSubmit}
-          className="flex flex-col overflow-hidden min-h-0"
+          className="flex flex-1 flex-col overflow-hidden min-h-0"
         >
-          <div className="p-6 overflow-y-auto space-y-6">
+          <div className="flex-1 p-4 sm:p-6 overflow-y-auto space-y-6">
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
               {/* Columna Izquierda: Info Básica */}
               <div className="space-y-4">
@@ -450,7 +453,7 @@ export function ProductFormModal({
                     </button>
                   </div>
 
-                  <div className="space-y-3 max-h-[300px] overflow-y-auto pr-1">
+                  <div className="space-y-3 sm:max-h-[300px] sm:overflow-y-auto sm:pr-1">
                     {variants.map((variant, idx) => {
                       const availableStock = getAvailableStock(variant);
                       const selectedItem = inventory.find(
@@ -469,9 +472,12 @@ export function ProductFormModal({
                         >
                           {/* Badge de bloqueado */}
                           {isLocked && (
-                            <div className="absolute top-2 right-2 flex items-center gap-1 px-2 py-0.5 bg-blue-100 text-blue-600 rounded-md text-xs font-medium">
-                              <ShoppingCart className="h-3 w-3" />
-                              Con órdenes
+                            <div
+                              className="mb-2 inline-flex items-center gap-1 px-2 py-0.5 bg-blue-100 text-blue-700 rounded-md text-xs font-medium"
+                              title="No se puede eliminar: tiene órdenes asociadas"
+                            >
+                              <Lock className="h-3 w-3" aria-hidden />
+                              Tiene ventas: no se puede eliminar
                             </div>
                           )}
 
@@ -480,24 +486,17 @@ export function ProductFormModal({
                             <button
                               type="button"
                               onClick={() => removeVariant(idx)}
+                              aria-label="Eliminar variante"
                               className="absolute top-2 right-2 p-1.5 text-stone-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors opacity-100 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 focus-visible:opacity-100!"
                             >
                               <Trash2 className="h-4 w-4" />
                             </button>
                           )}
 
-                          {/* Ícono de lock para variantes bloqueadas */}
-                          {isLocked && variants.length > 1 && (
-                            <div
-                              className="absolute top-2 left-2 p-1.5 text-blue-400 rounded-lg"
-                              title="No se puede eliminar: tiene órdenes asociadas"
-                            >
-                              <Lock className="h-3.5 w-3.5" />
-                            </div>
-                          )}
-
                           {/* Nombre y Precio */}
-                          <div className={`grid grid-cols-2 gap-3 ${isLocked ? "pr-28" : "pr-8"}`}>
+                          <div
+                            className={`grid grid-cols-2 gap-3 ${!isLocked && variants.length > 1 ? "pr-8" : ""}`}
+                          >
                             <div>
                               <label className="text-xs text-stone-500 mb-1 block">
                                 Nombre *
@@ -509,7 +508,7 @@ export function ProductFormModal({
                                   updateVariant(idx, "name", e.target.value)
                                 }
                                 required
-                                className="w-full px-3 py-2 text-sm border border-stone-200 rounded-lg focus:ring-1 focus:ring-yerba-500 focus:outline-none"
+                                className="w-full px-3 py-2 text-base sm:text-sm border border-stone-200 rounded-lg focus:ring-1 focus:ring-yerba-500 focus:outline-none"
                                 placeholder="Ej: 500g, 1kg..."
                               />
                             </div>
@@ -524,7 +523,7 @@ export function ProductFormModal({
                                   updateVariant(idx, "price", n ?? 0)
                                 }
                                 required
-                                className="w-full px-3 py-2 text-sm border border-stone-200 rounded-lg focus:ring-1 focus:ring-yerba-500 focus:outline-none"
+                                className="w-full px-3 py-2 text-base sm:text-sm border border-stone-200 rounded-lg focus:ring-1 focus:ring-yerba-500 focus:outline-none"
                                 placeholder="Ej: 3500"
                               />
                             </div>
@@ -548,7 +547,7 @@ export function ProductFormModal({
                                     )
                                   }
                                   required
-                                  className="w-full px-3 py-2 text-sm border border-stone-200 rounded-lg bg-white focus:ring-1 focus:ring-yerba-500 focus:outline-none"
+                                  className="w-full px-3 py-2 text-base sm:text-sm border border-stone-200 rounded-lg bg-white focus:ring-1 focus:ring-yerba-500 focus:outline-none"
                                 >
                                   <option value="">Seleccionar...</option>
                                   {bulkItems.map((item) => (
@@ -572,7 +571,7 @@ export function ProductFormModal({
                                     updateVariant(idx, "quantityRequired", n ?? 0)
                                   }
                                   required
-                                  className="w-full px-3 py-2 text-sm border border-stone-200 rounded-lg focus:ring-1 focus:ring-yerba-500 focus:outline-none"
+                                  className="w-full px-3 py-2 text-base sm:text-sm border border-stone-200 rounded-lg focus:ring-1 focus:ring-yerba-500 focus:outline-none"
                                   placeholder="Ej: 500"
                                 />
                               </div>
@@ -581,7 +580,7 @@ export function ProductFormModal({
                             /* Stock fijo para pre-empacados */
                             <div>
                               <label className="text-xs text-stone-500 mb-1 block">
-                                Stock inicial (unidades)
+                                {variant.id ? "Stock (unidades)" : "Stock inicial (unidades)"}
                               </label>
                               <AmountInput
                                 data-testid="variant-stock"
@@ -589,7 +588,7 @@ export function ProductFormModal({
                                 onValueChange={(n) =>
                                   updateVariant(idx, "stock", n ?? 0)
                                 }
-                                className="w-full px-3 py-2 text-sm border border-stone-200 rounded-lg focus:ring-1 focus:ring-yerba-500 focus:outline-none"
+                                className="w-full px-3 py-2 text-base sm:text-sm border border-stone-200 rounded-lg focus:ring-1 focus:ring-yerba-500 focus:outline-none"
                                 placeholder="Ej: 50"
                               />
                             </div>
@@ -653,7 +652,7 @@ export function ProductFormModal({
           </div>
 
           {/* Footer Fijo con Acciones */}
-          <div className="p-6 border-t border-stone-200 bg-stone-50 shrink-0 flex gap-3 justify-end">
+          <div className="px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:p-6 border-t border-stone-200 bg-stone-50 shrink-0 flex gap-3 justify-end">
             <button
               type="button"
               onClick={onClose}
