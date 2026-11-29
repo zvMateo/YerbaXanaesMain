@@ -179,6 +179,8 @@ export class PaymentsSyncService implements OnModuleInit, OnModuleDestroy {
           status: true,
           manualOverrideAt: true,
           deletedAt: true,
+          stockReleasedAt: true,
+          items: { select: { variantId: true, quantity: true } },
         },
       });
 
@@ -210,8 +212,15 @@ export class PaymentsSyncService implements OnModuleInit, OnModuleDestroy {
       //    Va después de las guardas (idempotencia y manual override) para no
       //    liberar en un cambio que se va a descartar, y dentro de la misma
       //    transacción que el update para que sea atómico con el estado.
+      let reReserved = false;
       if (STOCK_RELEASING_STATUSES.includes(params.newStatus)) {
         await this.reservation.release(tx, params.orderId, params.newStatus);
+      } else if (order.stockReleasedAt) {
+        // Reactivar una orden que ya devolvió su mercadería (CANCELLED → PAID
+        // a mano): el stock vuelve a salir. Si ya no alcanza, reserve() lanza
+        // y el cambio entero se revierte en vez de vender dos veces.
+        await this.reservation.reserve(tx, order.items);
+        reReserved = true;
       }
 
       // 6. UPDATE: Actualiza estado + metadata
@@ -221,6 +230,7 @@ export class PaymentsSyncService implements OnModuleInit, OnModuleDestroy {
           status: params.newStatus,
           ...(params.mpPaymentId ? { mpPaymentId: params.mpPaymentId } : {}),
           ...(params.mpRawStatus ? { mpStatus: params.mpRawStatus } : {}),
+          ...(reReserved ? { stockReleasedAt: null } : {}),
           // Mark manual override si viene de backoffice
           ...(params.source === 'MANUAL_OVERRIDE'
             ? {

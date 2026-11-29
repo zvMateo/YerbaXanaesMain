@@ -274,18 +274,28 @@ export class OrdersService {
 
       const current = await tx.order.findUnique({
         where: { id },
-        select: { id: true, status: true },
+        select: {
+          id: true,
+          status: true,
+          stockReleasedAt: true,
+          items: { select: { variantId: true, quantity: true } },
+        },
       });
 
       if (!current) {
         throw new NotFoundException(`Orden ${id} no encontrada`);
       }
 
+      const patch: Prisma.OrderUpdateInput = {};
       if (status && STOCK_RELEASING_STATUSES.includes(status)) {
         await this.reservation.release(tx, id, status);
+      } else if (status && current.stockReleasedAt) {
+        // Reactivar una orden que ya devolvió su mercadería (CANCELLED → PAID):
+        // el stock vuelve a salir, o el cambio falla si ya no alcanza.
+        await this.reservation.reserve(tx, current.items);
+        patch.stockReleasedAt = null;
       }
 
-      const patch: Prisma.OrderUpdateInput = {};
       if (status) {
         patch.status = status;
         patch.manualOverrideAt = new Date();

@@ -145,6 +145,25 @@ describe('OrdersService - liberacion de stock', () => {
       );
     });
 
+    it('vuelve a reservar el stock al reactivar una orden cancelada', async () => {
+      const items = [{ variantId: 'var-1', quantity: 2 }];
+      const tx = givenOrder({
+        ...paidOrder('order-9'),
+        status: OrderStatus.CANCELLED,
+        stockReleasedAt: new Date(),
+        items,
+      });
+
+      await service.update('order-9', { status: 'PAID' });
+
+      expect(reservation.reserve).toHaveBeenCalledWith(tx, items);
+      expect(tx.order.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ stockReleasedAt: null }),
+        }),
+      );
+    });
+
     it('devuelve el stock al reembolsar', async () => {
       givenOrder(paidOrder('order-2'));
 

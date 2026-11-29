@@ -270,6 +270,33 @@ describe('PaymentsSyncService - Unit Tests', () => {
       expect(reservation.release).toHaveBeenCalled();
     });
 
+    it('vuelve a reservar el stock al reactivar a mano una orden cancelada', async () => {
+      // Sin esto, CANCELLED → PAID dejaba la orden activa con su mercadería
+      // ya devuelta al inventario: se podía vender dos veces.
+      const items = [{ variantId: 'var-1', quantity: 2 }];
+      const mockTx = buildMockTx({
+        status: OrderStatus.CANCELLED,
+        stockReleasedAt: new Date(),
+        items,
+      });
+      jest
+        .spyOn(prismaService, '$transaction')
+        .mockImplementation(async (fn: any) => fn(mockTx));
+
+      await service.updateOrderStatusWithAudit({
+        orderId: 'order-1',
+        newStatus: OrderStatus.PAID,
+        source: 'MANUAL_OVERRIDE',
+      });
+
+      expect(reservation.reserve).toHaveBeenCalledWith(mockTx, items);
+      expect(mockTx.order.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ stockReleasedAt: null }),
+        }),
+      );
+    });
+
     it('no devuelve stock en una transicion que no es terminal', async () => {
       const mockTx = buildMockTx({ status: OrderStatus.PAID });
 
