@@ -110,16 +110,18 @@ export class InventoryReservationService {
       }
     }
 
-    // FOR UPDATE en un orden fijo (insumos y después variantes, cada grupo
-    // por id): dos checkouts con los mismos productos en distinto orden se
-    // esperan en vez de trabarse en un deadlock.
+    // Locks en un orden fijo (insumos y después variantes, cada grupo por
+    // id): dos checkouts con los mismos productos en distinto orden se
+    // esperan en vez de trabarse en un deadlock. NO KEY UPDATE alcanza porque
+    // solo cambia el stock, y no choca con el lock de clave foránea que toma
+    // una edición de receta al insertar VariantIngredient.
     const inventoryIds = [...inventoryDemand.keys()].sort();
     const variantIds = [...variantDemand.keys()].sort();
     for (const id of inventoryIds) {
-      await tx.$queryRaw`SELECT id FROM "InventoryItem" WHERE id = ${id} FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM "InventoryItem" WHERE id = ${id} FOR NO KEY UPDATE`;
     }
     for (const id of variantIds) {
-      await tx.$queryRaw`SELECT id FROM "ProductVariant" WHERE id = ${id} FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM "ProductVariant" WHERE id = ${id} FOR NO KEY UPDATE`;
     }
 
     for (const id of inventoryIds) {
