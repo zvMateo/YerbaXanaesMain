@@ -1,6 +1,10 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ConfigService } from '@nestjs/config';
-import { ServiceUnavailableException } from '@nestjs/common';
+import {
+  ConflictException,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { ShippingService } from './shipping.service';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -51,6 +55,60 @@ describe('ShippingService', () => {
       return map[key];
     });
   }
+
+  describe('importShipping (guardas)', () => {
+    const baseOrder = {
+      id: 'order-1',
+      status: 'PAID',
+      deliveryType: 'shipping',
+      correoImportedAt: null,
+      shippingZip: '5000',
+      items: [],
+    };
+    const givenOrder = (order: Record<string, unknown>) => {
+      (prisma as any).order = {
+        findUnique: jest.fn().mockResolvedValue(order),
+      };
+    };
+
+    it('no importa una orden para retirar en el local', async () => {
+      mockCreds();
+      givenOrder({ ...baseOrder, deliveryType: 'pickup' });
+
+      await expect(service.importShipping('order-1')).rejects.toThrow(
+        /retirar en el local/,
+      );
+    });
+
+    it('no importa una orden que todavía no se cobró', async () => {
+      mockCreds();
+      givenOrder({ ...baseOrder, status: 'PENDING' });
+
+      await expect(service.importShipping('order-1')).rejects.toThrow(
+        /solo se importan órdenes pagadas/,
+      );
+    });
+
+    it('rechaza un segundo import de la misma orden mientras el primero sigue en curso', async () => {
+      mockCreds();
+      let release!: () => void;
+      (prisma as any).order = {
+        findUnique: jest.fn().mockImplementation(
+          () =>
+            new Promise((resolve) => {
+              release = () => resolve(null);
+            }),
+        ),
+      };
+
+      const first = service.importShipping('order-1');
+      await expect(service.importShipping('order-1')).rejects.toThrow(
+        ConflictException,
+      );
+      release();
+      await expect(first).rejects.toThrow(NotFoundException);
+    });
+  });
 
   describe('getRates', () => {
     it('lanza ServiceUnavailable si no hay credenciales', async () => {

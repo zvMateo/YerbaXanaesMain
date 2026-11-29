@@ -4,6 +4,7 @@ import {
   OnModuleInit,
   NotFoundException,
   BadRequestException,
+  ConflictException,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -99,6 +100,7 @@ export class ShippingService implements OnModuleInit {
   private readonly logger = new Logger(ShippingService.name);
   private correoApi: CorreoArgentinoApi | null = null;
   private isInitialized = false;
+  private readonly importsInFlight = new Set<string>();
 
   // Token JWT de MiCorreo (obtenido via HTTP Basic Auth)
   private miCorreoToken: string | null = null;
@@ -417,7 +419,32 @@ export class ShippingService implements OnModuleInit {
   // Usa HTTP directo a la API porque la librería no soporta shipping/import
   // ============================================================
 
+  /**
+   * Importa la orden a MiCorreo. Un import de más genera un envío real, así
+   * que un segundo import de la misma orden mientras el primero sigue en curso
+   * (doble click, dos pestañas) se rechaza. El lock vive en memoria: alcanza
+   * con la API en una sola instancia, como hoy en Railway.
+   */
   async importShipping(orderId: string): Promise<{
+    correoImportedAt: Date;
+    message: string;
+    trackingNumber?: string;
+    correoShippingId?: string;
+  }> {
+    if (this.importsInFlight.has(orderId)) {
+      throw new ConflictException(
+        'La importación de esta orden ya está en curso.',
+      );
+    }
+    this.importsInFlight.add(orderId);
+    try {
+      return await this.importShippingUnlocked(orderId);
+    } finally {
+      this.importsInFlight.delete(orderId);
+    }
+  }
+
+  private async importShippingUnlocked(orderId: string): Promise<{
     correoImportedAt: Date;
     message: string;
     trackingNumber?: string;
@@ -439,6 +466,19 @@ export class ShippingService implements OnModuleInit {
     });
 
     if (!order) throw new NotFoundException(`Orden #${orderId} no encontrada`);
+
+    // La UI ya lo limita, pero la API es la frontera: solo se despacha por
+    // correo lo que va a domicilio o sucursal y ya está cobrado.
+    if (order.deliveryType !== 'shipping') {
+      throw new BadRequestException(
+        'La orden es para retirar en el local: no se importa a MiCorreo.',
+      );
+    }
+    if (order.status !== 'PAID' && order.status !== 'PROCESSING') {
+      throw new BadRequestException(
+        `La orden está en estado ${order.status}: solo se importan órdenes pagadas.`,
+      );
+    }
 
     if (order.correoImportedAt) {
       throw new BadRequestException(
