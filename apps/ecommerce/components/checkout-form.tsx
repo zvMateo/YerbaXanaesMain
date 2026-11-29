@@ -658,6 +658,7 @@ export function CheckoutForm() {
                           amount={brickAmount}
                           existingOrderId={activeOrderId}
                           existingPreferenceId={activePreferenceId}
+                          replacesOrderId={activeOrderId ? null : brickOrderId}
                           onInit={({ orderId, preferenceId }) => {
                             setBrickOrderId(orderId);
                             setBrickPreferenceId(preferenceId);

@@ -29,6 +29,11 @@ interface PaymentBrickProps {
   existingOrderId?: string | null;
   /** preferenceId de un brick-init previo (hoisted desde el padre) */
   existingPreferenceId?: string | null;
+  /**
+   * Order from an earlier brick-init that this one replaces because the buyer
+   * changed the delivery. The server cancels it so it stops holding stock.
+   */
+  replacesOrderId?: string | null;
   /** Callback que notifica al padre cuando se completa el brick-init */
   onInit?: (data: { orderId: string; preferenceId: string }) => void;
   /**
@@ -161,6 +166,7 @@ export function PaymentBrick({
   amount,
   existingOrderId,
   existingPreferenceId,
+  replacesOrderId,
   onInit,
   onInitializingChange,
   onSuccess,
@@ -325,15 +331,16 @@ export function PaymentBrick({
           // el botón "Volver": sin cota, una request colgada deja al
           // comprador encerrado en el paso de pago.
           signal: AbortSignal.timeout(BRICK_INIT_TIMEOUT_MS),
-          body: JSON.stringify(
-            buildPublicCheckoutPayload(
+          body: JSON.stringify({
+            ...buildPublicCheckoutPayload(
               getValues(),
               items.map((item) => ({
                 variantId: item.variantId,
                 quantity: item.quantity,
               })),
             ),
-          ),
+            ...(replacesOrderId ? { replacesOrderId } : {}),
+          }),
         });
 
         if (!res.ok) {
