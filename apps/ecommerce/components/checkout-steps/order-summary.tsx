@@ -4,6 +4,8 @@ import { useState } from "react";
 import { useFormContext } from "react-hook-form";
 import { CheckoutFormData } from "@/schemas/checkout-schema";
 import { CartItem } from "@/stores/cart-store";
+import type { CheckoutQuote } from "@/hooks/use-checkout-quote";
+import { formatARS } from "@/lib/format-ars";
 import {
   Package,
   Truck,
@@ -19,7 +21,8 @@ import { brand } from "@/lib/brand";
 
 interface OrderSummaryProps {
   items: CartItem[];
-  total: number;
+  /** Cotización del server: es lo que se cobra, así que es lo que se muestra. */
+  quote: CheckoutQuote;
   /**
    * Si es true, arranca colapsado mostrando solo el total y un resumen
    * de una línea (cantidad de productos + método de entrega). El usuario
@@ -39,7 +42,7 @@ const paymentMethodLabels: Record<
 
 export function OrderSummary({
   items,
-  total,
+  quote,
   collapsible = false,
 }: OrderSummaryProps) {
   const { watch } = useFormContext<CheckoutFormData>();
@@ -48,20 +51,16 @@ export function OrderSummary({
 
   const formData = watch();
 
-  // El shippingCost lo setea el delivery-step tras cotizar con Correo Argentino
-  // 0 = retiro en local (gratis) | null/undefined = aún no cotizado | >0 = costo real
-  const shippingCostRaw = formData.shippingCost;
+  // Envío, descuento y total salen de la cotización, igual que el monto del
+  // Brick. Sumar acá el costo de Correo del formulario mostraba un envío que el
+  // server no cobra cuando aplica el envío gratis.
   const isPickup = formData.deliveryType === "pickup";
-  const shippingCost: number | null = isPickup
-    ? 0
-    : typeof shippingCostRaw === "number"
-      ? shippingCostRaw
-      : null;
-  const couponDiscount = formData.couponDiscount ?? 0;
-  const finalTotal: number =
-    shippingCost === null
-      ? total - couponDiscount
-      : total + shippingCost - couponDiscount;
+  const {
+    itemsSubtotal,
+    shippingCost,
+    couponDiscount,
+    total: finalTotal,
+  } = quote;
 
   const PaymentIcon =
     paymentMethodLabels[formData.paymentMethod]?.icon || CreditCard;
@@ -91,7 +90,7 @@ export function OrderSummary({
               <p className="text-sm font-semibold">
                 Total a pagar:{" "}
                 <span className="text-base font-bold">
-                  ${finalTotal.toLocaleString("es-AR")}
+                  {formatARS(finalTotal)}
                 </span>
               </p>
               <p className="text-xs text-yerba-100 truncate">
@@ -168,10 +167,10 @@ export function OrderSummary({
               {/* Precio */}
               <div className="text-right">
                 <p className="font-semibold text-stone-900">
-                  ${(item.price * item.quantity).toLocaleString("es-AR")}
+                  {formatARS(item.price * item.quantity)}
                 </p>
                 <p className="text-xs text-stone-500">
-                  ${item.price.toLocaleString("es-AR")} c/u
+                  {formatARS(item.price)} c/u
                 </p>
               </div>
             </div>
@@ -312,36 +311,27 @@ export function OrderSummary({
         <div className="space-y-2 text-sm">
           <div className="flex justify-between">
             <span className="text-yerba-100">Subtotal</span>
-            <span>${total.toLocaleString("es-AR")}</span>
+            <span>{formatARS(itemsSubtotal)}</span>
           </div>
           <div className="flex justify-between">
             <span className="text-yerba-100">Envío</span>
             <span>
-              {shippingCost === 0
-                ? "Gratis"
-                : shippingCost === null
-                  ? "A calcular"
-                  : `$${shippingCost.toLocaleString("es-AR")}`}
+              {shippingCost > 0 ? formatARS(shippingCost) : "Sin cargo"}
             </span>
           </div>
           {couponDiscount > 0 && (
             <div className="flex justify-between text-green-300">
-              <span>Cupón ({formData.couponCode})</span>
-              <span>-${couponDiscount.toLocaleString("es-AR")}</span>
+              <span>Cupón ({quote.couponCode})</span>
+              <span>−{formatARS(couponDiscount)}</span>
             </div>
           )}
           <div className="border-t border-yerba-500 pt-2 mt-2">
             <div className="flex justify-between text-lg font-bold">
               <span>Total a pagar</span>
-              <span>${finalTotal.toLocaleString("es-AR")}</span>
+              <span>{formatARS(finalTotal)}</span>
             </div>
           </div>
         </div>
-        {shippingCost === null && (
-          <p className="text-xs text-yerba-100 mt-3">
-            ⚠️ Costo de envío pendiente — ingresá tu CP en el paso anterior
-          </p>
-        )}
       </div>
           </motion.div>
         )}

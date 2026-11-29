@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo, useRef } from "react";
+import { useState, useEffect, useId, useMemo, useRef } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import { useForm, FormProvider } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -10,6 +10,9 @@ import {
 } from "@/schemas/checkout-schema";
 import { useCartStore } from "@/stores/cart-store";
 import { useCheckoutQuote } from "@/hooks/use-checkout-quote";
+import { useStoreSettings } from "@/hooks/use-store-settings";
+import { formatARS } from "@/lib/format-ars";
+import { qualifiesForFreeShipping, shippingSummary } from "@/lib/shipping-label";
 import {
   CHECKOUT_STORAGE_KEY,
   CHECKOUT_STEP_KEY,
@@ -54,6 +57,7 @@ const PaymentBrick = dynamic(
 );
 
 function CouponInput({ total }: { total: number }) {
+  const couponInputId = useId();
   const { setValue, watch } = useFormContext<CheckoutFormData>();
   const [code, setCode] = useState("");
   const [loading, setLoading] = useState(false);
@@ -101,7 +105,7 @@ function CouponInput({ total }: { total: number }) {
             {appliedCode}
           </span>
           <span className="text-sm text-yerba-600">
-            — ${discount.toLocaleString("es-AR")} de descuento
+            — {formatARS(discount)} de descuento
           </span>
         </div>
         <button
@@ -119,8 +123,12 @@ function CouponInput({ total }: { total: number }) {
     <div className="mb-4">
       <div className="flex gap-2">
         <div className="relative flex-1">
+          <label htmlFor={couponInputId} className="sr-only">
+            Código de cupón
+          </label>
           <Tag className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-stone-400" />
           <input
+            id={couponInputId}
             type="text"
             value={code}
             onChange={(e) => {
@@ -162,8 +170,70 @@ const steps = [
   { id: "payment", label: "Pago", number: 4 },
 ];
 
+// Número que muestra el indicador en el paso donde se cotiza el envío.
+const QUOTE_STEP_NUMBER =
+  steps.find((step) => step.id === "details")?.number ?? 3;
+
+/** Subtotal, envío y total de los pasos previos al pago. */
+function StepTotals({
+  subtotal,
+  shippingLabel,
+  couponDiscount,
+  total,
+  className,
+}: {
+  subtotal: number;
+  shippingLabel: string;
+  couponDiscount: number;
+  total: number | null;
+  className: string;
+}) {
+  return (
+    <div className={`bg-stone-50 rounded-xl space-y-2 text-sm ${className}`}>
+      <div className="flex justify-between gap-4 text-stone-600">
+        <span>Subtotal</span>
+        <span>{formatARS(subtotal)}</span>
+      </div>
+      <div className="flex justify-between gap-4 text-stone-600">
+        <span>Envío</span>
+        <span className="text-right">{shippingLabel}</span>
+      </div>
+      {couponDiscount > 0 && (
+        <div className="flex justify-between gap-4 text-green-700">
+          <span>Descuento</span>
+          <span>−{formatARS(couponDiscount)}</span>
+        </div>
+      )}
+      <div className="flex justify-between gap-4 font-bold text-lg pt-2 border-t border-stone-200">
+        <span>Total</span>
+        {total !== null ? (
+          <span>{formatARS(total)}</span>
+        ) : (
+          <span className="text-stone-400 font-normal text-base">
+            Calculando…
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function CheckoutForm() {
   const [currentStep, setCurrentStep] = useState(0);
+  // El paso se guarda cada vez que cambia. Antes solo se guardaba junto con
+  // los datos del formulario, así que un salto sin cambios en el formulario
+  // (pasarse a retiro desde el paso 3) se perdía al recargar.
+  const stepRef = useRef(0);
+  const goToStep = (step: number) => {
+    stepRef.current = step;
+    setCurrentStep(step);
+    try {
+      localStorage.setItem(CHECKOUT_STEP_KEY, step.toString());
+    } catch {
+      // Error no crítico — continúa sin persistir
+    }
+  };
+  const notesId = useId();
   const [isValidatingStock, setIsValidatingStock] = useState(false);
   // El Brick avisa mientras crea la orden. Volver atrás en ese hueco dispara
   // un segundo brick-init cuando el comprador vuelve a entrar.
@@ -269,6 +339,15 @@ export function CheckoutForm() {
         }
       : null,
   );
+  // Umbral de envío gratis de la tienda: solo decide el resumen mientras la
+  // cotización no llegó. Después manda lo que cotizó el server.
+  const { data: storeSettings } = useStoreSettings();
+  // Envío gratis: decide la cotización del server; la regla del cliente solo
+  // cubre mientras la cotización no llegó (un precio viejo en el carrito no
+  // puede prometer un envío sin cargo que después se cobra).
+  const freeShipping = quote.data
+    ? quote.data.freeShippingApplied
+    : qualifiesForFreeShipping(total, storeSettings?.freeShippingThreshold);
 
   // El cupón lo valida el server dentro de la cotización. Si lo rechaza, se
   // avisa y se limpia, en vez de dejar un descuento fantasma en pantalla que
@@ -309,8 +388,13 @@ export function CheckoutForm() {
         });
       }
       if (savedStep) {
-        const step = parseInt(savedStep, 10);
-        if (step >= 0 && step < steps.length) setCurrentStep(step);
+        let step = parseInt(savedStep, 10);
+        // Los datos de envío no existen para quien retira: ir al pago.
+        if (step === 2 && savedData?.includes('"deliveryType":"pickup"')) step = 3;
+        if (step >= 0 && step < steps.length) {
+          stepRef.current = step;
+          setCurrentStep(step);
+        }
       }
     } catch {
       // Error no crítico — continúa sin datos guardados
@@ -337,13 +421,13 @@ export function CheckoutForm() {
     const subscription = watch((data) => {
       try {
         localStorage.setItem(CHECKOUT_STORAGE_KEY, JSON.stringify(data));
-        localStorage.setItem(CHECKOUT_STEP_KEY, currentStep.toString());
+        localStorage.setItem(CHECKOUT_STEP_KEY, stepRef.current.toString());
       } catch {
         // Error no crítico — continúa sin persistir
       }
     });
     return () => subscription.unsubscribe();
-  }, [watch, currentStep]);
+  }, [watch]);
 
   // Watches usados para lógica de navegación
   const deliveryType = watch("deliveryType");
@@ -393,7 +477,9 @@ export function CheckoutForm() {
             "shippingAgencyCode",
           ]);
         }
-        if (isStepValid) {
+        // Con envío gratis no hace falta tarifa: el server no cobra envío y
+        // MiCorreo se importa siempre como Clásico (shipping.service.ts).
+        if (isStepValid && !freeShipping) {
           const d = getValues();
           if (
             (d.shippingCost ?? 0) <= 0 ||
@@ -401,7 +487,7 @@ export function CheckoutForm() {
           ) {
             toast.error("Falta cotizar el envío", {
               description:
-                "Ingresá un código postal válido y seleccioná una tarifa antes de continuar.",
+                "Elegí una tarifa para tu código postal o volvé y elegí retiro en local.",
             });
             return;
           }
@@ -418,13 +504,13 @@ export function CheckoutForm() {
 
     // Skip de step 2 cuando es pickup: de step 1 (Método) → step 3 (Pago) directo
     if (currentStep === 1 && isPickup) {
-      setCurrentStep(3);
+      goToStep(3);
       setStockErrors([]);
       return;
     }
 
     if (currentStep < steps.length - 1) {
-      setCurrentStep((prev) => prev + 1);
+      goToStep(currentStep + 1);
       setStockErrors([]);
     }
   };
@@ -433,11 +519,11 @@ export function CheckoutForm() {
     if (currentStep === 0) return;
     // Volver de step 3 (Pago) → step 1 (Método) directo cuando es pickup
     if (currentStep === 3 && isPickup) {
-      setCurrentStep(1);
+      goToStep(1);
       setStockErrors([]);
       return;
     }
-    setCurrentStep((prev) => prev - 1);
+    goToStep(currentStep - 1);
     setStockErrors([]);
   };
 
@@ -496,9 +582,23 @@ export function CheckoutForm() {
   // Envío, descuento y total salen de la cotización del server. El formulario
   // ya no suma nada: sumar acá y cobrar allá era lo que hacía que el Brick
   // rechazara el pago por diferencia de centavos.
-  const shippingCost = quote.data?.shippingCost ?? 0;
   const couponDiscount = quote.data?.couponDiscount ?? 0;
   const brickAmount = quote.data?.total ?? 0;
+  // Solo para mostrar en los pasos previos al pago: no toca lo que se cobra.
+  const summary = shippingSummary({
+    deliveryType: isPickup ? "pickup" : "shipping",
+    cartSubtotal: total,
+    freeShippingThreshold: storeSettings?.freeShippingThreshold,
+    quote: quote.data,
+    quoteStep: QUOTE_STEP_NUMBER,
+    onQuoteStep: currentStep === QUOTE_STEP_NUMBER - 1,
+  });
+  const stepTotalsProps = {
+    subtotal: total,
+    shippingLabel: summary.label,
+    couponDiscount,
+    total: summary.total,
+  };
 
   // Label del botón Continuar — cambia cuando es pickup en step 1
   const continueLabel =
@@ -585,7 +685,16 @@ export function CheckoutForm() {
             >
               {currentStep === 0 && <PersonalInfoStep />}
               {currentStep === 1 && <DeliveryMethodStep />}
-              {currentStep === 2 && <DeliveryDetailsStep />}
+              {currentStep === 2 && (
+                <DeliveryDetailsStep
+                  freeShipping={freeShipping}
+                  // Mismo salto que hace handleNext para quien eligió retiro en el paso 2.
+                  onSwitchToPickup={() => {
+                    goToStep(3);
+                    setStockErrors([]);
+                  }}
+                />
+              )}
               {/* Sin cotización no se cobra: el Brick arrancaría con monto 0
                   y Mercado Pago rechazaría el pago. */}
               {currentStep === 3 && !quote.data && (
@@ -617,7 +726,11 @@ export function CheckoutForm() {
                 <div className="lg:grid lg:grid-cols-3 lg:gap-6">
                   {/* MOBILE: resumen colapsable arriba (hidden en lg+) */}
                   <div className="lg:hidden mb-6">
-                    <OrderSummary items={items} total={total} collapsible />
+                    <OrderSummary
+                      items={items}
+                      quote={quote.data}
+                      collapsible
+                    />
                   </div>
 
                   {/* COLUMNA IZQUIERDA: notas + cupón + brick (2/3 en desktop) */}
@@ -625,13 +738,15 @@ export function CheckoutForm() {
                     {/* Notas + Cupón en una sola card compacta */}
                     <div className="space-y-4 border border-stone-200 rounded-xl p-4 bg-stone-50/50">
                       <div>
-                        <label className="block text-sm font-medium text-stone-700 mb-2">
-                          <div className="flex items-center gap-2">
-                            <FileText className="h-4 w-4 text-stone-500" />
-                            <span>Notas adicionales (opcional)</span>
-                          </div>
+                        <label
+                          htmlFor={notesId}
+                          className="flex items-center gap-2 text-sm font-medium text-stone-700 mb-2"
+                        >
+                          <FileText className="h-4 w-4 text-stone-500" aria-hidden="true" />
+                          <span>Notas adicionales (opcional)</span>
                         </label>
                         <textarea
+                          id={notesId}
                           {...register("notes")}
                           rows={2}
                           placeholder="¿Alguna instrucción especial? Ej: Tocar timbre, dejar en portería…"
@@ -682,7 +797,7 @@ export function CheckoutForm() {
                           onInitializingChange={setIsBrickInitializing}
                           onGoToDelivery={() => {
                             // Si es pickup volvemos al método; si no al detalle
-                            setCurrentStep(isPickup ? 1 : 2);
+                            goToStep(isPickup ? 1 : 2);
                           }}
                           onSuccess={({ orderId }) => {
                             clearCheckoutStorage();
@@ -702,13 +817,19 @@ export function CheckoutForm() {
                   {/* COLUMNA DERECHA: resumen completo sticky (solo desktop, 1/3) */}
                   <div className="hidden lg:block">
                     <div className="sticky top-6">
-                      <OrderSummary items={items} total={total} />
+                      <OrderSummary items={items} quote={quote.data} />
                     </div>
                   </div>
                 </div>
               )}
             </motion.div>
           </AnimatePresence>
+
+          {/* MOBILE: el total queda pegado al botón Continuar. Abajo de la
+              card quedaba fuera de pantalla. */}
+          {currentStep < 3 && (
+            <StepTotals {...stepTotalsProps} className="mt-6 p-4 sm:hidden" />
+          )}
 
           {/* Botones de navegación */}
           <div className="flex flex-col-reverse gap-3 sm:flex-row sm:justify-between mt-8 pt-6 border-t border-stone-200">
@@ -741,38 +862,14 @@ export function CheckoutForm() {
           </div>
         </div>
 
-        {/* Resumen del total — visible en steps 0/1/2.
-            En el step 3 (Pago) se omite porque el OrderSummary colapsable
-            ya muestra el total en su header. */}
+        {/* Resumen del total en steps 0/1/2 (desktop; en mobile va arriba de
+            los botones). En el step 3 (Pago) se omite porque el OrderSummary
+            ya muestra el total. */}
         {currentStep < 3 && (
-          <div className="mt-8 bg-stone-50 p-6 rounded-xl space-y-2 text-sm">
-            <div className="flex justify-between text-stone-600">
-              <span>Subtotal</span>
-              <span>${total.toLocaleString("es-AR")}</span>
-            </div>
-            {shippingCost > 0 && (
-              <div className="flex justify-between text-stone-600">
-                <span>Envío</span>
-                <span>${shippingCost.toLocaleString("es-AR")}</span>
-              </div>
-            )}
-            {couponDiscount > 0 && (
-              <div className="flex justify-between text-green-700">
-                <span>Descuento</span>
-                <span>−${couponDiscount.toLocaleString("es-AR")}</span>
-              </div>
-            )}
-            <div className="flex justify-between font-bold text-lg pt-2 border-t border-stone-200">
-              <span>Total</span>
-              {quote.data ? (
-                <span>${brickAmount.toLocaleString("es-AR")}</span>
-              ) : (
-                <span className="text-stone-400 font-normal text-base">
-                  Calculando…
-                </span>
-              )}
-            </div>
-          </div>
+          <StepTotals
+            {...stepTotalsProps}
+            className="mt-8 p-6 hidden sm:block"
+          />
         )}
       </div>
     </FormProvider>

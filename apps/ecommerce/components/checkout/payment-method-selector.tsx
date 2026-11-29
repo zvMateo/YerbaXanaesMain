@@ -17,6 +17,7 @@ import { CheckoutFormData } from "@/schemas/checkout-schema";
 import { useCartStore } from "@/stores/cart-store";
 import { useStoreSettings } from "@/hooks/use-store-settings";
 import { brand, shippingWhatsappUrl } from "@/lib/brand";
+import { formatARS } from "@/lib/format-ars";
 import { buildPublicCheckoutPayload } from "@/lib/checkout-payload";
 import { ApiEnvelope, OfflineCheckoutResult, TransferInstructions } from "@repo/types";
 
@@ -39,14 +40,6 @@ async function copyText(value: string, label: string) {
   } catch {
     toast.error("No se pudo copiar. Seleccioná el texto a mano.");
   }
-}
-
-function formatArs(amount: number) {
-  return amount.toLocaleString("es-AR", {
-    style: "currency",
-    currency: "ARS",
-    minimumFractionDigits: 2,
-  });
 }
 
 function isTestTransferData(instructions: TransferInstructions) {
@@ -349,7 +342,7 @@ export function PaymentMethodSelector({
       {paymentMethod === "transfer" && (
         <div className="space-y-4 border border-stone-200 rounded-xl p-4 bg-cream/40">
           <p className="text-sm font-medium text-shadow">
-            Total a transferir: {formatArs(amount)}
+            Total a transferir: {formatARS(amount)}
           </p>
           {transferInfoLoaded && transferInfo ? (
             <TransferFields instructions={transferInfo} />
@@ -388,7 +381,7 @@ export function PaymentMethodSelector({
                 {brand.locationLabel}
               </p>
               <p className="text-sm text-shadow/70 mt-1">
-                Total: {formatArs(amount)}
+                Total: {formatARS(amount)}
               </p>
             </div>
           </div>
@@ -420,7 +413,7 @@ export function PaymentMethodSelector({
             <p className="text-sm text-shadow/80">
               Monto:{" "}
               <span className="font-semibold">
-                {formatArs(Number(transferResult.total))}
+                {formatARS(transferResult.total)}
               </span>
             </p>
             {transferResult.transferInstructions ? (
