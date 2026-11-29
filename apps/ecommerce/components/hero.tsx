@@ -6,10 +6,11 @@ import {
   HeroParallaxMedia,
 } from "@/components/hero-animations";
 import { brand } from "@/lib/brand";
+import { formatARS } from "@/lib/format-ars";
 
-const freeShippingLabel = `+$${brand.freeShippingFromArs.toLocaleString("es-AR")}`;
-
-export function Hero() {
+/** `freeShippingFrom`: umbral de la configuración de la tienda, o null si no
+ *  hay envío gratis (o no cargó): entonces no se promete. */
+export function Hero({ freeShippingFrom }: { freeShippingFrom: number | null }) {
   return (
     <section className="relative overflow-x-clip bg-cream">
       <div className="relative z-20 mx-auto flex max-w-7xl flex-col justify-center px-4 py-10 sm:px-6 sm:py-16 lg:min-h-[calc(100svh-4rem)] lg:px-8 lg:py-24">
@@ -60,10 +61,14 @@ export function Hero() {
             <Link href="/envios" className="underline-offset-2 hover:underline">
               Envíos a todo el país
             </Link>
-            <span className="mx-3 text-palm/50" aria-hidden="true">
-              ·
-            </span>
-            Envío gratis {freeShippingLabel}
+            {freeShippingFrom !== null && (
+              <>
+                <span className="mx-3 text-palm/50" aria-hidden="true">
+                  ·
+                </span>
+                Envío gratis +{formatARS(freeShippingFrom)}
+              </>
+            )}
           </p>
         </div>
       </div>

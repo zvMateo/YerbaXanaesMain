@@ -3,8 +3,9 @@ import { Hero } from "@/components/hero";
 import { OriginStrip } from "@/components/origin-strip";
 import { Footer } from "@/components/footer";
 import { RevealItem, SectionReveal } from "@/components/section-reveal";
-import { getProducts, getCategories } from "@/lib/api";
+import { getProducts, getCategories, getFreeShippingThreshold } from "@/lib/api";
 import { brand } from "@/lib/brand";
+import { formatARS } from "@/lib/format-ars";
 import type { Product, Category } from "@repo/types";
 import Link from "next/link";
 import Image from "next/image";
@@ -190,7 +191,7 @@ function FeaturedProducts({ products }: { products: Product[] }) {
                     <div className="flex items-center justify-between">
                       <div>
                         <span className="font-serif text-2xl font-bold text-palm">
-                          ${price.toLocaleString("es-AR")}
+                          {formatARS(price)}
                         </span>
                         {firstVariant && (
                           <span className="text-sm text-shadow/50 ml-1">
@@ -224,8 +225,7 @@ function FeaturedProducts({ products }: { products: Product[] }) {
 }
 
 // --- Benefits ---
-function Benefits() {
-  const freeShip = `$${brand.freeShippingFromArs.toLocaleString("es-AR")}`;
+function Benefits({ freeShippingFrom }: { freeShippingFrom: number | null }) {
   const benefits = [
     {
       icon: Leaf,
@@ -247,12 +247,17 @@ function Benefits() {
       description: `Retiro en ${brand.locationLabel}.`,
       href: "/envios",
     },
-    {
-      icon: Package,
-      title: "Envío gratis",
-      description: `En compras desde ${freeShip}. Se confirma en el checkout.`,
-      href: "/envios",
-    },
+    // Sin umbral configurado no se promete envío gratis.
+    ...(freeShippingFrom !== null
+      ? [
+          {
+            icon: Package,
+            title: "Envío gratis",
+            description: `En compras desde ${formatARS(freeShippingFrom)}. Se confirma en el checkout.`,
+            href: "/envios",
+          },
+        ]
+      : []),
   ];
 
   return (
@@ -271,7 +276,13 @@ function Benefits() {
           </p>
         </SectionReveal>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
+        <div
+          className={`grid grid-cols-1 gap-8 ${
+            benefits.length === 4
+              ? "md:grid-cols-2 lg:grid-cols-4"
+              : "md:grid-cols-3"
+          }`}
+        >
           {benefits.map((benefit, index) => (
             <RevealItem
               key={benefit.title}
@@ -359,9 +370,10 @@ function CategoriesSection({ categories }: { categories: Category[] }) {
 
 // --- Main Page ---
 export default async function Home() {
-  const [allProducts, categories] = await Promise.all([
+  const [allProducts, categories, freeShippingFrom] = await Promise.all([
     getProducts({ inStock: true }),
     getCategories(),
+    getFreeShippingThreshold(),
   ]);
   const featuredByFlag = allProducts.filter((p) => p.isFeatured);
   const featured =
@@ -374,10 +386,10 @@ export default async function Home() {
       <OrganizationSchema />
       <Header />
       <main className="flex-1">
-        <Hero />
+        <Hero freeShippingFrom={freeShippingFrom} />
         <OriginStrip />
         <FeaturedProducts products={featured} />
-        <Benefits />
+        <Benefits freeShippingFrom={freeShippingFrom} />
         <CategoriesSection categories={categories} />
       </main>
       <Footer />

@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { StaticPageShell } from "@/components/static-page-shell";
+import { getFreeShippingThreshold } from "@/lib/api";
 import { brand, shippingWhatsappUrl, whatsappUrl } from "@/lib/brand";
+import { formatARS } from "@/lib/format-ars";
 
 export const metadata: Metadata = {
   title: "Envíos",
@@ -9,7 +11,9 @@ export const metadata: Metadata = {
     "Envíos a todo el país con Correo Argentino y retiro. Información de plazos y costos de YerbaXanaes.",
 };
 
-export default function EnviosPage() {
+export default async function EnviosPage() {
+  const freeShippingFrom = await getFreeShippingThreshold();
+
   return (
     <StaticPageShell
       title="Envíos"
@@ -45,12 +49,13 @@ export default function EnviosPage() {
             con tu código postal. Pueden variar según zona, peso del paquete y
             el servicio de Correo disponible.
           </p>
-          <p className="mt-3">
-            En pedidos que superen el umbral de envío gratis configurado en la
-            tienda (referencia actual: desde $
-            {brand.freeShippingFromArs.toLocaleString("es-AR")}), el envío puede
-            no tener cargo — siempre se confirma en el checkout.
-          </p>
+          {freeShippingFrom !== null && (
+            <p className="mt-3">
+              Si tu compra llega a {formatARS(freeShippingFrom)} en productos,
+              el envío a domicilio o a sucursal no tiene cargo. Lo ves aplicado
+              en el checkout antes de pagar.
+            </p>
+          )}
         </section>
 
         <section>

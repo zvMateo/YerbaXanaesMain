@@ -27,8 +27,6 @@ export const brand = {
     instagram: "https://www.instagram.com/yerbaxanaes/" as string | null,
     facebook: null as string | null,
   },
-
-  freeShippingFromArs: 15_000,
 } as const;
 
 /** URL WhatsApp con mensaje vacío (consulta general). */

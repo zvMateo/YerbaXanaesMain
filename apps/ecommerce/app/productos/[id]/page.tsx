@@ -3,7 +3,14 @@
 
 import { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { getProduct, getProducts, getProductRatings, type RatingResult } from "@/lib/api";
+import {
+  getFreeShippingThreshold,
+  getProduct,
+  getProducts,
+  getProductRatings,
+  type RatingResult,
+} from "@/lib/api";
+import { formatARS } from "@/lib/format-ars";
 import { Header } from "@/components/header";
 import { Footer } from "@/components/footer";
 import { ProductDetail } from "@/components/product-detail";
@@ -20,7 +27,10 @@ export async function generateMetadata({
   params,
 }: ProductPageProps): Promise<Metadata> {
   const { id } = await params;
-  const product = await getProduct(id);
+  const [product, freeShippingFrom] = await Promise.all([
+    getProduct(id),
+    getFreeShippingThreshold(),
+  ]);
 
   if (!product) {
     return {
@@ -28,11 +38,17 @@ export async function generateMetadata({
     };
   }
 
+  // Solo se promete envío gratis si la tienda tiene un umbral configurado.
+  const freeShippingCopy =
+    freeShippingFrom !== null
+      ? ` Envío gratis desde ${formatARS(freeShippingFrom)}.`
+      : "";
+
   return {
     title: `${product.name} | YerbaXanaes`,
     description:
       product.description ||
-      `Comprá ${product.name} al mejor precio. Envío gratis en compras mayores a $15.000.`,
+      `Comprá ${product.name} al mejor precio.${freeShippingCopy}`,
     openGraph: {
       title: product.name,
       description: product.description || `Comprá ${product.name}`,

@@ -2,6 +2,7 @@
 // API Client - Agents-Ready: Estructura clara y predecible
 
 import { Product, Category } from "@repo/types";
+import type { PublicStoreSettings } from "@/hooks/use-store-settings";
 
 // Human-Core: URL con fallback claro
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001";
@@ -101,6 +102,24 @@ export async function getCategories(throwOnError = false): Promise<Category[]> {
     },
     throwOnError ? undefined : [], // Fallback
   );
+}
+
+/** Configuración pública de la tienda (la que la clienta edita en el panel).
+ *  null si el API falla: quien la usa no promete nada que no pueda confirmar. */
+export async function getPublicSettings(): Promise<PublicStoreSettings | null> {
+  const res = await safeFetch<{ data: PublicStoreSettings } | null>(
+    `${API_URL}/settings/public`,
+    { next: { revalidate: 300 } }, // Cache 5 minutos, como el hook del cliente
+    null,
+  );
+  return res?.data ?? null;
+}
+
+/** Monto desde el que el envío es gratis, o null si no hay envío gratis o la
+ *  configuración no cargó. Misma regla que el server: umbral > 0. */
+export async function getFreeShippingThreshold(): Promise<number | null> {
+  const threshold = (await getPublicSettings())?.freeShippingThreshold ?? 0;
+  return threshold > 0 ? threshold : null;
 }
 
 export async function getProduct(id: string): Promise<Product | null> {
