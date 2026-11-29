@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { X, Plus, Trash2, Package, Scale, Loader2, Check, Lock } from "lucide-react";
 import { motion } from "motion/react";
 import {
@@ -51,6 +51,7 @@ export function ProductFormModal({
   onProductCreated,
 }: ProductFormModalProps) {
   const [createdProduct, setCreatedProduct] = useState<Product | null>(null);
+  const imagesRef = useRef<HTMLDivElement>(null);
 
   // Use createdProduct if we just created one, otherwise use passed product
   const activeProduct = createdProduct || product;
@@ -212,6 +213,14 @@ export function ProductFormModal({
         {
           onSuccess: (newProduct) => {
             setCreatedProduct(newProduct);
+            // On a phone the photo section sits below the fold: bring it into
+            // view so the next step (adding photos) is obvious.
+            requestAnimationFrame(() =>
+              imagesRef.current?.scrollIntoView({
+                behavior: "smooth",
+                block: "start",
+              }),
+            );
             if (onProductCreated) {
               onProductCreated(newProduct);
             }
@@ -614,7 +623,10 @@ export function ProductFormModal({
             </div>
 
             {/* Sección Inferior de Imágenes (Abarca todo el ancho) */}
-            <div className="mt-8 pt-6 border-t border-stone-200">
+            <div
+              ref={imagesRef}
+              className="mt-8 pt-6 border-t border-stone-200 scroll-mt-4"
+            >
               {isEditing && activeProduct ? (
                 <div>
                   {createdProduct && (

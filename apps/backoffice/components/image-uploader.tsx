@@ -185,7 +185,7 @@ export function ImageUploader({
             </div>
             <div className="space-y-1">
               <p className="text-sm font-medium">
-                Hacé click para subir o arrastrá
+                Tocá para sacar o elegir una foto
               </p>
               <p className="text-xs text-stone-500">
                 JPG, PNG, WebP o HEIC (Max. 10MB)
