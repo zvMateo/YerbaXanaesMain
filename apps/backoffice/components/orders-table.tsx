@@ -672,7 +672,13 @@ function OrderActions({
           <button
             key={idx}
             onClick={() => onUpdateStatus(orderId, action.nextStatus)}
-            className="inline-flex min-h-11 items-center justify-center px-4 py-2 rounded-lg text-sm font-medium transition-colors bg-yerba-600 text-white hover:bg-yerba-700"
+            // Con el cobro en riesgo el avance queda disponible (la dueña puede
+            // haberlo resuelto en MP) pero sin el verde que invita a tocarlo.
+            className={`inline-flex min-h-11 items-center justify-center px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
+              paymentRisk
+                ? "bg-stone-100 text-stone-700 hover:bg-stone-200"
+                : "bg-yerba-600 text-white hover:bg-yerba-700"
+            }`}
           >
             {action.label}
           </button>
@@ -884,6 +890,9 @@ function primaryNextAction(order: Order): {
   label: string;
   nextStatus: OrderStatus;
 } | null {
+  // Con el cobro en riesgo no hay atajo de un toque: la decisión se toma en la
+  // ficha, donde está el aviso.
+  if (isPaymentAtRisk(order)) return null;
   const pickup = isPickupOrder(order);
   switch (order.status) {
     case "PENDING":
