@@ -1,7 +1,9 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState } from "react";
 import { motion, AnimatePresence } from "motion/react";
+import { Dialog } from "radix-ui";
+import { toast } from "sonner";
 import {
   X,
   ShoppingBag,
@@ -16,6 +18,7 @@ import { useStoreSettings } from "@/hooks/use-store-settings";
 import Link from "next/link";
 import Image from "next/image";
 import { BrandBrick } from "@/components/checkout/brand-brick";
+import { formatARS } from "@/lib/format-ars";
 
 // Human-Core: Item del carrito con micro-interacciones
 interface CartItemProps {
@@ -36,6 +39,7 @@ interface CartItemProps {
 function CartItem({ item, index }: CartItemProps) {
   const { updateQuantity, removeItem } = useCartStore();
   const [isRemoving, setIsRemoving] = useState(false);
+  const itemName = `${item.productName} ${item.variantName}`;
 
   const handleRemove = () => {
     setIsRemoving(true);
@@ -97,6 +101,7 @@ function CartItem({ item, index }: CartItemProps) {
             <motion.button
               whileTap={{ scale: 0.9 }}
               onClick={() => updateQuantity(item.id, item.quantity - 1)}
+              aria-label={`Quitar una unidad de ${itemName}`}
               className="inline-flex h-11 w-11 items-center justify-center text-shadow/70 hover:text-palm transition-colors"
             >
               <Minus className="h-3 w-3" />
@@ -112,6 +117,7 @@ function CartItem({ item, index }: CartItemProps) {
                 }
               }}
               disabled={item.quantity >= item.stock}
+              aria-label={`Agregar una unidad de ${itemName}`}
               className="inline-flex h-11 w-11 items-center justify-center text-shadow/70 hover:text-palm disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
             >
               <Plus className="h-3 w-3" />
@@ -120,7 +126,7 @@ function CartItem({ item, index }: CartItemProps) {
 
           {/* Price */}
           <span className="font-semibold text-stone-900">
-            ${(Number(item.price) * item.quantity).toLocaleString("es-AR")}
+            {formatARS(Number(item.price) * item.quantity)}
           </span>
         </div>
       </div>
@@ -131,7 +137,7 @@ function CartItem({ item, index }: CartItemProps) {
         whileTap={{ scale: 0.9 }}
         onClick={handleRemove}
         className="inline-flex h-11 w-11 items-center justify-center text-stone-400 hover:text-red-600 transition-colors"
-        aria-label="Eliminar item"
+        aria-label={`Eliminar ${itemName} del carrito`}
       >
         <Trash2 className="h-4 w-4" />
       </motion.button>
@@ -221,7 +227,7 @@ function FreeShippingProgress({
           <div className="flex justify-between text-sm mb-2">
             <span className="text-stone-600">Te faltan</span>
             <span className="font-semibold text-yerba-700">
-              ${remaining.toLocaleString("es-AR")}
+              {formatARS(remaining)}
             </span>
           </div>
           <p className="text-xs text-stone-500 mb-3">
@@ -248,15 +254,18 @@ export function CartDrawer() {
   const { items, isOpen, closeCart } = useCartStore();
   const { data: settings } = useStoreSettings();
   // Sin configuración cargada no se promete envío gratis: mostrar un umbral
-  // inventado y después cobrar el envío es peor que no mostrar nada.
-  const freeShippingThreshold = settings?.freeShippingThreshold ?? null;
+  // inventado y después cobrar el envío es peor que no mostrar nada. Un umbral
+  // de 0 es envío gratis desactivado y el server tampoco lo aplica.
+  const freeShippingThreshold = settings?.freeShippingThreshold ?? 0;
+  // Radix devuelve el foco a su Dialog.Trigger, pero el botón que abre el
+  // carrito vive en el header: se guarda al abrir para devolverle el foco.
+  const openerRef = useRef<HTMLElement | null>(null);
 
-  // Evita setState en effect para detectar hidratación cliente
-  const isHydrated = useSyncExternalStore(
-    () => () => {},
-    () => true,
-    () => false,
-  );
+  // En el celular el toast de "agregado" queda arriba de todo y tapa el título
+  // y el botón de cerrar del carrito. Con el carrito abierto ya no hace falta.
+  useEffect(() => {
+    if (isOpen) toast.dismiss();
+  }, [isOpen]);
 
   const total = items.reduce(
     (sum, item) => sum + Number(item.price) * item.quantity,
@@ -264,154 +273,153 @@ export function CartDrawer() {
   );
   const itemCount = items.reduce((sum, item) => sum + item.quantity, 0);
 
-  // Close on escape key
-  useEffect(() => {
-    const handleEscape = (e: KeyboardEvent) => {
-      if (e.key === "Escape") closeCart();
-    };
-
-    if (isOpen) {
-      document.addEventListener("keydown", handleEscape);
-      document.body.style.overflow = "hidden";
-    }
-
-    return () => {
-      document.removeEventListener("keydown", handleEscape);
-      document.body.style.overflow = "unset";
-    };
-  }, [isOpen, closeCart]);
-
-  if (!isHydrated) return null;
-
+  // Radix pone el drawer en un portal y se encarga del foco atrapado, Escape,
+  // clic afuera y el bloqueo del scroll. z-[100] lo deja sobre el header (z-[90]).
   return (
-    <>
-      {/* Backdrop - Human-Core: Fade suave */}
+    <Dialog.Root
+      open={isOpen}
+      onOpenChange={(open) => {
+        if (!open) closeCart();
+      }}
+    >
       <AnimatePresence>
         {isOpen && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            onClick={closeCart}
-            className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50"
-            aria-hidden="true"
-          />
-        )}
-      </AnimatePresence>
-
-      {/* Drawer - Human-Core: Slide con resorte natural */}
-      <AnimatePresence>
-        {isOpen && (
-          <motion.div
-            initial={{ x: "100%" }}
-            animate={{ x: 0 }}
-            exit={{ x: "100%" }}
-            transition={{
-              type: "spring",
-              damping: 30,
-              stiffness: 300,
-              mass: 0.8,
-            }}
-            className="fixed inset-y-0 right-0 h-full w-full max-w-none bg-cream shadow-2xl z-50 flex flex-col sm:max-w-md"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Carrito de compras"
-          >
-            {/* Header */}
-            <div className="flex items-center justify-between p-6 bg-white border-b border-stone-200">
-              <div className="flex items-center gap-3">
-                <ShoppingBag className="h-6 w-6 text-yerba-600" />
-                <h2 className="font-serif text-xl font-semibold text-stone-900">
-                  Tu Carrito
-                </h2>
-                {itemCount > 0 && (
-                  <span className="bg-yerba-600 text-white text-xs font-bold px-2 py-1 rounded-full">
-                    {itemCount}
-                  </span>
-                )}
-              </div>
-
-              <motion.button
-                whileHover={{ scale: 1.1, rotate: 90 }}
-                whileTap={{ scale: 0.9 }}
-                onClick={closeCart}
-                className="inline-flex h-11 w-11 items-center justify-center text-shadow/60 hover:text-shadow transition-colors"
-                aria-label="Cerrar carrito"
-              >
-                <X className="h-6 w-6" />
-              </motion.button>
-            </div>
-
-            {/* Content */}
-            <div className="flex-1 overflow-y-auto">
-              {items.length === 0 ? (
-                <EmptyCart onClose={closeCart} />
-              ) : (
-                <div className="p-4 space-y-4">
-                  {/* Free Shipping Progress - Generative UI */}
-                  {freeShippingThreshold !== null && (
-                    <FreeShippingProgress
-                      current={total}
-                      threshold={freeShippingThreshold}
-                    />
-                  )}
-
-                  {/* Cart Items */}
-                  <AnimatePresence mode="popLayout">
-                    {items.map((item, index) => (
-                      <CartItem key={item.id} item={item} index={index} />
-                    ))}
-                  </AnimatePresence>
-                </div>
-              )}
-            </div>
-
-            {/* Footer - Systems-Oriented: Checkout directo */}
-            {items.length > 0 && (
+          <Dialog.Portal forceMount>
+            {/* Backdrop - Human-Core: Fade suave */}
+            <Dialog.Overlay forceMount asChild>
               <motion.div
-                initial={{ y: 20, opacity: 0 }}
-                animate={{ y: 0, opacity: 1 }}
-                transition={{ delay: 0.2 }}
-                className="bg-card border-t border-border p-4 sm:p-6 space-y-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.2 }}
+                className="fixed inset-0 bg-black/40 backdrop-blur-sm z-[100]"
+                aria-hidden="true"
+              />
+            </Dialog.Overlay>
+
+            {/* Drawer - Human-Core: Slide con resorte natural */}
+            <Dialog.Content
+              forceMount
+              asChild
+              aria-describedby={undefined}
+              onOpenAutoFocus={() => {
+                openerRef.current =
+                  document.activeElement as HTMLElement | null;
+              }}
+              onCloseAutoFocus={(event) => {
+                event.preventDefault();
+                openerRef.current?.focus();
+              }}
+            >
+              <motion.div
+                initial={{ x: "100%" }}
+                animate={{ x: 0 }}
+                exit={{ x: "100%" }}
+                transition={{
+                  type: "spring",
+                  damping: 30,
+                  stiffness: 300,
+                  mass: 0.8,
+                }}
+                className="fixed inset-y-0 right-0 h-full w-full max-w-none bg-cream shadow-2xl z-[100] flex flex-col sm:max-w-md"
+                aria-modal="true"
               >
-                {/* Subtotal */}
-                <div className="flex justify-between items-center">
-                  <span className="text-stone-600">Subtotal</span>
-                  <span className="font-serif text-2xl font-bold text-stone-900">
-                    ${total.toLocaleString("es-AR")}
-                  </span>
+                {/* Header */}
+                <div className="flex items-center justify-between p-6 bg-white border-b border-stone-200">
+                  <div className="flex items-center gap-3">
+                    <ShoppingBag className="h-6 w-6 text-yerba-600" />
+                    <Dialog.Title className="font-serif text-xl font-semibold text-stone-900">
+                      Tu Carrito
+                    </Dialog.Title>
+                    {itemCount > 0 && (
+                      <span className="bg-yerba-600 text-white text-xs font-bold px-2 py-1 rounded-full">
+                        {itemCount}
+                      </span>
+                    )}
+                  </div>
+
+                  <motion.button
+                    whileHover={{ scale: 1.1, rotate: 90 }}
+                    whileTap={{ scale: 0.9 }}
+                    onClick={closeCart}
+                    className="inline-flex h-11 w-11 items-center justify-center text-shadow/60 hover:text-shadow transition-colors"
+                    aria-label="Cerrar carrito"
+                  >
+                    <X className="h-6 w-6" />
+                  </motion.button>
                 </div>
 
-                {/* Brand Brick compacto */}
-                <BrandBrick variant="compact" />
+                {/* Content */}
+                <div className="flex-1 overflow-y-auto">
+                  {items.length === 0 ? (
+                    <EmptyCart onClose={closeCart} />
+                  ) : (
+                    <div className="p-4 space-y-4">
+                      {/* Free Shipping Progress - Generative UI */}
+                      {freeShippingThreshold > 0 && (
+                        <FreeShippingProgress
+                          current={total}
+                          threshold={freeShippingThreshold}
+                        />
+                      )}
 
-                <p className="text-xs text-stone-500">
-                  Envío y descuentos calculados en el checkout
-                </p>
+                      {/* Cart Items */}
+                      <AnimatePresence mode="popLayout">
+                        {items.map((item, index) => (
+                          <CartItem key={item.id} item={item} index={index} />
+                        ))}
+                      </AnimatePresence>
+                    </div>
+                  )}
+                </div>
 
-                {/* Checkout Button */}
-                <Link
-                  href="/checkout"
-                  onClick={closeCart}
-                  className="w-full min-h-12 bg-terra text-shadow py-4 rounded-full font-semibold text-lg flex items-center justify-center gap-2 hover:bg-terra/90 transition-colors"
-                >
-                  Finalizar compra
-                  <ArrowRight className="h-5 w-5" />
-                </Link>
+                {/* Footer - Systems-Oriented: Checkout directo */}
+                {items.length > 0 && (
+                  <motion.div
+                    initial={{ y: 20, opacity: 0 }}
+                    animate={{ y: 0, opacity: 1 }}
+                    transition={{ delay: 0.2 }}
+                    className="bg-card border-t border-border p-4 sm:p-6 space-y-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]"
+                  >
+                    {/* Subtotal */}
+                    <div className="flex justify-between items-center">
+                      <span className="text-stone-600">Subtotal</span>
+                      <span className="font-serif text-2xl font-bold text-stone-900">
+                        {formatARS(total)}
+                      </span>
+                    </div>
 
-                {/* Continue Shopping */}
-                <button
-                  onClick={closeCart}
-                  className="w-full min-h-11 text-shadow/70 hover:text-palm font-medium transition-colors"
-                >
-                  Seguir comprando
-                </button>
+                    {/* Brand Brick compacto */}
+                    <BrandBrick variant="compact" />
+
+                    <p className="text-xs text-stone-500">
+                      Envío y descuentos calculados en el checkout
+                    </p>
+
+                    {/* Checkout Button */}
+                    <Link
+                      href="/checkout"
+                      onClick={closeCart}
+                      className="w-full min-h-12 bg-terra text-shadow py-4 rounded-full font-semibold text-lg flex items-center justify-center gap-2 hover:bg-terra/90 transition-colors"
+                    >
+                      Finalizar compra
+                      <ArrowRight className="h-5 w-5" />
+                    </Link>
+
+                    {/* Continue Shopping */}
+                    <button
+                      onClick={closeCart}
+                      className="w-full min-h-11 text-shadow/70 hover:text-palm font-medium transition-colors"
+                    >
+                      Seguir comprando
+                    </button>
+                  </motion.div>
+                )}
               </motion.div>
-            )}
-          </motion.div>
+            </Dialog.Content>
+          </Dialog.Portal>
         )}
       </AnimatePresence>
-    </>
+    </Dialog.Root>
   );
 }
