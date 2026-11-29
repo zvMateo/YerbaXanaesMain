@@ -36,9 +36,21 @@ type ProductWithRelations = Prisma.ProductGetPayload<{
 
 type VariantWithRelations = ProductWithRelations['variants'][number];
 
-type VariantWithComputedStock = Omit<VariantWithRelations, 'stock'> & {
+type IngredientWithRelations = VariantWithRelations['ingredients'][number];
+
+// Las respuestas del catálogo salen también por GET /catalog y /catalog/:id
+// (públicos): sin costos, ni de la variante ni del insumo de la receta.
+type PublicIngredient = Omit<IngredientWithRelations, 'inventoryItem'> & {
+  inventoryItem: Omit<IngredientWithRelations['inventoryItem'], 'costPrice'>;
+};
+
+type VariantWithComputedStock = Omit<
+  VariantWithRelations,
+  'stock' | 'costPrice' | 'ingredients'
+> & {
   stock: number;
   isVirtualStock: boolean;
+  ingredients: PublicIngredient[];
 };
 
 type ProductWithComputedStock = Omit<ProductWithRelations, 'variants'> & {
@@ -545,7 +557,7 @@ export class CatalogService {
     product: ProductWithRelations,
   ): ProductWithComputedStock {
     const variantsWithStock: VariantWithComputedStock[] = product.variants.map(
-      (variant) => {
+      ({ costPrice: _costPrice, ...variant }) => {
         let availableStock = 0;
 
         // 1. Si NO tiene ingredientes, usamos el stock manual (ej: Mate de Madera)
@@ -570,6 +582,12 @@ export class CatalogService {
 
         return {
           ...variant,
+          ingredients: variant.ingredients.map(
+            ({
+              inventoryItem: { costPrice: _itemCostPrice, ...inventoryItem },
+              ...ingredient
+            }) => ({ ...ingredient, inventoryItem }),
+          ),
           stock: availableStock, // SOBREESCRIBIMOS el stock visual con el calculado
           isVirtualStock: variant.ingredients.length > 0, // Flag para saber si es calculado
         };
