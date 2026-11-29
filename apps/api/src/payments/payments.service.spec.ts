@@ -474,6 +474,73 @@ describe('PaymentsService - Integration Tests', () => {
       );
     });
 
+    describe('monto cobrado en el tópico order', () => {
+      const deliverPaidMpOrder = async (
+        requestId: string,
+        paidAmount: string,
+      ) => {
+        const ts = String(Math.floor(Date.now() / 1000));
+        const dataIdUrl = `mp-order-${requestId}`;
+        const signature = buildValidWebhookSignature(dataIdUrl, requestId, ts);
+
+        (global.fetch as jest.Mock).mockResolvedValue({
+          ok: true,
+          json: async () => ({
+            external_reference: 'order-wallet-1',
+            status: 'processed',
+            status_detail: 'accredited',
+            total_amount: paidAmount,
+            transactions: {
+              payments: [
+                { id: 'mp-pay-w1', status: 'processed', amount: paidAmount },
+              ],
+            },
+          }),
+        });
+        jest.spyOn(prismaService.order, 'findUnique').mockResolvedValue({
+          id: 'order-wallet-1',
+          status: OrderStatus.PENDING,
+          total: 15000,
+          deletedAt: null,
+        } as any);
+        jest
+          .spyOn(paymentsSyncService, 'mapMercadoPagoStatus')
+          .mockReturnValue(OrderStatus.PAID);
+
+        await service.handleWebhook({
+          body: {},
+          signature,
+          requestId,
+          dataIdUrl,
+          typeUrl: 'order',
+        });
+      };
+
+      it('marca amount_mismatch si la billetera cobró menos que el total', async () => {
+        await deliverPaidMpOrder('req-wallet-under', '1500.00');
+
+        expect(
+          paymentsSyncService.updateOrderStatusWithAudit,
+        ).toHaveBeenCalledWith(
+          expect.objectContaining({
+            orderId: 'order-wallet-1',
+            newStatus: OrderStatus.PAID,
+            mpRawStatus: 'amount_mismatch',
+          }),
+        );
+      });
+
+      it('conserva el estado de MP cuando cobró el total exacto', async () => {
+        await deliverPaidMpOrder('req-wallet-exact', '15000.00');
+
+        expect(
+          paymentsSyncService.updateOrderStatusWithAudit,
+        ).toHaveBeenCalledWith(
+          expect.objectContaining({ mpRawStatus: 'accredited' }),
+        );
+      });
+    });
+
     it('sigue ignorando un webhook que confirma un pago ya registrado', async () => {
       const ts = String(Math.floor(Date.now() / 1000));
       const requestId = 'req-approved-dup';

@@ -122,6 +122,27 @@ interface PreferenceItem {
  * por eso con cupón (o si el detalle no cierra al centavo) va una sola línea
  * por el total.
  */
+/**
+ * Monto cobrado de una order de la Orders API (billetera): la suma de sus
+ * pagos procesados. Los montos llegan como string ("15000.00"). Undefined si
+ * todavía no hay pagos procesados, y entonces no se compara contra el total.
+ */
+export function paidAmountOfMpOrder(mpOrder: {
+  transactions?: {
+    payments?: { status?: string; amount?: string; paid_amount?: string }[];
+  };
+}): number | undefined {
+  const processed = (mpOrder.transactions?.payments ?? []).filter(
+    (payment) => payment.status === 'processed',
+  );
+  if (processed.length === 0) return undefined;
+  const total = processed.reduce(
+    (sum, payment) => sum + Number(payment.paid_amount ?? payment.amount),
+    0,
+  );
+  return Number.isFinite(total) ? total : undefined;
+}
+
 export function buildPreferenceItems(
   quote: CheckoutQuote,
   titleFor: (line: PricedLine) => string,
@@ -1449,6 +1470,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
           mpPaymentId: webhookMpPaymentId,
           mpRawStatus: mpOrder.status_detail,
           cancelReason: `webhook_${mpOrder.status}`,
+          paidAmount: paidAmountOfMpOrder(mpOrder),
         });
         this.logger.log(`Webhook procesado: Order ${extRef} → ${newStatus}`);
       } catch (error) {
@@ -1750,8 +1772,9 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
   /**
    * Defensa en profundidad: la preferencia y el Brick ya cobran el total del
    * server. Si igual llega menos, la orden se marca para que la dueña lo vea
-   * antes de despachar; bloquear el PAID la dejaría en el limbo. Solo aplica
-   * al tópico `payment`, el único que trae `transaction_amount`.
+   * antes de despachar; bloquear el PAID la dejaría en el limbo. El tópico
+   * `payment` trae `transaction_amount`; el tópico `order` suma sus pagos
+   * procesados (ver paidAmountOfMpOrder).
    */
   private checkPaidAmount(params: MercadoPagoUpdate): {
     mpStatus?: string;
