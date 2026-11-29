@@ -250,7 +250,7 @@ function NavItem({
             <div className="flex items-center justify-between">
               <span className="font-medium text-sm truncate">{item.name}</span>
               {item.shortcut && (
-                <span className="text-[10px] text-stone-400 bg-stone-100 px-1.5 py-0.5 rounded">
+                <span className="text-[10px] text-stone-400 bg-stone-100 px-1.5 py-0.5 rounded pointer-coarse:hidden">
                   {item.shortcut}
                 </span>
               )}
@@ -453,9 +453,6 @@ function SidebarContent({
               placeholder="Buscar..."
               className="w-full pl-9 pr-4 py-2 bg-stone-50 border border-stone-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-yerba-500/20 focus:border-yerba-500 transition-all"
             />
-            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-stone-400 bg-stone-100 px-1.5 py-0.5 rounded">
-              ⌘K
-            </span>
           </div>
         </div>
       )}
