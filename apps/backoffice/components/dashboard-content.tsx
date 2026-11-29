@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
 import { motion } from "motion/react";
 import {
@@ -32,7 +31,6 @@ import { useDashboard, useDashboardAlerts } from "@/hooks/use-dashboard";
 import { DashboardSkeleton } from "./skeletons";
 import { ErrorState } from "./empty-states";
 
-type Period = "today" | "week" | "month" | "year";
 
 // ============================================
 // KPI CARD COMPONENT
@@ -209,7 +207,6 @@ function AlertBanner({
 // ============================================
 
 export function DashboardContent() {
-  const [period, setPeriod] = useState<Period>("week");
   const { data: metrics, isLoading, error, refetch } = useDashboard();
   const { alerts } = useDashboardAlerts();
 
@@ -265,29 +262,17 @@ export function DashboardContent() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-stone-900">Dashboard</h1>
-          <p className="text-stone-500">Resumen de tu negocio</p>
-        </div>
-        <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-          <select
-            value={period}
-            onChange={(e) => setPeriod(e.target.value as Period)}
-            className="min-h-11 min-w-[10rem] flex-1 px-4 py-2.5 text-base border border-stone-200 rounded-xl focus:ring-2 focus:ring-yerba-500 bg-white sm:flex-none"
-          >
-            <option value="today">Hoy</option>
-            <option value="week">Esta semana</option>
-            <option value="month">Este mes</option>
-            <option value="year">Este año</option>
-          </select>
-          <button
-            onClick={() => refetch()}
-            className="inline-flex min-h-11 min-w-11 items-center justify-center border border-stone-200 rounded-xl hover:bg-stone-50 transition-colors"
-          >
-            <RefreshCw className="h-5 w-5 text-stone-600" />
-          </button>
-        </div>
+      {/* The page header already titles this view; a period picker that
+          changed nothing was removed so the numbers are not misread. */}
+      <div className="flex justify-end">
+        <button
+          onClick={() => refetch()}
+          aria-label="Actualizar"
+          className="inline-flex min-h-11 items-center justify-center gap-2 px-4 border border-stone-200 rounded-xl text-sm text-stone-700 hover:bg-stone-50 transition-colors"
+        >
+          <RefreshCw className="h-4 w-4 text-stone-600" />
+          Actualizar
+        </button>
       </div>
 
       {/* Alerts */}
