@@ -9,14 +9,24 @@ import { OrderStatus, PaymentStatus } from '@prisma/client';
 /**
  * Desde qué estado de cobro se llega a cada uno. Un aviso viejo o repetido de
  * MP no puede pisar uno más nuevo: un 'approved' que llega tarde no borra un
- * reembolso, y un reclamo solo se abre sobre algo cobrado.
+ * reembolso ni un contracargo. Un reclamo o una reversión sí entran desde
+ * UNPAID: prueban que hubo cobro aunque el aprobado se haya perdido o llegue
+ * después, y descartarlos dejaba el caso sin aviso.
  */
 export const PAYMENT_STATUS_FROM: Record<PaymentStatus, PaymentStatus[]> = {
   [PaymentStatus.UNPAID]: [],
   [PaymentStatus.PAID]: [PaymentStatus.UNPAID, PaymentStatus.IN_DISPUTE],
-  [PaymentStatus.IN_DISPUTE]: [PaymentStatus.PAID],
-  [PaymentStatus.REFUNDED]: [PaymentStatus.PAID, PaymentStatus.IN_DISPUTE],
-  [PaymentStatus.CHARGED_BACK]: [PaymentStatus.PAID, PaymentStatus.IN_DISPUTE],
+  [PaymentStatus.IN_DISPUTE]: [PaymentStatus.UNPAID, PaymentStatus.PAID],
+  [PaymentStatus.REFUNDED]: [
+    PaymentStatus.UNPAID,
+    PaymentStatus.PAID,
+    PaymentStatus.IN_DISPUTE,
+  ],
+  [PaymentStatus.CHARGED_BACK]: [
+    PaymentStatus.UNPAID,
+    PaymentStatus.PAID,
+    PaymentStatus.IN_DISPUTE,
+  ],
 };
 
 /** Cobros en reclamo o revertidos: la mercadería no debería salir. */

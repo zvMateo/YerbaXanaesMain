@@ -36,6 +36,9 @@ const MP_RECONCILIATION_TIMEOUT_MS = 5_000;
 export class PaymentsSyncService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(PaymentsSyncService.name);
   private reconciliationInterval: NodeJS.Timeout | null = null;
+  // Con MP lento una pasada (100 órdenes × 5 s) supera el intervalo: sin esto
+  // se solapaban y duplicaban las consultas.
+  private reconcileRunning = false;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -200,15 +203,25 @@ export class PaymentsSyncService implements OnModuleInit, OnModuleDestroy {
     if (PAYMENT_AT_RISK.includes(next)) {
       // Se mira el estado después del cambio: un reembolso que la dueña hizo
       // desde MP sobre un pedido sin preparar ya lo cerró (REFUNDED) y no
-      // hace falta avisarle de algo que hizo ella.
-      const order = await this.prisma.order.findUnique({
-        where: { id: orderId },
-        select: { status: true },
-      });
-      if (order && NOTIFY_AT_RISK_STATUSES.includes(order.status)) {
-        this.logger.warn(
-          `Cobro en riesgo (${next}) en la orden ${orderId} con estado ${order.status}`,
+      // hace falta avisarle de algo que hizo ella. Si la relectura falla se
+      // avisa igual: el cambio ya quedó guardado y un reintento de MP no
+      // volvería a avisar.
+      let shouldNotify = true;
+      try {
+        const order = await this.prisma.order.findUnique({
+          where: { id: orderId },
+          select: { status: true },
+        });
+        shouldNotify =
+          !!order && NOTIFY_AT_RISK_STATUSES.includes(order.status);
+      } catch (error) {
+        this.logger.error(
+          `No se pudo releer la orden ${orderId} tras registrar ${next}: se avisa igual`,
+          error instanceof Error ? error.stack : error,
         );
+      }
+      if (shouldNotify) {
+        this.logger.warn(`Cobro en riesgo (${next}) en la orden ${orderId}`);
         void this.notifications.notifyPaymentAtRisk(orderId, next);
       }
     }
@@ -280,13 +293,20 @@ export class PaymentsSyncService implements OnModuleInit, OnModuleDestroy {
         return false;
       }
 
-      // 4. MANUAL OVERRIDE PROTECTION: Si webhook intenta revertir override manual, IGNORAR
+      // 4. MANUAL OVERRIDE PROTECTION: Mercado Pago (webhook o reconciliación)
+      //    no revierte un cambio manual ni mueve un pedido en preparación o
+      //    enviado. Se rechequea acá, con el lock tomado: la lectura previa de
+      //    quien llama puede ser vieja.
+      const fromMercadoPago =
+        params.source === 'WEBHOOK_MERCADOPAGO' ||
+        params.source === 'RECONCILIATION';
       if (
-        params.source === 'WEBHOOK_MERCADOPAGO' &&
-        order.manualOverrideAt !== null
+        fromMercadoPago &&
+        (order.manualOverrideAt !== null ||
+          IN_FULFILLMENT.includes(order.status))
       ) {
         this.logger.warn(
-          `Webhook IGNORADO para ${params.orderId}: existe manualOverride anterior`,
+          `${params.source} IGNORADO para ${params.orderId}: override manual o pedido en ${order.status}`,
         );
         return false;
       }
@@ -382,6 +402,23 @@ export class PaymentsSyncService implements OnModuleInit, OnModuleDestroy {
     updated: number;
     errors: number;
   }> {
+    if (this.reconcileRunning) {
+      this.logger.warn('Reconciliación anterior todavía en curso: se saltea');
+      return { reconciled: 0, updated: 0, errors: 0 };
+    }
+    this.reconcileRunning = true;
+    try {
+      return await this.reconcileBatch();
+    } finally {
+      this.reconcileRunning = false;
+    }
+  }
+
+  private async reconcileBatch(): Promise<{
+    reconciled: number;
+    updated: number;
+    errors: number;
+  }> {
     this.logger.log('Iniciando reconciliación automática con Mercado Pago...');
 
     const accessToken = this.config.get<string>('MP_ACCESS_TOKEN');
@@ -424,6 +461,13 @@ export class PaymentsSyncService implements OnModuleInit, OnModuleDestroy {
             },
             createdAt: { gte: paidCutoff },
           },
+          // Pedido en preparación o enviado sin cobro registrado (la dueña lo
+          // avanzó antes de que llegara el aprobado): se busca el cobro.
+          {
+            status: { in: IN_FULFILLMENT },
+            paymentStatus: PaymentStatus.UNPAID,
+            createdAt: { gte: paidCutoff },
+          },
         ],
       },
       select: {
@@ -450,7 +494,9 @@ export class PaymentsSyncService implements OnModuleInit, OnModuleDestroy {
         !IN_FULFILLMENT.includes(order.status);
       const watchPayment =
         order.paymentStatus === PaymentStatus.PAID ||
-        order.paymentStatus === PaymentStatus.IN_DISPUTE;
+        order.paymentStatus === PaymentStatus.IN_DISPUTE ||
+        (order.paymentStatus === PaymentStatus.UNPAID &&
+          IN_FULFILLMENT.includes(order.status));
       if (!syncOrder && !watchPayment) {
         continue;
       }

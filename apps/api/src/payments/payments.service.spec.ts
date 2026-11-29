@@ -2079,6 +2079,30 @@ describe('PaymentsService - Integration Tests', () => {
       );
     });
 
+    it('la reactivación registra el cobro en la misma transacción', async () => {
+      const order = {
+        ...cancelledByCleanup,
+        paymentStatus: PaymentStatus.UNPAID,
+      };
+      jest
+        .spyOn(prismaService.order, 'findUnique')
+        .mockResolvedValue(order as any);
+      const tx = mockTransaction(order, 10);
+
+      await deliverApprovedPayment({
+        orderId: 'order-late-1',
+        mpPaymentId: 'mp-late-1',
+        transactionAmount: 19000,
+      });
+
+      expect(tx.order.update).toHaveBeenCalledWith({
+        where: { id: 'order-late-1' },
+        data: expect.objectContaining({
+          status: OrderStatus.PAID,
+          paymentStatus: PaymentStatus.PAID,
+        }),
+      });
+    });
     it('marca para reembolso un pago aprobado sobre una orden que la dueña rechazó a mano', async () => {
       const rejectedByOwner = {
         ...cancelledByCleanup,

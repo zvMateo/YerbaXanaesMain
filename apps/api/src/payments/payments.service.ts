@@ -27,7 +27,10 @@ import {
 import { MercadoPagoConfig, Preference } from 'mercadopago';
 import { CouponsService } from '../coupons/coupons.service';
 import { PaymentsSyncService } from './payments-sync.service';
-import { IN_FULFILLMENT } from './payment-status';
+import {
+  IN_FULFILLMENT,
+  paymentStatusAfterOrderStatus,
+} from './payment-status';
 import { ShippingService } from '../shipping/shipping.service';
 import {
   CheckoutPricingService,
@@ -1993,6 +1996,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             mpStatus: true,
             manualOverrideAt: true,
             stockReleasedAt: true,
+            paymentStatus: true,
             items: { select: { variantId: true, quantity: true } },
           },
         });
@@ -2009,12 +2013,18 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
           await this.coupons.recountForOrder(tx, orderId);
         }
 
+        // Cobro y pedido en la misma escritura: sin ventana PAID/UNPAID.
+        const nextPaymentStatus = paymentStatusAfterOrderStatus(
+          OrderStatus.PAID,
+          order.paymentStatus,
+        );
         await tx.order.update({
           where: { id: orderId },
           data: {
             status: OrderStatus.PAID,
             deletedAt: null,
             stockReleasedAt: null,
+            ...(nextPaymentStatus ? { paymentStatus: nextPaymentStatus } : {}),
             mpStatus: amount.mpStatus ?? null,
             ...(params.mpPaymentId ? { mpPaymentId: params.mpPaymentId } : {}),
           },
