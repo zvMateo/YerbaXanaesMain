@@ -1,12 +1,37 @@
 "use client";
 
-import { useFormContext, useWatch } from "react-hook-form";
+import {
+  useFormContext,
+  useWatch,
+  type UseFormSetValue,
+} from "react-hook-form";
 import { CheckoutFormData } from "@/schemas/checkout-schema";
 import { Truck, Store, Home, Building2, CheckCircle2 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
-import { useEffect } from "react";
+import { useEffect, useId } from "react";
 import { brand } from "@/lib/brand";
 import Link from "next/link";
+
+// Anillo de foco de las tarjetas-radio: el input es sr-only, así que el foco de
+// teclado se dibuja en la tarjeta. Sombra sobre crema/blanco supera 3:1.
+const RADIO_CARD_FOCUS =
+  "has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-shadow";
+
+/**
+ * Lo que implica elegir "Retiro en local": sin tipo de envío, sin costo y sin
+ * datos de Correo. Lo usa este paso y el atajo a retiro del paso 3 cuando falla
+ * la cotización, para que ambos caminos dejen el formulario igual.
+ */
+export function clearShippingForPickup(
+  setValue: UseFormSetValue<CheckoutFormData>,
+) {
+  setValue("shippingDeliveryType", "");
+  setValue("shippingCost", 0);
+  setValue("shippingProvider", "pickup");
+  setValue("shippingAgencyCode", "");
+  setValue("shippingAgencyName", "");
+  setValue("shippingProductName", "");
+}
 
 /**
  * Paso 2 del checkout — solo elige el método de entrega.
@@ -16,6 +41,10 @@ import Link from "next/link";
 export function DeliveryMethodStep() {
   const { register, setValue, control, getValues } =
     useFormContext<CheckoutFormData>();
+
+  const uid = useId();
+  const titleId = `${uid}-title`;
+  const shippingTypeLabelId = `${uid}-shipping-type`;
 
   const deliveryType = useWatch({ control, name: "deliveryType" });
   const shippingDeliveryType = useWatch({
@@ -34,12 +63,7 @@ export function DeliveryMethodStep() {
   // Si cambia a pickup, limpiar D/S y datos de Correo
   useEffect(() => {
     if (deliveryType === "pickup") {
-      setValue("shippingDeliveryType", "");
-      setValue("shippingCost", 0);
-      setValue("shippingProvider", "pickup");
-      setValue("shippingAgencyCode", "");
-      setValue("shippingAgencyName", "");
-      setValue("shippingProductName", "");
+      clearShippingForPickup(setValue);
     }
     // Efectivo solo aplica a retiro en local
     if (deliveryType === "shipping" && getValues("paymentMethod") === "cash") {
@@ -50,16 +74,20 @@ export function DeliveryMethodStep() {
   return (
     <div className="space-y-6">
       <div className="text-center mb-8">
-        <h2 className="text-2xl font-bold text-stone-900 mb-2">
+        <h2 id={titleId} className="text-2xl font-bold text-stone-900 mb-2">
           Método de Entrega
         </h2>
         <p className="text-stone-600">Elegí cómo querés recibir tu pedido</p>
       </div>
 
       {/* Toggle principal: Envío vs Retiro */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+      <div
+        role="radiogroup"
+        aria-labelledby={titleId}
+        className="grid grid-cols-1 sm:grid-cols-2 gap-4"
+      >
         <label
-          className={`relative p-6 border-2 rounded-xl cursor-pointer transition-all ${
+          className={`relative p-6 border-2 rounded-xl cursor-pointer transition-all ${RADIO_CARD_FOCUS} ${
             deliveryType === "shipping"
               ? "border-yerba-600 bg-yerba-50"
               : "border-stone-200 hover:border-yerba-300"
@@ -95,7 +123,7 @@ export function DeliveryMethodStep() {
         </label>
 
         <label
-          className={`relative p-6 border-2 rounded-xl cursor-pointer transition-all ${
+          className={`relative p-6 border-2 rounded-xl cursor-pointer transition-all ${RADIO_CARD_FOCUS} ${
             deliveryType === "pickup"
               ? "border-yerba-600 bg-yerba-50"
               : "border-stone-200 hover:border-yerba-300"
@@ -143,18 +171,32 @@ export function DeliveryMethodStep() {
             exit={{ opacity: 0, height: 0 }}
             className="space-y-3 pt-4 border-t border-stone-200"
           >
-            <p className="text-sm font-medium text-stone-700">
+            <p
+              id={shippingTypeLabelId}
+              className="text-sm font-medium text-stone-700"
+            >
               ¿Cómo querés que llegue tu envío?
             </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div
+              role="radiogroup"
+              aria-labelledby={shippingTypeLabelId}
+              className="grid grid-cols-1 sm:grid-cols-2 gap-3"
+            >
               <label
-                className={`relative p-4 border-2 rounded-xl cursor-pointer transition-all ${
+                className={`relative p-4 border-2 rounded-xl cursor-pointer transition-all ${RADIO_CARD_FOCUS} ${
                   shippingDeliveryType === "D"
                     ? "border-yerba-600 bg-yerba-50"
                     : "border-stone-200 hover:border-yerba-300"
                 }`}
-                onClick={() => setValue("shippingDeliveryType", "D")}
               >
+                <input
+                  type="radio"
+                  name={shippingTypeLabelId}
+                  value="D"
+                  checked={shippingDeliveryType === "D"}
+                  onChange={() => setValue("shippingDeliveryType", "D")}
+                  className="sr-only"
+                />
                 <div className="flex items-start gap-3">
                   <Home
                     className={`h-5 w-5 mt-0.5 ${
@@ -178,13 +220,20 @@ export function DeliveryMethodStep() {
               </label>
 
               <label
-                className={`relative p-4 border-2 rounded-xl cursor-pointer transition-all ${
+                className={`relative p-4 border-2 rounded-xl cursor-pointer transition-all ${RADIO_CARD_FOCUS} ${
                   shippingDeliveryType === "S"
                     ? "border-yerba-600 bg-yerba-50"
                     : "border-stone-200 hover:border-yerba-300"
                 }`}
-                onClick={() => setValue("shippingDeliveryType", "S")}
               >
+                <input
+                  type="radio"
+                  name={shippingTypeLabelId}
+                  value="S"
+                  checked={shippingDeliveryType === "S"}
+                  onChange={() => setValue("shippingDeliveryType", "S")}
+                  className="sr-only"
+                />
                 <div className="flex items-start gap-3">
                   <Building2
                     className={`h-5 w-5 mt-0.5 ${

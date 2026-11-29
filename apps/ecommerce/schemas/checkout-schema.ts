@@ -31,18 +31,35 @@ export const PROVINCES = [
   { code: "Z", name: "Santa Cruz" },
 ] as const;
 
+// Un campo vacío (o que nunca se renderizó) dice qué cargar; los mensajes de
+// largo y formato quedan para valores cargados pero inválidos. Solo cambia el
+// texto: los valores aceptados son los mismos.
+const isBlank = (input: unknown) => input === undefined || input === "";
+const unlessBlank = (blankMessage: string, message: string) => ({
+  error: (issue: { input?: unknown }) =>
+    isBlank(issue.input) ? blankMessage : message,
+});
+
 // Zod v4: Nuevos métodos de validación
 export const checkoutSchema = z.object({
   // Paso 1: Datos personales
   customerName: z
-    .string()
-    .min(2, "El nombre debe tener al menos 2 caracteres")
+    .string({ error: "Ingresá tu nombre" })
+    .min(
+      2,
+      unlessBlank(
+        "Ingresá tu nombre",
+        "El nombre debe tener al menos 2 caracteres",
+      ),
+    )
     .max(100, "El nombre es demasiado largo"),
 
-  customerEmail: z.email("Ingresá un email válido"),
+  customerEmail: z.email(
+    unlessBlank("Ingresá tu email", "Ingresá un email válido"),
+  ),
 
   customerPhone: z
-    .string()
+    .string({ error: "Ingresá tu número de teléfono" })
     .trim()
     .min(8, "Ingresá tu número de teléfono")
     .max(25, "El teléfono es demasiado largo")
@@ -63,7 +80,13 @@ export const checkoutSchema = z.object({
   // Dirección estructurada (preferida — campos separados para MiCorreo)
   streetName: z
     .string()
-    .min(2, "La calle debe tener al menos 2 caracteres")
+    .min(
+      2,
+      unlessBlank(
+        "Ingresá la calle",
+        "La calle debe tener al menos 2 caracteres",
+      ),
+    )
     .max(100)
     .optional(),
   streetNumber: z.string().max(20).optional(),
@@ -74,7 +97,13 @@ export const checkoutSchema = z.object({
 
   zipCode: z
     .string()
-    .regex(/^\d{4,8}$/, "El código postal debe tener entre 4 y 8 dígitos")
+    .regex(
+      /^\d{4,8}$/,
+      unlessBlank(
+        "Ingresá el código postal",
+        "El código postal debe tener entre 4 y 8 dígitos",
+      ),
+    )
     .optional(),
 
   // Paso 4: Método de pago
@@ -118,35 +147,39 @@ export const checkoutSchemaValidated = checkoutSchema.superRefine(
         ctx.addIssue({
           code: "custom",
           path: ["streetName"],
-          message: "La calle es requerida",
+          message: data.streetName
+            ? "La calle debe tener al menos 2 caracteres"
+            : "Ingresá la calle",
         });
       }
       if (!data.streetNumber) {
         ctx.addIssue({
           code: "custom",
           path: ["streetNumber"],
-          message: "La altura es requerida",
+          message: "Ingresá la altura",
         });
       }
       if (!data.city || data.city.length < 2) {
         ctx.addIssue({
           code: "custom",
           path: ["city"],
-          message: "La ciudad es requerida",
+          message: data.city
+            ? "La ciudad debe tener al menos 2 caracteres"
+            : "Ingresá la ciudad",
         });
       }
       if (!data.zipCode) {
         ctx.addIssue({
           code: "custom",
           path: ["zipCode"],
-          message: "El código postal es requerido",
+          message: "Ingresá el código postal",
         });
       }
       if (!data.shippingProvinceCode) {
         ctx.addIssue({
           code: "custom",
           path: ["shippingProvinceCode"],
-          message: "La provincia es requerida",
+          message: "Elegí la provincia",
         });
       }
       // Si el cliente eligió retirar en sucursal, exigir código de sucursal
