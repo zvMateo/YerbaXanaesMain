@@ -19,22 +19,15 @@ export function OriginStrip() {
   const packY = useTransform(scrollYProgress, [0, 1], [40, -40]);
 
   return (
+    // Verde un paso más oscuro que palm: con cream encima da 5:1 y el texto
+    // chico pasa AA. data-surface="dark" pone el anillo de foco en cream.
     <section
       ref={ref}
-      className="relative overflow-x-clip bg-palm text-cream"
+      data-surface="dark"
+      className="relative overflow-x-clip bg-yerba-700 text-cream"
       aria-label={`Origen: ${brand.city}, ${brand.region}`}
     >
-      <div className="pointer-events-none absolute inset-0 flex items-center overflow-hidden">
-        <motion.p
-          aria-hidden="true"
-          style={reduceMotion ? undefined : { x: wordX }}
-          className="home-reveal select-none whitespace-nowrap font-serif font-bold leading-none text-cream/15 text-[clamp(3.25rem,16vw,14rem)] pl-[4vw]"
-        >
-          {brand.region}
-        </motion.p>
-      </div>
-
-      <div className="relative z-10 mx-auto flex max-w-7xl flex-col gap-8 px-4 py-14 sm:px-6 sm:py-20 lg:flex-row lg:items-end lg:justify-between lg:gap-10 lg:px-8 lg:py-28">
+      <div className="relative z-10 mx-auto flex max-w-7xl flex-col gap-8 px-4 pt-14 pb-8 sm:px-6 sm:pt-20 sm:pb-10 lg:flex-row lg:items-end lg:justify-between lg:gap-10 lg:px-8 lg:pt-24 lg:pb-12">
         <div className="max-w-xl">
           <p className="font-serif text-[clamp(1.75rem,6vw,3.5rem)] font-bold leading-[1.05] text-cream">
             {brand.city}
@@ -42,7 +35,7 @@ export function OriginStrip() {
           <p className="mt-4 text-base text-cream leading-relaxed sm:text-lg">
             Retiro en {street}
           </p>
-          <p className="mt-1 text-sm text-cream/80 sm:text-base">
+          <p className="mt-1 text-sm text-cream sm:text-base">
             {brand.city}, {brand.region}
           </p>
           <div className="mt-6 flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:gap-x-6">
@@ -80,6 +73,17 @@ export function OriginStrip() {
             sizes="9rem"
           />
         </motion.div>
+      </div>
+
+      {/* "Córdoba" gigante como cierre de la franja, en el flujo y debajo del
+          texto: así nunca se superpone, a ningún ancho. Decorativo. */}
+      <div aria-hidden="true" className="pointer-events-none overflow-hidden">
+        <motion.p
+          style={reduceMotion ? undefined : { x: wordX }}
+          className="home-reveal mx-auto -mb-[0.08em] max-w-7xl select-none whitespace-nowrap px-4 font-serif font-bold leading-none text-cream/15 text-[clamp(3.25rem,16vw,14rem)] sm:px-6 lg:px-8"
+        >
+          {brand.region}
+        </motion.p>
       </div>
     </section>
   );

@@ -17,10 +17,33 @@
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border;
   }
   body {
     @apply bg-background text-foreground;
+  }
+
+  /* Foco visible en todo el sitio. Verde oscuro de marca sobre superficies
+     claras (8:1 sobre cream) y cream sobre las oscuras (footer, franja de
+     origen, toasts de color), para no bajar nunca de 3:1. */
+  :root {
+    --focus-ring: --theme(--color-yerba-800);
+  }
+  footer,
+  [data-surface="dark"],
+  [data-sonner-toast][data-type="success"],
+  [data-sonner-toast][data-type="error"],
+  [data-sonner-toast][data-type="info"] {
+    --focus-ring: --theme(--color-cream);
+  }
+  :focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background-color: --theme(--color-yerba-800);
+    color: --theme(--color-cream);
   }
 }
 

@@ -1,3 +1,4 @@
+import { Fragment, type ReactNode } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { ArrowRight } from "lucide-react";
@@ -11,12 +12,36 @@ import { formatARS } from "@/lib/format-ars";
 /** `freeShippingFrom`: umbral de la configuración de la tienda, o null si no
  *  hay envío gratis (o no cargó): entonces no se promete. */
 export function Hero({ freeShippingFrom }: { freeShippingFrom: number | null }) {
+  const trustItems: { key: string; node: ReactNode }[] = [
+    {
+      key: "natural",
+      node: (
+        <>
+          <span className="font-serif text-xl text-yerba-700">100%</span>{" "}
+          natural · Sin conservantes
+        </>
+      ),
+    },
+    { key: "origin", node: <>Origen {brand.region}</> },
+    {
+      key: "shipping",
+      node: (
+        <Link href="/envios" className="underline-offset-2 hover:underline">
+          Envíos a todo el país
+        </Link>
+      ),
+    },
+    ...(freeShippingFrom !== null
+      ? [{ key: "free", node: <>Envío gratis +{formatARS(freeShippingFrom)}</> }]
+      : []),
+  ];
+
   return (
     <section className="relative overflow-x-clip bg-cream">
       <div className="relative z-20 mx-auto flex max-w-7xl flex-col justify-center px-4 py-10 sm:px-6 sm:py-16 lg:min-h-[calc(100svh-4rem)] lg:px-8 lg:py-24">
         <div className="w-full lg:w-[50%] xl:w-[46%]">
           <p className="mb-4 text-sm text-shadow/70 sm:mb-6">
-            Yerba Mate Premium Argentina
+            Yerba mate premium argentina
           </p>
 
           <h1 className="mb-4 font-serif font-bold leading-[0.95] text-shadow text-[clamp(2.25rem,8vw,6rem)] sm:mb-6">
@@ -37,38 +62,33 @@ export function Hero({ freeShippingFrom }: { freeShippingFrom: number | null }) 
               href="/productos"
               className="inline-flex min-h-11 items-center justify-center gap-2 bg-palm px-8 py-3 font-semibold text-white transition-colors hover:bg-palm/90"
             >
-              Ver Productos
+              Ver productos
               <ArrowRight className="h-5 w-5" aria-hidden="true" />
             </Link>
             <Link
               href="/nosotros"
-              className="inline-flex min-h-11 items-center justify-center gap-2 border border-shadow/25 bg-transparent px-8 py-3 font-semibold text-shadow transition-colors hover:border-palm hover:text-palm"
+              className="inline-flex min-h-11 items-center justify-center gap-2 border border-shadow/25 bg-transparent px-8 py-3 font-semibold text-shadow transition-colors hover:border-palm hover:text-yerba-700"
             >
               Conocenos
             </Link>
           </div>
 
-          <p className="mt-8 max-w-lg text-sm leading-7 text-shadow/70 sm:mt-12">
-            <span className="font-serif text-xl text-palm">100%</span> Natural
-            · Sin conservantes
-            <span className="mx-3 text-palm/50" aria-hidden="true">
-              ·
-            </span>
-            Origen {brand.region}
-            <span className="mx-3 text-palm/50" aria-hidden="true">
-              ·
-            </span>
-            <Link href="/envios" className="underline-offset-2 hover:underline">
-              Envíos a todo el país
-            </Link>
-            {freeShippingFrom !== null && (
-              <>
-                <span className="mx-3 text-palm/50" aria-hidden="true">
-                  ·
-                </span>
-                Envío gratis +{formatARS(freeShippingFrom)}
-              </>
-            )}
+          {/* Cada dato es un grupo que no se parte y lleva pegado su separador:
+              la línea solo corta después de un "·", nunca dentro de "todo el
+              país" ni de "Origen Córdoba", y nunca empieza con un punto. */}
+          <p className="mt-8 max-w-lg text-sm leading-7 text-shadow/80 sm:mt-12">
+            {trustItems.map(({ key, node }, index) => (
+              <Fragment key={key}>
+                <span className="whitespace-nowrap">
+                  {node}
+                  {index < trustItems.length - 1 && (
+                    <span className="mx-3 text-palm" aria-hidden="true">
+                      ·
+                    </span>
+                  )}
+                </span>{" "}
+              </Fragment>
+            ))}
           </p>
         </div>
       </div>
