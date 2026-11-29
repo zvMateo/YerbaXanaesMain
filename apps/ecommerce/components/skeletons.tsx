@@ -1,13 +1,9 @@
 "use client";
 
-import { motion } from "motion/react";
-
 // Skeleton para tarjeta de producto
 export function ProductCardSkeleton() {
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
+    <div
       className="bg-white rounded-2xl overflow-hidden shadow-sm border border-stone-100"
     >
       {/* Imagen */}
@@ -30,7 +26,7 @@ export function ProductCardSkeleton() {
         {/* Botón */}
         <div className="h-10 bg-stone-200 rounded-full animate-pulse" />
       </div>
-    </motion.div>
+    </div>
   );
 }
 

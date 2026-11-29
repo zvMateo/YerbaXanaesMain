@@ -3,11 +3,18 @@
 import Link from "next/link";
 import { ShoppingCart, Check, Leaf } from "lucide-react";
 import { Product } from "@repo/types";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { motion, useReducedMotion } from "motion/react";
+import {
+  animate,
+  inView,
+  motion,
+  useMotionValue,
+  useReducedMotion,
+} from "motion/react";
 import { useCartStore } from "@/stores/cart-store";
 import { sortVariantsBySize } from "@/lib/variant-order";
+import { formatARS } from "@/lib/format-ars";
 import Image from "next/image";
 
 interface ProductCardProps {
@@ -19,6 +26,29 @@ export function ProductCard({ product, index = 0 }: ProductCardProps) {
   const [isAdding, setIsAdding] = useState(false);
   const { addItem, removeItem, updateQuantity } = useCartStore();
   const reduceMotion = useReducedMotion() === true;
+  const cardRef = useRef<HTMLElement>(null);
+  const y = useMotionValue(0);
+
+  // La card llega visible desde el server (sin opacity ni transform en el HTML).
+  // Después de hidratar, solo las que todavía están debajo del viewport se
+  // corren 16px y suben al entrar; las que ya se ven quedan quietas.
+  useEffect(() => {
+    const card = cardRef.current;
+    if (!card || reduceMotion) return;
+    if (card.getBoundingClientRect().top < window.innerHeight) return;
+    y.set(16);
+    return inView(
+      card,
+      () => {
+        animate(y, 0, {
+          duration: 0.45,
+          delay: (index % 3) * 0.06,
+          ease: [0.22, 1, 0.36, 1],
+        });
+      },
+      { amount: 0.12 },
+    );
+  }, [index, reduceMotion, y]);
 
   const totalStock =
     product.variants?.reduce((acc, variant) => {
@@ -87,18 +117,8 @@ export function ProductCard({ product, index = 0 }: ProductCardProps) {
 
   return (
     <motion.article
-      initial={reduceMotion ? { opacity: 0 } : { opacity: 0, y: 16 }}
-      whileInView={reduceMotion ? { opacity: 1 } : { opacity: 1, y: 0 }}
-      viewport={{ once: true, amount: 0.12 }}
-      transition={
-        reduceMotion
-          ? { duration: 0 }
-          : {
-              duration: 0.45,
-              delay: Math.min(index, 7) * 0.1,
-              ease: [0.22, 1, 0.36, 1],
-            }
-      }
+      ref={cardRef}
+      style={{ y }}
       whileHover={reduceMotion ? undefined : { y: -3 }}
       className="group relative bg-card rounded-2xl border border-border overflow-hidden hover:shadow-xl transition-shadow duration-300"
       data-product-id={product.id}
@@ -186,7 +206,7 @@ export function ProductCard({ product, index = 0 }: ProductCardProps) {
               <span className="text-xs text-muted-foreground">Desde</span>
               <div className="flex items-baseline gap-1">
                 <span className="font-serif text-2xl font-bold text-palm">
-                  ${(minPrice || 0).toLocaleString("es-AR")}
+                  {formatARS(minPrice)}
                 </span>
               </div>
             </div>

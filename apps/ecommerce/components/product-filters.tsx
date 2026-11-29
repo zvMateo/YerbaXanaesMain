@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "motion/react";
 import { Search, SlidersHorizontal, X, ChevronDown } from "lucide-react";
@@ -16,8 +16,11 @@ export function ProductFilters({
   categories,
   totalProducts,
 }: ProductFiltersProps) {
-  const { push } = useRouter();
+  const { replace } = useRouter();
   const searchParams = useSearchParams();
+  // Queries this component wrote to the URL. Their navigations can land after
+  // the user kept typing, so they must not overwrite the local state.
+  const ownQueries = useRef(new Set<string>());
 
   // Agents-Ready: Estado sincronizado con URL para shareable links
   const [search, setSearch] = useState(searchParams.get("search") || "");
@@ -29,6 +32,16 @@ export function ProductFilters({
   );
   const [showFilters, setShowFilters] = useState(false);
 
+  // Navigation from outside this component (e.g. the "Ver todos los productos"
+  // link in the empty state) changes the URL without remounting it: re-sync.
+  useEffect(() => {
+    const current = sortedQuery(searchParams);
+    if (ownQueries.current.delete(current)) return;
+    setSearch(searchParams.get("search") || "");
+    setSelectedCategory(searchParams.get("category") || "");
+    setSortBy(searchParams.get("sortBy") || "createdAt");
+  }, [searchParams]);
+
   // Human-Core: Debounce natural para búsqueda
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -36,20 +49,25 @@ export function ProductFilters({
 
       if (search) params.set("search", search);
       if (selectedCategory) params.set("category", selectedCategory);
-      if (sortBy) params.set("sortBy", sortBy);
+      // createdAt is the API default: keep it out of the URL.
+      if (sortBy && sortBy !== "createdAt") params.set("sortBy", sortBy);
 
-      // Systems-Oriented: URL actualizada sin refresh
-      push(`/productos?${params.toString()}`, { scroll: false });
+      const next = sortedQuery(params);
+      if (next === sortedQuery(new URLSearchParams(window.location.search))) {
+        return;
+      }
+      ownQueries.current.add(next);
+      // replace, not push: refining a filter must not pile up Back entries.
+      replace(next ? `/productos?${next}` : "/productos", { scroll: false });
     }, 300); // 300ms delay feels organic
 
     return () => clearTimeout(timer);
-  }, [search, selectedCategory, sortBy, push]);
+  }, [search, selectedCategory, sortBy, replace]);
 
   const clearFilters = () => {
     setSearch("");
     setSelectedCategory("");
     setSortBy("createdAt");
-    push("/productos", { scroll: false });
   };
 
   const hasActiveFilters = search || selectedCategory;
@@ -226,4 +244,11 @@ export function ProductFilters({
       </div>
     </div>
   );
+}
+
+/** Order-independent query string, so "a=1&b=2" equals "b=2&a=1". */
+function sortedQuery(params: URLSearchParams): string {
+  const copy = new URLSearchParams(params);
+  copy.sort();
+  return copy.toString();
 }

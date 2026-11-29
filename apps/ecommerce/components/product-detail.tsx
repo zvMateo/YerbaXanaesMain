@@ -26,9 +26,20 @@ import Link from "next/link";
 import { useCartStore } from "@/stores/cart-store";
 import { BrandBrick } from "@/components/checkout/brand-brick";
 import { brand } from "@/lib/brand";
+import { formatARS } from "@/lib/format-ars";
+import { useStoreSettings } from "@/hooks/use-store-settings";
 
 interface ProductDetailProps {
   product: Product;
+}
+
+// Umbral de envío gratis desde la configuración de la tienda, la misma que usa
+// el server al cotizar (domicilio o sucursal, subtotal >= umbral). Mientras
+// carga, si falla o si está apagado (<= 0) devuelve null: no se promete nada.
+function useFreeShippingThreshold(): number | null {
+  const { data } = useStoreSettings();
+  const threshold = data?.freeShippingThreshold ?? 0;
+  return threshold > 0 ? threshold : null;
 }
 
 // Human-Core: Galería con zoom orgánico
@@ -197,7 +208,7 @@ function VariantSelector({
             >
               <div className="text-sm font-medium">{variant.name}</div>
               <div className="text-xs opacity-80">
-                ${variant.price.toLocaleString("es-AR")}
+                {formatARS(variant.price)}
               </div>
 
               {/* Stock Indicator - Human-Core: Estado vivo */}
@@ -259,6 +270,7 @@ function AddToCartSection({
   const [quantity, setQuantity] = useState(1);
   const [isAdding, setIsAdding] = useState(false);
   const { addItem, removeItem, updateQuantity } = useCartStore();
+  const freeShippingThreshold = useFreeShippingThreshold();
 
   const handleAddToCart = () => {
     if (variant.stock === 0) {
@@ -291,7 +303,7 @@ function AddToCartSection({
       setTimeout(() => {
         setIsAdding(false);
         toast.success(`${product.name} agregado`, {
-          description: `${variant.name} x${quantity} = $${(variant.price * quantity).toLocaleString("es-AR")}`,
+          description: `${variant.name} x${quantity} = ${formatARS(variant.price * quantity)}`,
           action: {
             label: "Deshacer",
             onClick: () => {
@@ -350,11 +362,11 @@ function AddToCartSection({
             animate={{ opacity: 1, y: 0 }}
             className="font-serif text-3xl font-bold text-yerba-700"
           >
-            ${(variant.price * quantity).toLocaleString("es-AR")}
+            {formatARS(variant.price * quantity)}
           </motion.span>
         </div>
         <div className="text-xs text-stone-500 mt-1">
-          {variant.price.toLocaleString("es-AR")} c/u
+          {formatARS(variant.price)} c/u
         </div>
       </div>
 
@@ -410,17 +422,16 @@ function AddToCartSection({
           Envío a todo el país con Correo Argentino; el costo se cotiza en el
           checkout. Si no hay tarifa, coordinamos por WhatsApp.
         </p>
-        <p>
-          Envío gratis desde $
-          {brand.freeShippingFromArs.toLocaleString("es-AR")}.
-        </p>
+        {freeShippingThreshold !== null && (
+          <p>Envío gratis en compras desde {formatARS(freeShippingThreshold)}.</p>
+        )}
       </div>
 
       <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-cream/95 px-4 py-3 backdrop-blur lg:hidden pb-[max(0.75rem,env(safe-area-inset-bottom))]">
         <div className="mx-auto flex max-w-lg items-center gap-3">
           <div className="min-w-0">
             <p className="font-serif text-xl font-bold text-shadow">
-              ${(variant.price * quantity).toLocaleString("es-AR")}
+              {formatARS(variant.price * quantity)}
             </p>
             <p className="text-xs text-shadow/60">{variant.name}</p>
           </div>
@@ -459,6 +470,7 @@ function ProductTabs({ product }: { product: Product }) {
   const [activeTab, setActiveTab] = useState<
     "description" | "details" | "shipping"
   >("description");
+  const freeShippingThreshold = useFreeShippingThreshold();
 
   const tabs = [
     { id: "description", label: "Descripción" },
@@ -582,17 +594,18 @@ function ProductTabs({ product }: { product: Product }) {
                   </p>
                 </div>
               </div>
-              <div className="flex items-start gap-3">
-                <Truck className="h-5 w-5 text-palm mt-0.5" />
-                <div>
-                  <h4 className="font-medium text-shadow">Envío gratis</h4>
-                  <p className="text-sm mt-1">
-                    En compras desde $
-                    {brand.freeShippingFromArs.toLocaleString("es-AR")} el envío
-                    puede no tener cargo — se confirma en el checkout.
-                  </p>
+              {freeShippingThreshold !== null && (
+                <div className="flex items-start gap-3">
+                  <Truck className="h-5 w-5 text-palm mt-0.5" />
+                  <div>
+                    <h4 className="font-medium text-shadow">Envío gratis</h4>
+                    <p className="text-sm mt-1">
+                      En compras desde {formatARS(freeShippingThreshold)}, el
+                      envío a domicilio o a sucursal no tiene cargo.
+                    </p>
+                  </div>
                 </div>
-              </div>
+              )}
               <Link
                 href="/envios"
                 className="inline-flex min-h-11 items-center font-semibold text-palm"
