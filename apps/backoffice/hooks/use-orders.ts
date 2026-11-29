@@ -4,6 +4,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { useMemo } from "react";
 import { fetchWithAuth } from "@/lib/fetch-with-auth";
+import type { PaymentStatus } from "@/lib/payment-status";
 
 // ============================================
 // TIPOS
@@ -98,6 +99,8 @@ export interface Order {
   items: OrderLineItem[];
   mpPaymentId?: string;
   mpStatus?: string;
+  /** Cobro según Mercado Pago, independiente del estado del pedido. */
+  paymentStatus?: PaymentStatus;
   user?: {
     name?: string;
     email: string;

@@ -48,6 +48,7 @@ import {
 } from "@/hooks/use-orders";
 import { OrdersSkeleton } from "./skeletons";
 import { ConfirmDialog } from "./confirm-dialog";
+import { isPaymentAtRisk, PAYMENT_RISK_COPY } from "@/lib/payment-status";
 import { provinceName } from "@/lib/provinces";
 import { EmptyState, ErrorState } from "./empty-states";
 import {
@@ -233,8 +234,20 @@ const PAYMENT_ALERTS: Record<string, { label: string; className: string }> = {
   },
 };
 
-function PaymentAlert({ mpStatus }: { mpStatus?: string }) {
-  const alert = mpStatus ? PAYMENT_ALERTS[mpStatus] : undefined;
+function PaymentAlert({
+  order,
+}: {
+  order: Pick<Order, "status" | "mpStatus" | "paymentStatus">;
+}) {
+  // Un reclamo o contracargo en MP pesa más que cualquier marca de mpStatus.
+  const risk = isPaymentAtRisk(order)
+    ? PAYMENT_RISK_COPY[order.paymentStatus!]
+    : undefined;
+  const alert = risk
+    ? { label: risk.badge, className: "bg-red-100 text-red-700" }
+    : order.mpStatus
+      ? PAYMENT_ALERTS[order.mpStatus]
+      : undefined;
   if (!alert) return null;
 
   return (
@@ -562,6 +575,10 @@ function OrderActions({
   const isShippingOrder = order.deliveryType === "shipping";
   const hasTracking = !!order.trackingNumber;
   const isImported = !!order.correoImportedAt;
+  const paymentRisk = isPaymentAtRisk(order)
+    ? PAYMENT_RISK_COPY[order.paymentStatus!]
+    : undefined;
+  const alreadyShipped = status === "SHIPPED" || status === "DELIVERED";
 
   const handleCopyTracking = () => {
     if (order.trackingNumber) {
@@ -607,10 +624,48 @@ function OrderActions({
     },
   };
 
-  const pendingCopy = confirmStatus ? confirmCopy[confirmStatus] : undefined;
+  // Con el cobro revertido y el pedido ya enviado, "reembolsar" solo significa
+  // que volvió la mercadería: la plata ya la movió Mercado Pago.
+  const returnCopy = {
+    title: "¿Volvió la mercadería?",
+    description: `Pedido de ${customerLabel}. Las unidades vuelven al inventario. El cobro en Mercado Pago no cambia.`,
+    confirmLabel: "Sumar al stock",
+  };
+  const pendingCopy =
+    paymentRisk && alreadyShipped && confirmStatus === "REFUNDED"
+      ? returnCopy
+      : confirmStatus
+        ? confirmCopy[confirmStatus]
+        : undefined;
 
   return (
     <div className="flex flex-col gap-2">
+      {paymentRisk ? (
+        <div
+          role="alert"
+          className="rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+        >
+          <p className="flex items-center gap-1.5 font-semibold">
+            <ShieldAlert className="h-4 w-4 shrink-0" aria-hidden="true" />
+            {alreadyShipped ? paymentRisk.title : `${paymentRisk.title}: no despachar`}
+          </p>
+          <p className="mt-1 leading-snug">
+            {alreadyShipped
+              ? "El pedido ya salió. Si la mercadería vuelve, sumala al stock."
+              : "Revisá el caso en Mercado Pago antes de preparar o enviar. Si no se despacha, cancelalo: el stock vuelve al inventario."}
+          </p>
+          {alreadyShipped ? (
+            <button
+              type="button"
+              onClick={() => setConfirmStatus("REFUNDED")}
+              className="mt-2 inline-flex min-h-11 items-center justify-center rounded-lg bg-white px-4 py-2 text-sm font-medium text-red-800 ring-1 ring-red-200 hover:bg-red-100"
+            >
+              Devolución recibida
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+
       {/* Botones de estado — el reembolso va abajo, no como CTA principal */}
       <div className="flex flex-wrap items-center gap-2">
         {primaryActions.map((action, idx) => (
@@ -678,7 +733,8 @@ function OrderActions({
       {/* Estado 1: aún no importado → botón "Importar a Correo Argentino" */}
       {isShippingOrder &&
         (status === "PAID" || status === "PROCESSING") &&
-        !isImported && (
+        !isImported &&
+        !paymentRisk && (
           <button
             onClick={() => importShipping.mutate(orderId)}
             disabled={importShipping.isPending}
@@ -796,7 +852,7 @@ function OrderActions({
         </button>
       </div>
 
-      {refundAction ? (
+      {refundAction && !(paymentRisk && alreadyShipped) ? (
         <button
           onClick={() => setConfirmStatus(refundAction.nextStatus)}
           className="inline-flex min-h-11 items-center self-start text-sm text-red-700/90 underline-offset-2 hover:underline"
@@ -892,7 +948,7 @@ function OrderCard({
             </div>
             <div className="flex flex-col items-end gap-1">
               <StatusBadge status={order.status} pickup={pickup} />
-              <PaymentAlert mpStatus={order.mpStatus} />
+              <PaymentAlert order={order} />
             </div>
           </div>
           <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
@@ -1150,7 +1206,7 @@ export function OrdersTable() {
             status={row.original.status}
             pickup={isPickupOrder(row.original)}
           />
-          <PaymentAlert mpStatus={row.original.mpStatus} />
+          <PaymentAlert order={row.original} />
           {row.original.manualOverrideAt && (
             <span
               className="inline-flex items-center gap-1 text-[10px] text-amber-600 font-medium"
@@ -2073,7 +2129,7 @@ function OrderDetailDrawer({
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <StatusBadge status={order.status} pickup={pickup} />
-                    <PaymentAlert mpStatus={order.mpStatus} />
+                    <PaymentAlert order={order} />
                   </div>
                   <span className="text-xs text-stone-500">
                     {new Date(order.createdAt).toLocaleString("es-AR")}
