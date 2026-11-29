@@ -206,6 +206,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(PaymentsService.name);
   private readonly preferenceClient: Preference;
   private cleanupInterval: NodeJS.Timeout | null = null;
+  private cleanupRunning = false;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -232,7 +233,12 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     );
 
     this.cleanupInterval = setInterval(() => {
-      void this.cleanupExpiredPendingOrders();
+      // Una pasada lenta (búsquedas en MP) no se superpone con la siguiente.
+      if (this.cleanupRunning) return;
+      this.cleanupRunning = true;
+      void this.cleanupExpiredPendingOrders().finally(() => {
+        this.cleanupRunning = false;
+      });
     }, intervalMinutes * 60_000);
 
     this.cleanupInterval.unref?.();
@@ -616,12 +622,12 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
           mpPaymentId: lookup.approved.id,
         };
       }
-      if (lookup === undefined || lookup.inProgress) {
+      if (lookup === undefined || lookup.cardInProgress) {
         return {
           orderId: reusable.id,
           status: 'pending' as const,
           detail: PAYMENT_CONFIRMATION_PENDING,
-          mpPaymentId: lookup?.inProgress?.id,
+          mpPaymentId: lookup?.cardInProgress?.id,
         };
       }
     }
@@ -845,8 +851,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         undefined,
         'PAYMENT_REJECTED',
       );
-      if (error instanceof BadRequestException) throw error;
-      throw new InternalServerErrorException('Error interno al procesar pago');
+      throw error;
     }
   }
 
@@ -979,10 +984,14 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       });
     }
 
-    // in_process / pending (ej. revisión antifraude)
+    // in_process / pending (ej. revisión antifraude). mpStatus pisa la marca
+    // payment_confirmation_pending de un intento anterior.
     await this.prisma.order.update({
       where: { id: orderId },
-      data: { mpPaymentId: cardMpPaymentId },
+      data: {
+        mpPaymentId: cardMpPaymentId,
+        ...(paymentDetail ? { mpStatus: paymentDetail } : {}),
+      },
     });
     return {
       orderId,
@@ -1185,6 +1194,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     | {
         approved?: { id: string; amount?: number; statusDetail?: string };
         inProgress?: { id: string };
+        cardInProgress?: { id: string };
       }
     | undefined
   > {
@@ -1202,12 +1212,21 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
           status?: string;
           status_detail?: string;
           transaction_amount?: number;
+          payment_type_id?: string;
         }[];
       };
       const results = body.results ?? [];
       const approved = results.find((p) => p.status === 'approved');
-      const inProgress = results.find((p) =>
+      const live = results.filter((p) =>
         ['in_process', 'pending', 'authorized'].includes(p.status ?? ''),
+      );
+      const inProgress = live[0];
+      // Solo un cobro con tarjeta en revisión puede aprobarse solo después de
+      // un reintento: un ticket de Rapipago pendiente no impide pagar con tarjeta.
+      const cardInProgress = live.find((p) =>
+        ['credit_card', 'debit_card', 'prepaid_card'].includes(
+          p.payment_type_id ?? '',
+        ),
       );
       return {
         ...(approved
@@ -1222,6 +1241,9 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             }
           : {}),
         ...(inProgress ? { inProgress: { id: String(inProgress.id) } } : {}),
+        ...(cardInProgress
+          ? { cardInProgress: { id: String(cardInProgress.id) } }
+          : {}),
       };
     } catch (error) {
       this.logger.warn(
@@ -1329,6 +1351,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     let cancelledPayment = 0;
     let failed = 0;
     let recovered = 0;
+    let lookupFailures = 0;
     let totalStockRestored = 0;
 
     // Procesar cada orden expirada
@@ -1343,7 +1366,20 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         // de cancelarlo y devolver el stock.
         if (isCart && order.paymentProvider === PaymentProvider.MERCADOPAGO) {
           const lookup = await this.lookupMpPaymentsForOrder(order.id);
-          if (lookup === undefined) continue; // sin datos: se reintenta en la próxima pasada
+          if (lookup === undefined) {
+            // Sin datos: se reintenta en la próxima pasada. Si MP no contesta
+            // varias seguidas (caído, token mal), se corta la tanda para no
+            // gastar la pasada esperando timeouts.
+            lookupFailures += 1;
+            if (lookupFailures >= 3) {
+              this.logger.error(
+                'Cleanup: Mercado Pago no responde a la búsqueda de pagos; se corta la tanda',
+              );
+              break;
+            }
+            continue;
+          }
+          lookupFailures = 0;
           if (lookup.approved) {
             await this.applyMercadoPagoStatus({
               order,
