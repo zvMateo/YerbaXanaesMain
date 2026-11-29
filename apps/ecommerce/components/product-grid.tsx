@@ -28,16 +28,16 @@ export function ProductGrid({ products, isLoading }: ProductGridProps) {
         {Array.from({ length: 8 }).map((_, i) => (
           <div
             key={i}
-            className="bg-white rounded-2xl border border-stone-200 overflow-hidden animate-pulse"
+            className="bg-card rounded-2xl border border-border overflow-hidden animate-pulse"
           >
-            <div className="aspect-square bg-stone-200" />
+            <div className="aspect-square bg-muted" />
             <div className="p-5 space-y-3">
-              <div className="h-4 bg-stone-200 rounded w-1/3" />
-              <div className="h-6 bg-stone-200 rounded" />
-              <div className="h-4 bg-stone-200 rounded w-2/3" />
+              <div className="h-4 bg-muted rounded w-1/3" />
+              <div className="h-6 bg-muted rounded" />
+              <div className="h-4 bg-muted rounded w-2/3" />
               <div className="flex justify-between pt-4">
-                <div className="h-8 bg-stone-200 rounded w-24" />
-                <div className="h-10 bg-stone-200 rounded-full w-10" />
+                <div className="h-8 bg-muted rounded w-24" />
+                <div className="h-10 bg-muted rounded-full w-10" />
               </div>
             </div>
           </div>
@@ -49,15 +49,15 @@ export function ProductGrid({ products, isLoading }: ProductGridProps) {
   if (products.length === 0 && isFiltered) {
     return (
       <div className="text-center py-20 animate-in fade-in-0 slide-in-from-bottom-2 duration-300 motion-reduce:animate-none">
-        <div className="inline-flex items-center justify-center w-20 h-20 bg-yerba-50 rounded-full mb-6 border border-yerba-100">
-          <SearchX className="h-10 w-10 text-yerba-600" aria-hidden="true" />
+        <div className="inline-flex items-center justify-center w-20 h-20 bg-card rounded-full mb-6 border border-border">
+          <SearchX className="h-10 w-10 text-palm" aria-hidden="true" />
         </div>
-        <h3 className="font-serif text-xl font-semibold text-stone-900 mb-2 break-words">
+        <h3 className="font-serif text-xl font-semibold text-shadow mb-2 break-words">
           {search
             ? `No encontramos productos para “${search}”`
             : "No hay productos en esta categoría"}
         </h3>
-        <p className="text-stone-500 max-w-md mx-auto mb-6">
+        <p className="text-shadow/75 max-w-md mx-auto mb-6">
           {search
             ? "Revisá cómo lo escribiste o probá con otra palabra."
             : "Probá con otra categoría o mirá el catálogo completo."}
@@ -75,13 +75,13 @@ export function ProductGrid({ products, isLoading }: ProductGridProps) {
   if (products.length === 0) {
     return (
       <div className="text-center py-20 animate-in fade-in-0 slide-in-from-bottom-2 duration-300 motion-reduce:animate-none">
-        <div className="inline-flex items-center justify-center w-20 h-20 bg-yerba-50 rounded-full mb-6 border border-yerba-100">
-          <PackageX className="h-10 w-10 text-yerba-600" />
+        <div className="inline-flex items-center justify-center w-20 h-20 bg-card rounded-full mb-6 border border-border">
+          <PackageX className="h-10 w-10 text-palm" aria-hidden="true" />
         </div>
-        <h3 className="font-serif text-xl font-semibold text-stone-900 mb-2">
+        <h3 className="font-serif text-xl font-semibold text-shadow mb-2">
           Catálogo en preparación
         </h3>
-        <p className="text-stone-500 max-w-md mx-auto mb-6">
+        <p className="text-shadow/75 max-w-md mx-auto mb-6">
           Estamos cargando los productos. Si buscás una yerba o un combo en
           particular, escribinos y te armamos el pedido.
         </p>

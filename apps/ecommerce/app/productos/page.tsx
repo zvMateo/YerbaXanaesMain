@@ -61,6 +61,7 @@ async function ProductContent({
 
       {/* Products Grid */}
       <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <h2 className="sr-only">Listado de productos</h2>
         <ProductGrid products={products} />
       </div>
     </>
@@ -81,13 +82,13 @@ export default async function ProductosPage({
 
       <main className="flex-1 bg-cream">
         {/* Page Header */}
-        <div className="bg-white border-b border-stone-200">
-          <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-8">
-            <h1 className="font-serif text-3xl md:text-4xl font-bold text-stone-900">
-              Nuestros Productos
+        <div className="border-b border-border">
+          <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-8 md:py-10">
+            <h1 className="font-serif text-3xl md:text-4xl font-bold text-shadow">
+              Nuestros productos
             </h1>
-            <p className="text-stone-600 mt-2">
-              Descubre nuestra selección de yerba mate, mates artesanales y
+            <p className="text-shadow/75 mt-2">
+              Descubrí nuestra selección de yerba mate, mates artesanales y
               accesorios premium
             </p>
           </div>
@@ -97,15 +98,9 @@ export default async function ProductosPage({
         <Suspense
           fallback={
             <>
+              <ProductFiltersSkeleton />
               <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-8">
-                <div className="flex flex-col lg:flex-row gap-8">
-                  <aside className="w-full lg:w-64 flex-shrink-0">
-                    <ProductFiltersSkeleton />
-                  </aside>
-                  <div className="flex-1">
-                    <ProductGridSkeleton count={8} />
-                  </div>
-                </div>
+                <ProductGridSkeleton count={6} />
               </div>
             </>
           }
@@ -126,21 +121,21 @@ export async function generateMetadata({ searchParams }: ProductosPageProps) {
 
   if (search) {
     return {
-      title: `Búsqueda: ${search} | YerbaXanaes`,
+      title: `Búsqueda: ${search}`,
       description: `Resultados de búsqueda para "${search}" en YerbaXanaes`,
     };
   }
 
   if (category) {
     return {
-      title: `${category.charAt(0).toUpperCase() + category.slice(1)} | YerbaXanaes`,
-      description: `Explora nuestra selección de ${category} premium`,
+      title: category.charAt(0).toUpperCase() + category.slice(1),
+      description: `Explorá nuestra selección de ${category} premium`,
     };
   }
 
   return {
-    title: "Productos | YerbaXanaes",
+    title: "Productos",
     description:
-      "Descubre nuestra selección de yerba mate, mates artesanales y accesorios premium",
+      "Descubrí nuestra selección de yerba mate, mates artesanales y accesorios premium",
   };
 }
