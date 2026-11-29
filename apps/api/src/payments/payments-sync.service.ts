@@ -15,7 +15,7 @@ import {
 import { fetchWithTimeout } from '../common/fetch-with-timeout';
 import {
   IN_FULFILLMENT,
-  NOTIFY_AT_RISK_STATUSES,
+  LIVE_ORDER_STATUSES,
   PAYMENT_AT_RISK,
   PAYMENT_STATUS_FROM,
   paymentStatusAfterOrderStatus,
@@ -212,8 +212,7 @@ export class PaymentsSyncService implements OnModuleInit, OnModuleDestroy {
           where: { id: orderId },
           select: { status: true },
         });
-        shouldNotify =
-          !!order && NOTIFY_AT_RISK_STATUSES.includes(order.status);
+        shouldNotify = !!order && LIVE_ORDER_STATUSES.includes(order.status);
       } catch (error) {
         this.logger.error(
           `No se pudo releer la orden ${orderId} tras registrar ${next}: se avisa igual`,

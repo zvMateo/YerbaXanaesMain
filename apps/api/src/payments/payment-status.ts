@@ -60,8 +60,11 @@ export function paymentStatusAfterOrderStatus(
     : undefined;
 }
 
-/** Pedidos vivos con mercadería por salir o ya salida: un cobro en riesgo se avisa. */
-export const NOTIFY_AT_RISK_STATUSES: OrderStatus[] = [
+/**
+ * Pedidos vivos: cobrados con mercadería por salir o ya salida. Un cobro en
+ * riesgo sobre ellos se avisa, y son los únicos que cuentan como venta.
+ */
+export const LIVE_ORDER_STATUSES: OrderStatus[] = [
   OrderStatus.PAID,
   ...IN_FULFILLMENT,
 ];
