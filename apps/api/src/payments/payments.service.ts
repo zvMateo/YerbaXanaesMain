@@ -73,6 +73,7 @@ export interface CleanupMetrics {
   cancelledCart: number; // Carritos abandonados (sin mpPaymentId) cancelados
   cancelledPayment: number; // Esperando pago (con mpPaymentId) cancelados
   failed: number; // Intentos fallidos
+  recovered: number; // Carritos que MP había cobrado sin avisar: pasan a PAID
   totalStockRestored: number; // Unidades totales de stock restauradas
   cartAbandonedTtlMinutes: number; // TTL aplicado a carritos abandonados
   pendingPaymentTtlMinutes: number; // TTL aplicado a órdenes esperando pago
@@ -91,14 +92,8 @@ const PAID_LIKE_STATUSES: OrderStatus[] = [
   OrderStatus.DELIVERED,
 ];
 
-/**
- * Timeout (fetchWithTimeout lo convierte en ServiceUnavailableException) o
- * caída de red: la llamada a Mercado Pago pudo haber cobrado igual.
- */
-function isUnknownPaymentOutcome(error: unknown): boolean {
-  if (error instanceof ServiceUnavailableException) return true;
-  return error instanceof TypeError && /fetch failed/i.test(error.message);
-}
+/** mpStatus de una orden cuyo cobro quedó sin respuesta clara de MP. */
+export const PAYMENT_CONFIRMATION_PENDING = 'payment_confirmation_pending';
 
 /** mpStatus de una orden cancelada que igual recibió un pago aprobado. */
 export const APPROVED_NEEDS_REFUND = 'approved_needs_refund';
@@ -541,6 +536,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
             total: true,
             status: true,
             deletedAt: true,
+            mpStatus: true,
             customerEmail: true,
             shippingCost: true,
             items: {
@@ -597,6 +593,37 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       throw new BadRequestException(
         'La orden no corresponde a este comprador.',
       );
+    }
+
+    // El intento anterior sobre esta orden terminó sin respuesta clara de
+    // Mercado Pago. Antes de cobrar de nuevo se consulta si ese cobro existe:
+    // una tarjeta o un monto distinto cambian la clave de idempotencia.
+    if (reusable?.mpStatus === PAYMENT_CONFIRMATION_PENDING) {
+      const lookup = await this.lookupMpPaymentsForOrder(reusable.id);
+      if (lookup?.approved) {
+        await this.applyMercadoPagoStatus({
+          order: reusable,
+          newStatus: OrderStatus.PAID,
+          mpPaymentId: lookup.approved.id,
+          mpRawStatus: lookup.approved.statusDetail,
+          cancelReason: 'approved_payment_found',
+          paidAmount: lookup.approved.amount,
+        });
+        return {
+          orderId: reusable.id,
+          status: 'approved' as const,
+          detail: 'already_paid',
+          mpPaymentId: lookup.approved.id,
+        };
+      }
+      if (lookup === undefined || lookup.inProgress) {
+        return {
+          orderId: reusable.id,
+          status: 'pending' as const,
+          detail: PAYMENT_CONFIRMATION_PENDING,
+          mpPaymentId: lookup?.inProgress?.id,
+        };
+      }
     }
 
     // 2. Cotizar en el server. Ni el transaction_amount ni el shippingCost del
@@ -786,25 +813,32 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       );
       return { orderId: order.id, status: 'pending' };
     } catch (error) {
-      // Timeout o caída de red con Mercado Pago: no se sabe si el cobro entró.
-      // Cancelar acá hacía que el reintento creara otra orden (otra clave de
-      // idempotencia) y cobrara dos veces. La orden queda PENDING: el webhook
-      // o la reconciliación la resuelven, el cleanup la vence si nunca hubo
-      // cobro, y un reintento la reusa con la misma clave de idempotencia.
-      if (isUnknownPaymentOutcome(error)) {
+      // Solo un rechazo explícito (BadRequestException) cancela la orden.
+      // Timeout, caída de red, 5xx, una respuesta cortada o un error nuestro
+      // después del cobro dejan el resultado en duda: cancelar hacía que el
+      // reintento creara otra orden y cobrara dos veces. La orden queda
+      // PENDING y marcada; el webhook, el reintento (que consulta antes de
+      // cobrar) o el cleanup (que busca el pago en MP) la resuelven.
+      if (!(error instanceof BadRequestException)) {
         this.logger.error(
           `Resultado de pago desconocido para la orden ${order.id}: queda PENDING`,
           error,
         );
+        await this.prisma.order
+          .update({
+            where: { id: order.id },
+            data: { mpStatus: PAYMENT_CONFIRMATION_PENDING },
+          })
+          .catch(() => undefined);
         return {
           orderId: order.id,
           status: 'pending' as const,
-          detail: 'payment_confirmation_pending',
+          detail: PAYMENT_CONFIRMATION_PENDING,
           mpPaymentId: undefined,
         };
       }
 
-      // Error con resultado conocido después de crear la orden: revertimos
+      // Rechazo explícito: revertimos
       await this.cancelPendingOrderWithStockRestore(
         order.id,
         'brick_payment_error',
@@ -883,6 +917,14 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       },
       MP_PAYMENT_TIMEOUT_MS,
     );
+
+    // 5xx / 429: Mercado Pago pudo haber creado el pago igual. No es un
+    // rechazo: la orden no se cancela (ver el catch de processBrickPayment).
+    if (response.status >= 500 || response.status === 429) {
+      throw new ServiceUnavailableException(
+        `Mercado Pago respondió ${response.status} al cobrar`,
+      );
+    }
 
     const data = await response.json();
 
@@ -1008,6 +1050,14 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       MP_PAYMENT_TIMEOUT_MS,
     );
 
+    // 5xx / 429: Mercado Pago pudo haber creado el pago igual. No es un
+    // rechazo: la orden no se cancela (ver el catch de processBrickPayment).
+    if (response.status >= 500 || response.status === 429) {
+      throw new ServiceUnavailableException(
+        `Mercado Pago respondió ${response.status} al cobrar`,
+      );
+    }
+
     const data = await response.json();
 
     if (!response.ok) {
@@ -1067,6 +1117,14 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       MP_PAYMENT_TIMEOUT_MS,
     );
 
+    // 5xx / 429: Mercado Pago pudo haber creado el pago igual. No es un
+    // rechazo: la orden no se cancela (ver el catch de processBrickPayment).
+    if (response.status >= 500 || response.status === 429) {
+      throw new ServiceUnavailableException(
+        `Mercado Pago respondió ${response.status} al cobrar`,
+      );
+    }
+
     const data = await response.json();
 
     if (!response.ok) {
@@ -1115,6 +1173,62 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       detail: data.status_detail,
       mpPaymentId,
     };
+  }
+
+  /**
+   * Pagos que Mercado Pago tiene para una orden (external_reference = id de la
+   * orden). Red de seguridad para cuando el webhook no llegó o la respuesta
+   * del cobro se cortó. `undefined` si no se pudo consultar: con eso no se
+   * decide nada (ni cancelar ni volver a cobrar).
+   */
+  private async lookupMpPaymentsForOrder(orderId: string): Promise<
+    | {
+        approved?: { id: string; amount?: number; statusDetail?: string };
+        inProgress?: { id: string };
+      }
+    | undefined
+  > {
+    try {
+      const accessToken = this.config.get<string>('MP_ACCESS_TOKEN');
+      const response = await fetchWithTimeout(
+        `https://api.mercadopago.com/v1/payments/search?external_reference=${encodeURIComponent(orderId)}&sort=date_created&criteria=desc`,
+        { headers: { Authorization: `Bearer ${accessToken}` } },
+        MP_LOOKUP_TIMEOUT_MS,
+      );
+      if (!response.ok) return undefined;
+      const body = (await response.json()) as {
+        results?: {
+          id: number | string;
+          status?: string;
+          status_detail?: string;
+          transaction_amount?: number;
+        }[];
+      };
+      const results = body.results ?? [];
+      const approved = results.find((p) => p.status === 'approved');
+      const inProgress = results.find((p) =>
+        ['in_process', 'pending', 'authorized'].includes(p.status ?? ''),
+      );
+      return {
+        ...(approved
+          ? {
+              approved: {
+                id: String(approved.id),
+                amount: Number.isFinite(Number(approved.transaction_amount))
+                  ? Number(approved.transaction_amount)
+                  : undefined,
+                statusDetail: approved.status_detail,
+              },
+            }
+          : {}),
+        ...(inProgress ? { inProgress: { id: String(inProgress.id) } } : {}),
+      };
+    } catch (error) {
+      this.logger.warn(
+        `No se pudo consultar los pagos de la orden ${orderId} en MP: ${error instanceof Error ? error.message : String(error)}`,
+      );
+      return undefined;
+    }
   }
 
   async cleanupExpiredPendingOrders(ttlMinuteOverride?: number): Promise<{
@@ -1197,7 +1311,15 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
           },
         ],
       },
-      select: { id: true, items: true, mpPaymentId: true },
+      select: {
+        id: true,
+        items: true,
+        mpPaymentId: true,
+        paymentProvider: true,
+        status: true,
+        total: true,
+        mpStatus: true,
+      },
       orderBy: { createdAt: 'asc' },
       take: 200,
     });
@@ -1206,6 +1328,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
     let cancelledCart = 0;
     let cancelledPayment = 0;
     let failed = 0;
+    let recovered = 0;
     let totalStockRestored = 0;
 
     // Procesar cada orden expirada
@@ -1215,6 +1338,34 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         ? 'expired_cart_abandoned'
         : 'expired_pending_payment_timeout';
       try {
+        // Un carrito de MP sin mpPaymentId pudo haberse cobrado igual (webhook
+        // perdido, respuesta del cobro cortada). Se busca el pago en MP antes
+        // de cancelarlo y devolver el stock.
+        if (isCart && order.paymentProvider === PaymentProvider.MERCADOPAGO) {
+          const lookup = await this.lookupMpPaymentsForOrder(order.id);
+          if (lookup === undefined) continue; // sin datos: se reintenta en la próxima pasada
+          if (lookup.approved) {
+            await this.applyMercadoPagoStatus({
+              order,
+              newStatus: OrderStatus.PAID,
+              mpPaymentId: lookup.approved.id,
+              mpRawStatus: lookup.approved.statusDetail,
+              cancelReason: 'approved_payment_found',
+              paidAmount: lookup.approved.amount,
+            });
+            recovered += 1;
+            continue;
+          }
+          if (lookup.inProgress) {
+            // Pago en curso: pasa al plazo largo de "esperando pago".
+            await this.prisma.order.update({
+              where: { id: order.id },
+              data: { mpPaymentId: lookup.inProgress.id },
+            });
+            continue;
+          }
+        }
+
         const wasCancelled = await this.cancelPendingOrderWithStockRestore(
           order.id,
           reason,
@@ -1246,6 +1397,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       cancelledCart,
       cancelledPayment,
       failed,
+      recovered,
       totalStockRestored,
       cartAbandonedTtlMinutes: cartAbandonedTtl,
       pendingPaymentTtlMinutes: pendingPaymentTtl,

@@ -873,6 +873,72 @@ describe('PaymentsService - Integration Tests', () => {
   });
 
   describe('Cleanup - Automatic Expiration', () => {
+    describe('red de seguridad: pago aprobado sin webhook', () => {
+      const mpCart = {
+        id: 'order-lost-webhook',
+        status: OrderStatus.PENDING,
+        total: 15000,
+        mpStatus: null,
+        mpPaymentId: null,
+        paymentProvider: 'MERCADOPAGO',
+        items: [{ variantId: 'var-1', quantity: 1 }],
+      };
+
+      it('recupera como PAID un carrito cuyo pago aprobado encuentra en MP', async () => {
+        jest
+          .spyOn(prismaService.order, 'findMany')
+          .mockResolvedValueOnce([mpCart] as any);
+        (global.fetch as jest.Mock).mockResolvedValue({
+          ok: true,
+          json: async () => ({
+            results: [
+              {
+                id: 991,
+                status: 'approved',
+                status_detail: 'accredited',
+                transaction_amount: 15000,
+              },
+            ],
+          }),
+        });
+        const cancelSpy = jest.spyOn(
+          service,
+          'cancelPendingOrderWithStockRestore',
+        );
+
+        await service.cleanupExpiredPendingOrders();
+
+        expect(cancelSpy).not.toHaveBeenCalled();
+        expect(
+          paymentsSyncService.updateOrderStatusWithAudit,
+        ).toHaveBeenCalledWith(
+          expect.objectContaining({
+            orderId: 'order-lost-webhook',
+            newStatus: OrderStatus.PAID,
+            mpPaymentId: '991',
+          }),
+        );
+      });
+
+      it('no cancela el carrito si no pudo consultar a MP', async () => {
+        jest
+          .spyOn(prismaService.order, 'findMany')
+          .mockResolvedValueOnce([mpCart] as any);
+        (global.fetch as jest.Mock).mockResolvedValue({
+          ok: false,
+          status: 503,
+        });
+        const cancelSpy = jest.spyOn(
+          service,
+          'cancelPendingOrderWithStockRestore',
+        );
+
+        await service.cleanupExpiredPendingOrders();
+
+        expect(cancelSpy).not.toHaveBeenCalled();
+      });
+    });
+
     it('debería encontrar y cancelar órdenes PENDING expiradas', async () => {
       const expiredOrderId = 'order-expired-1';
 
@@ -1630,6 +1696,54 @@ describe('PaymentsService - Integration Tests', () => {
         expect.objectContaining({ orderId: 'order-1', status: 'pending' }),
       );
       expect(cancelSpy).not.toHaveBeenCalled();
+    });
+
+    it('deja la orden PENDING si Mercado Pago responde 5xx', async () => {
+      const cancelSpy = jest
+        .spyOn(service, 'cancelPendingOrderWithStockRestore')
+        .mockResolvedValue(true);
+      (global.fetch as jest.Mock).mockResolvedValue({
+        ok: false,
+        status: 502,
+        json: async () => {
+          throw new SyntaxError('Unexpected token < in JSON');
+        },
+      });
+
+      const result = await service.processBrickPayment(tamperedDto() as never);
+
+      expect(result).toEqual(expect.objectContaining({ status: 'pending' }));
+      expect(cancelSpy).not.toHaveBeenCalled();
+    });
+
+    it('antes de reintentar una orden en duda consulta MP y no cobra si ya hay pago', async () => {
+      (prismaService.order.findUnique as jest.Mock).mockResolvedValue({
+        ...persistedOrder,
+        mpStatus: 'payment_confirmation_pending',
+      });
+      (global.fetch as jest.Mock).mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          results: [
+            {
+              id: 992,
+              status: 'approved',
+              status_detail: 'accredited',
+              transaction_amount: 109000,
+            },
+          ],
+        }),
+      });
+
+      const result = await service.processBrickPayment(tamperedDto() as never);
+
+      expect(result).toEqual(expect.objectContaining({ status: 'approved' }));
+      expect(
+        (global.fetch as jest.Mock).mock.calls.some(
+          (c) =>
+            String(c[0]).endsWith('/v1/payments') && c[1]?.method === 'POST',
+        ),
+      ).toBe(false);
     });
 
     it('no vuelve a cobrar si la orden del reintento ya está pagada', async () => {

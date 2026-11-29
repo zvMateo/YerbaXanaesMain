@@ -226,6 +226,11 @@ const PAYMENT_ALERTS: Record<string, { label: string; className: string }> = {
     label: "Cobro incompleto",
     className: "bg-amber-100 text-amber-800",
   },
+  // Mercado Pago no respondió al cobrar: no despachar hasta que se confirme.
+  payment_confirmation_pending: {
+    label: "Cobro sin confirmar",
+    className: "bg-amber-100 text-amber-800",
+  },
 };
 
 function PaymentAlert({ mpStatus }: { mpStatus?: string }) {
