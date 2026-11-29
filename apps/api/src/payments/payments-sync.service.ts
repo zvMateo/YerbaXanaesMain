@@ -275,6 +275,7 @@ export class PaymentsSyncService implements OnModuleInit, OnModuleDestroy {
           deletedAt: true,
           stockReleasedAt: true,
           paymentStatus: true,
+          paymentProvider: true,
           items: { select: { variantId: true, quantity: true } },
         },
       });
@@ -329,6 +330,7 @@ export class PaymentsSyncService implements OnModuleInit, OnModuleDestroy {
       const nextPaymentStatus = paymentStatusAfterOrderStatus(
         params.newStatus,
         order.paymentStatus,
+        order.paymentProvider,
       );
       await tx.order.update({
         where: { id: params.orderId },

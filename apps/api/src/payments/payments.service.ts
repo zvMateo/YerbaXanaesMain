@@ -29,6 +29,7 @@ import { CouponsService } from '../coupons/coupons.service';
 import { PaymentsSyncService } from './payments-sync.service';
 import {
   IN_FULFILLMENT,
+  PAYMENT_AT_RISK,
   paymentStatusAfterOrderStatus,
 } from './payment-status';
 import { ShippingService } from '../shipping/shipping.service';
@@ -104,6 +105,14 @@ export const PAYMENT_CONFIRMATION_PENDING = 'payment_confirmation_pending';
 export const APPROVED_NEEDS_REFUND = 'approved_needs_refund';
 /** mpStatus de una orden pagada por menos que su total. */
 export const AMOUNT_MISMATCH = 'amount_mismatch';
+
+/** Un aviso de MP que devuelve o retiene plata ya cobrada. */
+const isReversal = (
+  newStatus: OrderStatus | null,
+  paymentStatus: PaymentStatus | null,
+) =>
+  newStatus === OrderStatus.REFUNDED ||
+  (!!paymentStatus && PAYMENT_AT_RISK.includes(paymentStatus));
 
 /** Estados terminales sin cobro sobre los que puede llegar un pago tardío. */
 const isCancelledLike = (status: OrderStatus) =>
@@ -1697,6 +1706,16 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
           return { status: 'ok' };
         }
 
+        if (
+          isReversal(newStatus, paymentStatus) &&
+          (await this.isReversalOfOtherPayment(existing, String(mpPayment.id)))
+        ) {
+          this.logger.warn(
+            `Reversión del pago ${mpPayment.id} ignorada: la orden ${extRef} sigue cubierta por otro pago aprobado`,
+          );
+          return { status: 'ok' };
+        }
+
         if (newStatus) {
           const paidAmount = Number(mpPayment.transaction_amount);
 
@@ -1791,6 +1810,19 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
           return { status: 'ok' };
         }
 
+        if (
+          isReversal(newStatus, paymentStatus) &&
+          (await this.isReversalOfOtherPayment(
+            existing,
+            webhookMpPaymentId ? String(webhookMpPaymentId) : undefined,
+          ))
+        ) {
+          this.logger.warn(
+            `Reversión de la order MP ${dataIdUrl} ignorada: la orden ${extRef} sigue cubierta por otro pago aprobado`,
+          );
+          return { status: 'ok' };
+        }
+
         if (newStatus) {
           await this.applyMercadoPagoStatus({
             order: existing,
@@ -1833,6 +1865,36 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         PaymentStatus.PAID,
       );
     }
+  }
+
+  /**
+   * Un reembolso, reclamo o contracargo de un pago que no es el registrado en
+   * la orden puede ser de un cobro duplicado (dos intentos aprobados). Si a la
+   * orden le queda otro pago aprobado en MP, la reversión no es suya: antes
+   * cerraba el pedido bueno, devolvía el stock y lo marcaba "no despachar".
+   * Sin poder consultar se pide el reintento a MP en vez de decidir a ciegas.
+   * Los ids distintos también pueden ser el mismo pago visto por la Orders API
+   * (PAY...) y la Payments API (numérico): la búsqueda lo resuelve, porque ese
+   * pago ya no figura como aprobado.
+   */
+  private async isReversalOfOtherPayment(
+    order: { id: string; mpPaymentId?: string | null },
+    eventPaymentId: string | undefined,
+  ): Promise<boolean> {
+    if (
+      !order.mpPaymentId ||
+      !eventPaymentId ||
+      order.mpPaymentId === eventPaymentId
+    ) {
+      return false;
+    }
+    const lookup = await this.lookupMpPaymentsForOrder(order.id);
+    if (lookup === undefined) {
+      throw new ServiceUnavailableException(
+        `No se pudo confirmar qué pago de la orden ${order.id} se revirtió`,
+      );
+    }
+    return !!lookup.approved && lookup.approved.id !== eventPaymentId;
   }
 
   /**
@@ -2017,6 +2079,7 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         const nextPaymentStatus = paymentStatusAfterOrderStatus(
           OrderStatus.PAID,
           order.paymentStatus,
+          PaymentProvider.MERCADOPAGO,
         );
         await tx.order.update({
           where: { id: orderId },
