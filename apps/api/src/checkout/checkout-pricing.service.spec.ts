@@ -126,6 +126,23 @@ describe('CheckoutPricingService', () => {
     expect(quote.shippingCost).toBe(1500);
   });
 
+  it('rechaza un producto despublicado que quedó en un carrito viejo', async () => {
+    prisma.productVariant.findMany.mockResolvedValue([
+      {
+        id: 'var-1',
+        price: 10000,
+        product: { name: 'Yerba discontinuada', isActive: false },
+      },
+    ]);
+
+    await expect(
+      service.quote({
+        orderItems: [{ variantId: 'var-1', quantity: 1 }],
+        deliveryType: 'pickup',
+      }),
+    ).rejects.toThrow(BadRequestException);
+  });
+
   it('retiro en local no cotiza envio', async () => {
     const quote = await service.quote({
       orderItems: [{ variantId: 'var-1', quantity: 1 }],

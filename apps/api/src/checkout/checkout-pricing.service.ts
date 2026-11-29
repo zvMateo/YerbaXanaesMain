@@ -1,4 +1,9 @@
-import { Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CouponsService } from '../coupons/coupons.service';
 import { ShippingService } from '../shipping/shipping.service';
@@ -162,7 +167,7 @@ export class CheckoutPricingService {
       select: {
         id: true,
         price: true,
-        product: { select: { name: true } },
+        product: { select: { name: true, isActive: true } },
       },
     });
 
@@ -170,6 +175,12 @@ export class CheckoutPricingService {
       const variant = variants.find((v) => v.id === item.variantId);
       if (!variant) {
         throw new NotFoundException(`Variante ${item.variantId} no encontrada`);
+      }
+      // Un carrito guardado puede traer un producto que la dueña despublicó.
+      if (variant.product.isActive === false) {
+        throw new BadRequestException(
+          `"${variant.product.name}" ya no está disponible. Sacalo del carrito para continuar.`,
+        );
       }
       const unitPrice = Number(variant.price);
       return {
