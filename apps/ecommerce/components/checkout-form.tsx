@@ -219,6 +219,8 @@ export function CheckoutForm() {
   const watchedCouponCode = watch("couponCode");
   const deliveryKey = deliveryFingerprint(
     watch([
+      // The order belongs to this email (the server checks it on payment).
+      "customerEmail",
       "deliveryType",
       "shippingDeliveryType",
       "zipCode",
@@ -235,8 +237,12 @@ export function CheckoutForm() {
   // volvió y cambió la entrega, esa orden ya no coincide: el pago se rechazaba
   // con "Recargá la página" y recargar traía la misma orden. Sin coincidencia
   // no se reusa y brick-init crea una nueva; la vieja vence sola.
+  // A record saved before this check existed has no key: trust it rather than
+  // cancel an order that may be about to be paid.
   const activeOrderId =
-    brickOrderId && brickDeliveryKey === deliveryKey ? brickOrderId : null;
+    brickOrderId && (brickDeliveryKey === null || brickDeliveryKey === deliveryKey)
+      ? brickOrderId
+      : null;
   const activePreferenceId = activeOrderId ? brickPreferenceId : null;
 
   const quote = useCheckoutQuote(
