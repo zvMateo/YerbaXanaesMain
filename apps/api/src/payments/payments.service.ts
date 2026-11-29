@@ -2143,7 +2143,12 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
         return false;
       }
 
-      await this.reservation.release(tx, orderId, reason);
+      const released = await this.reservation.release(tx, orderId, reason);
+      // Nunca se cobró: el uso del cupón vuelve a estar disponible. Va atado a
+      // la primera liberación del stock para no devolverlo dos veces.
+      if (released) {
+        await this.coupons.releaseForOrder(tx, orderId);
+      }
 
       await tx.order.update({
         where: { id: orderId },

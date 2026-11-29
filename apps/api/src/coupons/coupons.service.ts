@@ -104,7 +104,9 @@ export class CouponsService {
 
   /**
    * Called inside a transaction after the order is created.
-   * Records the discount and increments currentUses.
+   * Counts the use and records the discount. The count and the maxUses check
+   * are one conditional UPDATE: validate() reads outside any lock, so two
+   * buyers could otherwise both take the last use.
    */
   async applyToOrder(
     tx: Prisma.TransactionClient,
@@ -112,12 +114,33 @@ export class CouponsService {
     couponId: string,
     discountAmount: number,
   ) {
+    const counted = await tx.$executeRaw`
+      UPDATE "Coupon"
+      SET "currentUses" = "currentUses" + 1
+      WHERE id = ${couponId}
+        AND ("maxUses" IS NULL OR "currentUses" < "maxUses")
+    `;
+    if (counted === 0) {
+      throw new BadRequestException('El cupón ha alcanzado su límite de usos');
+    }
     await tx.orderDiscount.create({
       data: { orderId, couponId, discountAmount },
     });
-    await tx.coupon.update({
-      where: { id: couponId },
-      data: { currentUses: { increment: 1 } },
+  }
+
+  /**
+   * Gives back the coupon use of an order cancelled before being paid
+   * (abandoned cart, rejected card), so the buyer can use it again.
+   */
+  async releaseForOrder(tx: Prisma.TransactionClient, orderId: string) {
+    const discount = await tx.orderDiscount.findUnique({
+      where: { orderId },
+      select: { couponId: true },
+    });
+    if (!discount) return;
+    await tx.coupon.updateMany({
+      where: { id: discount.couponId, currentUses: { gt: 0 } },
+      data: { currentUses: { decrement: 1 } },
     });
   }
 }

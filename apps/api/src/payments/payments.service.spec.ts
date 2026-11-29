@@ -93,6 +93,7 @@ describe('PaymentsService - Integration Tests', () => {
           useValue: {
             validate: jest.fn(),
             applyToOrder: jest.fn(),
+            releaseForOrder: jest.fn(),
           },
         },
         {
@@ -883,7 +884,8 @@ describe('PaymentsService - Integration Tests', () => {
         'replaced_by_new_checkout',
         undefined,
         'CLEANUP_TIMEOUT',
-      );      cancelSpy.mockRestore();
+      );
+      cancelSpy.mockRestore();
     });
 
     it('no toca la orden de otro comprador', async () => {
@@ -934,6 +936,48 @@ describe('PaymentsService - Integration Tests', () => {
   });
 
   describe('Cleanup - Automatic Expiration', () => {
+    it('devuelve el uso del cupón al cancelar un carrito nunca cobrado', async () => {
+      const tx = {
+        $queryRaw: jest.fn().mockResolvedValue(null),
+        order: {
+          findUnique: jest.fn().mockResolvedValue({
+            id: 'order-coupon',
+            status: OrderStatus.PENDING,
+            deletedAt: null,
+            manualOverrideAt: null,
+            stockReleasedAt: null,
+            items: [{ variantId: 'var-1', quantity: 1 }],
+          }),
+          update: jest.fn().mockResolvedValue({}),
+        },
+        productVariant: {
+          findUnique: jest.fn().mockResolvedValue({
+            id: 'var-1',
+            stock: 5,
+            ingredients: [],
+          }),
+          update: jest.fn().mockResolvedValue({}),
+        },
+        inventoryItem: { update: jest.fn().mockResolvedValue({}) },
+        orderStateChange: { create: jest.fn().mockResolvedValue({}) },
+      };
+      jest
+        .spyOn(prismaService, '$transaction')
+        .mockImplementation(async (fn: any) => fn(tx));
+      const coupons = (service as any).coupons as {
+        releaseForOrder: jest.Mock;
+      };
+
+      await service.cancelPendingOrderWithStockRestore(
+        'order-coupon',
+        'expired_cart_abandoned',
+        undefined,
+        'CLEANUP_TIMEOUT',
+      );
+
+      expect(coupons.releaseForOrder).toHaveBeenCalledWith(tx, 'order-coupon');
+    });
+
     describe('red de seguridad: pago aprobado sin webhook', () => {
       const mpCart = {
         id: 'order-lost-webhook',
