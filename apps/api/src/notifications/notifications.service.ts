@@ -1,4 +1,8 @@
-import { Injectable, Logger } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { OrderStatus, PaymentStatus } from '@prisma/client';
 import * as nodemailer from 'nodemailer';
@@ -25,6 +29,20 @@ const PAYMENT_AT_RISK_COPY: Partial<
       'El comprador desconoció el pago ante su tarjeta. Revisá en Mercado Pago cómo se resolvió.',
   },
 };
+
+/** Lo que el comprador cargó en el botón de arrepentimiento, más el código. */
+export interface WithdrawalRequestNotice {
+  code: string;
+  fullName: string;
+  email: string;
+  phone?: string;
+  orderNumber: string;
+  reason?: string;
+  requestedAt: Date;
+}
+
+const WITHDRAWAL_RIGHT_SUMMARY =
+  'El derecho de arrepentimiento te permite revocar la compra dentro de los 10 días corridos desde que recibiste el producto (Ley 24.240, art. 34).';
 
 /**
  * Notificaciones de pedido (email).
@@ -199,6 +217,102 @@ export class NotificationsService {
     }
   }
 
+  /**
+   * Avisa a la dueña de una solicitud de arrepentimiento. A diferencia de los
+   * avisos de pedido NO es fail-open: si el email no sale, lanza, para que
+   * quien llama le diga al comprador que la solicitud no quedó registrada.
+   */
+  async notifyWithdrawalRequest(
+    notice: WithdrawalRequestNotice,
+  ): Promise<void> {
+    const ownerEmail = await this.resolveOwnerEmail();
+    if (!ownerEmail) {
+      throw new ServiceUnavailableException(
+        'ORDER_NOTIFY_EMAIL / notificationEmail no configurado',
+      );
+    }
+
+    // 24 h: in es-AR the 12 h default omits "p. m." and 15:44 reads as 03:44.
+    const requestedAt = notice.requestedAt.toLocaleString('es-AR', {
+      timeZone: 'America/Argentina/Buenos_Aires',
+      hourCycle: 'h23',
+    });
+    const fields: Array<[string, string]> = [
+      ['Código', notice.code],
+      ['Recibida', `${requestedAt} (hora de Argentina)`],
+      ['Pedido', notice.orderNumber],
+      ['Nombre', notice.fullName],
+      ['Email', notice.email],
+      ['Teléfono', notice.phone || '—'],
+      ['Motivo', notice.reason || '—'],
+    ];
+    const nextStep =
+      'Contactá al comprador para coordinar la devolución. El plazo es de 10 días corridos desde que recibió el producto (Ley 24.240, art. 34).';
+
+    await this.sendEmail(
+      {
+        to: ownerEmail,
+        subject: `[YerbaXanaes] Solicitud de arrepentimiento ${notice.code}`,
+        text: [
+          'Nueva solicitud de arrepentimiento (botón de arrepentimiento)',
+          '',
+          ...fields.map(([label, value]) => `${label}: ${value}`),
+          '',
+          nextStep,
+        ].join('\n'),
+        html: `
+      <div style="font-family:system-ui,sans-serif;max-width:560px;margin:0 auto;color:#1c1917">
+        <h1 style="color:#b91c1c;font-size:20px">Solicitud de arrepentimiento</h1>
+        <p style="white-space:pre-line">${fields
+          .map(
+            ([label, value]) =>
+              `<strong>${label}:</strong> ${escapeHtml(value)}`,
+          )
+          .join('<br/>')}</p>
+        <p style="font-weight:600">${nextStep}</p>
+      </div>`,
+      },
+      { requireProvider: true },
+    );
+  }
+
+  /**
+   * Confirma al comprador que recibimos su solicitud de arrepentimiento.
+   * Lanza si el email no sale; quien llama decide qué hacer.
+   */
+  async confirmWithdrawalRequest(
+    notice: WithdrawalRequestNotice,
+  ): Promise<void> {
+    const contact = 'Te vamos a contactar para coordinar los próximos pasos.';
+
+    await this.sendEmail({
+      to: notice.email,
+      subject: `Recibimos tu solicitud de arrepentimiento ${notice.code} — YerbaXanaes`,
+      text: [
+        `¡Hola ${notice.fullName}!`,
+        '',
+        'Recibimos tu solicitud de arrepentimiento.',
+        `Código de solicitud: ${notice.code}`,
+        `Pedido: ${notice.orderNumber}`,
+        '',
+        WITHDRAWAL_RIGHT_SUMMARY,
+        contact,
+        '',
+        'YerbaXanaes',
+      ].join('\n'),
+      html: `
+      <div style="font-family:system-ui,sans-serif;max-width:560px;margin:0 auto;color:#1c1917">
+        <h1 style="color:#4a7c3d;font-size:22px">Recibimos tu solicitud de arrepentimiento</h1>
+        <p>Hola ${escapeHtml(notice.fullName)},</p>
+        <p>Tu código de solicitud es <strong>${escapeHtml(notice.code)}</strong>.<br/>
+        <strong>Pedido:</strong> ${escapeHtml(notice.orderNumber)}</p>
+        <p>${WITHDRAWAL_RIGHT_SUMMARY}</p>
+        <p>${contact}</p>
+        <p style="color:#57534e;font-size:14px">YerbaXanaes</p>
+      </div>`,
+    });
+  }
+
   private async resolveOwnerEmail(): Promise<string | null> {
     const fromEnv = this.config.get<string>('ORDER_NOTIFY_EMAIL')?.trim();
     if (fromEnv) return fromEnv;
@@ -216,12 +330,19 @@ export class NotificationsService {
     }
   }
 
-  private async sendEmail(params: {
-    to: string;
-    subject: string;
-    text: string;
-    html: string;
-  }): Promise<void> {
+  /**
+   * `requireProvider`: sin proveedor configurado, lanza en vez de solo
+   * loguear. Para los avisos que no se pueden perder en silencio.
+   */
+  private async sendEmail(
+    params: {
+      to: string;
+      subject: string;
+      text: string;
+      html: string;
+    },
+    { requireProvider = false }: { requireProvider?: boolean } = {},
+  ): Promise<void> {
     const from = this.resolveFromAddress();
 
     // 1) Resend (cuando migren de Gmail)
@@ -238,6 +359,11 @@ export class NotificationsService {
     }
 
     // 3) Dev / sin proveedor
+    if (requireProvider) {
+      throw new ServiceUnavailableException(
+        'Sin proveedor de email: configurá SMTP o RESEND_API_KEY',
+      );
+    }
     this.logger.log({
       event: 'email_skipped_no_provider',
       to: params.to,
