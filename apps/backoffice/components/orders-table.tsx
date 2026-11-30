@@ -48,7 +48,11 @@ import {
 } from "@/hooks/use-orders";
 import { OrdersSkeleton } from "./skeletons";
 import { ConfirmDialog } from "./confirm-dialog";
-import { isPaymentAtRisk, PAYMENT_RISK_COPY } from "@/lib/payment-status";
+import {
+  isPaymentAtRisk,
+  needsMpRefund,
+  PAYMENT_RISK_COPY,
+} from "@/lib/payment-status";
 import { provinceName } from "@/lib/provinces";
 import { EmptyState, ErrorState } from "./empty-states";
 import {
@@ -237,7 +241,7 @@ const PAYMENT_ALERTS: Record<string, { label: string; className: string }> = {
 function PaymentAlert({
   order,
 }: {
-  order: Pick<Order, "status" | "mpStatus" | "paymentStatus">;
+  order: Pick<Order, "status" | "mpStatus" | "paymentStatus" | "paymentProvider">;
 }) {
   // Un reclamo o contracargo en MP pesa más que cualquier marca de mpStatus.
   const risk = isPaymentAtRisk(order)
@@ -245,9 +249,13 @@ function PaymentAlert({
     : undefined;
   const alert = risk
     ? { label: risk.badge, className: "bg-red-100 text-red-700" }
-    : order.mpStatus
-      ? PAYMENT_ALERTS[order.mpStatus]
-      : undefined;
+    : needsMpRefund(order)
+      ? // Cancelado o reembolsado en el panel con la plata todavía en MP: se
+        // va solo cuando Mercado Pago avisa el reembolso.
+        PAYMENT_ALERTS.approved_needs_refund
+      : order.mpStatus
+        ? PAYMENT_ALERTS[order.mpStatus]
+        : undefined;
   if (!alert) return null;
 
   return (
@@ -606,6 +614,14 @@ function OrderActions({
     "cliente sin nombre";
 
   // Los dos estados que liberan stock piden confirmación con nombre y monto.
+  // El panel no devuelve plata: si el pedido está cobrado, la confirmación
+  // dice dónde se hace la devolución.
+  const moneyNote =
+    order.paymentProvider === "MERCADOPAGO" && order.paymentStatus === "PAID"
+      ? ` Esto no devuelve el dinero: reembolsalo desde tu cuenta de Mercado Pago${order.mpPaymentId ? ` (pago n.º ${order.mpPaymentId})` : ""}. Hasta que lo hagas, el pedido queda marcado "Cobrada: reembolsar".`
+      : order.paymentStatus === "PAID"
+        ? " Si ya cobraste, la devolución del dinero se hace por fuera del panel."
+        : "";
   const confirmCopy: Partial<
     Record<
       OrderStatus,
@@ -614,12 +630,12 @@ function OrderActions({
   > = {
     CANCELLED: {
       title: "¿Cancelar este pedido?",
-      description: `Pedido de ${customerLabel} por ${money(order.total)}. El stock vuelve al inventario.`,
+      description: `Pedido de ${customerLabel} por ${money(order.total)}. El stock vuelve al inventario.${moneyNote}`,
       confirmLabel: "Cancelar pedido",
     },
     REFUNDED: {
       title: "¿Marcar como reembolsado?",
-      description: `Pedido de ${customerLabel} por ${money(order.total)}. El stock vuelve al inventario. La devolución del dinero al cliente se hace por fuera del panel.`,
+      description: `Pedido de ${customerLabel} por ${money(order.total)}. El stock vuelve al inventario.${moneyNote || " La devolución del dinero al cliente se hace por fuera del panel."}`,
       confirmLabel: "Marcar reembolsado",
     },
   };
@@ -1369,7 +1385,7 @@ export function OrdersTable() {
             }
             description={
               bulkStatus === "CANCELLED"
-                ? "El stock de cada pedido vuelve al inventario."
+                ? "El stock de cada pedido vuelve al inventario. Cancelar no devuelve dinero: los cobrados por Mercado Pago quedan marcados \"Cobrada: reembolsar\" hasta que los reembolses desde Mercado Pago."
                 : "Hacelo solo si confirmaste el pago de cada uno."
             }
             confirmLabel={
