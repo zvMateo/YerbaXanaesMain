@@ -246,6 +246,28 @@ describe('NotificationsService', () => {
       expect(owner.html).not.toContain('<b>Ana</b>');
     });
 
+    it('no promete más días de reserva de los que hay', async () => {
+      configGet.mockImplementation((key: string) => {
+        const map: Record<string, string> = {
+          ORDER_NOTIFY_EMAIL: 'duena@test.com',
+          RESEND_API_KEY: 're_test',
+          OFFLINE_PENDING_TTL_MINUTES: '2000', // 1,4 días
+        };
+        return map[key];
+      });
+      (global.fetch as jest.Mock).mockResolvedValue({
+        ok: true,
+        status: 200,
+        text: () => Promise.resolve(''),
+      });
+
+      await service.notifyTransferOrderCreated(transferOrder);
+
+      const buyer = sentBodies().find((b) => b.to[0] === 'ana@test.com');
+      expect(buyer.text).toContain('Te reservamos el pedido 1 día.');
+      expect(buyer.text).not.toContain('1 días');
+    });
+
     it('no lanza si el mail no sale: el pedido ya está creado', async () => {
       withResend();
       (global.fetch as jest.Mock).mockRejectedValue(new Error('smtp down'));

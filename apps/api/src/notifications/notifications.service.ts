@@ -352,7 +352,8 @@ export class NotificationsService {
       const receipt = storePhone
         ? `Después mandanos el comprobante respondiendo este mail o por WhatsApp al ${storePhone}.`
         : 'Después mandanos el comprobante respondiendo este mail.';
-      const reserve = `Te reservamos el pedido ${days} días. Cuando se acredite la transferencia te avisamos por mail.`;
+      const daysLabel = days === 1 ? '1 día' : `${days} días`;
+      const reserve = `Te reservamos el pedido ${daysLabel}. Cuando se acredite la transferencia te avisamos por mail.`;
       const delivery =
         order.deliveryType === 'shipping' ? 'Envío' : 'Retiro en el local';
 
@@ -404,7 +405,7 @@ export class NotificationsService {
           ['Teléfono', order.customerPhone || '—'],
           ['Entrega', delivery],
         ];
-        const nextStep = `Cuando veas la transferencia, abrí el pedido en el backoffice y marcalo como pagado. Si en ${days} días no llega, se cancela solo y el stock vuelve.`;
+        const nextStep = `Cuando veas la transferencia, abrí el pedido en el backoffice y marcalo como pagado. Si en ${daysLabel} no llega, se cancela solo y el stock vuelve.`;
         sends.push(
           this.sendEmail({
             to: ownerEmail,
@@ -459,7 +460,8 @@ export class NotificationsService {
     const minutes = Number(
       this.config.get('OFFLINE_PENDING_TTL_MINUTES') ?? 10080,
     );
-    return Math.max(1, Math.round(minutes / 1440));
+    // Hacia abajo: nunca prometer más reserva de la que hay.
+    return Math.max(1, Math.floor(minutes / 1440));
   }
 
   private async resolveStorePhone(): Promise<string | null> {

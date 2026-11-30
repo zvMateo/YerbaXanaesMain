@@ -433,9 +433,10 @@ export function PaymentBrick({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Actualizar el Brick cuando cambia el monto, descuentos o envío
-  // (ej: cupón aplicado post-render). useMemo en brickDiscounts/brickShipping
-  // previene loops de re-render por referencias de objeto nuevas.
+  // Mantener el monto del Brick montado al día. Mercado Pago solo aplica
+  // `amount` en update(): un cambio de descuento recrea el Brick (ver
+  // brickInitialization). useMemo en brickDiscounts/brickShipping previene
+  // loops de re-render por referencias de objeto nuevas.
   useEffect(() => {
     if (!isBrickReady) return;
     update({
@@ -460,9 +461,11 @@ export function PaymentBrick({
       ...(brickShipping ? { shipping: brickShipping } : {}),
       ...(brickDiscounts ? { discounts: brickDiscounts } : {}),
     }),
-    // Solo por preferenceId: lo demás lo aplica update() sin recrear el Brick.
+    // Mercado Pago solo deja actualizar el monto: un cupón aplicado o quitado
+    // en este paso tiene que recrear el Brick, si no su resumen de revisión
+    // muestra un descuento que ya no existe. Lo demás no cambia en este paso.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [preferenceId],
+    [preferenceId, brickDiscounts],
   );
 
   // Los callbacks del Brick son estables y leen los handlers vigentes de acá.
