@@ -21,16 +21,8 @@ import { StatusScreenBrick } from "@/components/checkout/status-screen-lazy";
 import { brand, mailtoUrl, whatsappUrl } from "@/lib/brand";
 
 interface SuccessPageProps {
-  searchParams: Promise<{
-    orderId?: string;
-    paymentId?: string;
-    status?: string;
-    payment_id?: string; // param que agrega MP al redirigir
-    merchant_order_id?: string; // param que agrega MP al redirigir
-    mpPaymentId?: string; // ID del pago en MP (para StatusScreen Brick)
-    ticketUrl?: string; // URL del comprobante para pagos offline
-    method?: string; // transfer | cash | (vacio = Mercado Pago)
-  }>;
+  // Un parámetro repetido (?orderId=a&orderId=b) llega como array.
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
 export const metadata: Metadata = {
@@ -81,16 +73,18 @@ async function lookupOrder(
 export default async function CheckoutSuccessPage({
   searchParams,
 }: SuccessPageProps) {
-  const params = await searchParams;
-  const {
-    orderId,
-    paymentId,
-    status,
-    payment_id,
-    mpPaymentId,
-    ticketUrl,
-    method,
-  } = params;
+  const rawParams = await searchParams;
+  const param = (name: string) => {
+    const value = rawParams[name];
+    return Array.isArray(value) ? value[0] : value;
+  };
+  const orderId = param("orderId");
+  const paymentId = param("paymentId");
+  const status = param("status"); // approved | pending | in_process | rejected…
+  const payment_id = param("payment_id"); // param que agrega MP al redirigir
+  const mpPaymentId = param("mpPaymentId"); // ID del pago en MP (StatusScreen)
+  const ticketUrl = param("ticketUrl"); // comprobante para pagos offline
+  const method = param("method"); // transfer | cash | (vacío = Mercado Pago)
 
   // Normalizar: MP puede volver con ?payment_id=xxx o ?paymentId=xxx
   const resolvedPaymentId = paymentId || payment_id;
@@ -154,7 +148,7 @@ export default async function CheckoutSuccessPage({
   // carrito. Al actualizar, la página vuelve a consultar.
   if (lookup?.state === "unavailable") {
     const retryHref = `/checkout/success?${new URLSearchParams(
-      Object.entries(params).filter(
+      Object.entries(rawParams).filter(
         (entry): entry is [string, string] => typeof entry[1] === "string",
       ),
     )}`;
