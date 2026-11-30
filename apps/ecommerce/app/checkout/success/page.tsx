@@ -19,6 +19,8 @@ import { Footer } from "@/components/footer";
 import { CheckoutSuccessCleanup } from "@/components/checkout/checkout-success-cleanup";
 import { StatusScreenBrick } from "@/components/checkout/status-screen-lazy";
 import { brand, mailtoUrl, whatsappUrl } from "@/lib/brand";
+import { TransferFields } from "@/components/checkout/payment-method-selector";
+import type { TransferInstructions } from "@repo/types";
 
 interface SuccessPageProps {
   // Un parámetro repetido (?orderId=a&orderId=b) llega como array.
@@ -40,6 +42,25 @@ type OrderLookup =
   | { state: "found"; status: string | null; paymentProvider: string | null }
   | { state: "not-found" }
   | { state: "unavailable" };
+
+/** Datos bancarios vigentes (variables TRANSFER_* de la API), o null. */
+async function fetchTransferInstructions(
+  apiUrl: string,
+): Promise<TransferInstructions | null> {
+  try {
+    const response = await fetch(`${apiUrl}/payments/transfer-info`, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!response.ok) return null;
+    const payload = (await response.json()) as {
+      data?: { transferInstructions?: TransferInstructions | null };
+    };
+    return payload.data?.transferInstructions ?? null;
+  } catch {
+    return null;
+  }
+}
 
 async function lookupOrder(
   apiUrl: string,
@@ -199,8 +220,7 @@ export default async function CheckoutSuccessPage({
   const methodParam = (method || "").toLowerCase();
   const isTransfer =
     backendPaymentProvider === "TRANSFER" || methodParam === "transfer";
-  const isCash =
-    backendPaymentProvider === "CASH" || methodParam === "cash";
+  const isCash = backendPaymentProvider === "CASH" || methodParam === "cash";
 
   const queryStatus = (status || "").toLowerCase();
 
@@ -243,6 +263,10 @@ export default async function CheckoutSuccessPage({
     }
 
     if (isTransfer) {
+      // Si cerró el modal, acá vuelve a tener los datos (también le llegan
+      // por mail) y una forma directa de mandar el comprobante.
+      const transferInstructions = await fetchTransferInstructions(apiUrl);
+      const reference = resolvedId.slice(0, 8).toUpperCase();
       return (
         <PageShell>
           <CheckoutSuccessCleanup shouldClearCart={Boolean(orderId)} />
@@ -256,6 +280,33 @@ export default async function CheckoutSuccessPage({
               transferencia.
             </Lead>
             <OrderIdBox id={resolvedId} label="Número de pedido" />
+            {transferInstructions && (
+              <section
+                aria-labelledby="transfer-data-title"
+                className="mb-6 space-y-3 text-left"
+              >
+                <h2
+                  id="transfer-data-title"
+                  className="text-base font-semibold text-shadow"
+                >
+                  Datos para transferir
+                </h2>
+                <TransferFields instructions={transferInstructions} />
+                <p className="text-sm text-shadow/75">
+                  También te los mandamos por mail.
+                </p>
+              </section>
+            )}
+            <a
+              href={whatsappUrl(
+                `Hola, te mando el comprobante de la transferencia del pedido #${reference}.`,
+              )}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="mb-6 inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full border-2 border-palm px-6 py-3 font-semibold text-yerba-800 hover:bg-palm/10"
+            >
+              Enviar comprobante por WhatsApp
+            </a>
             <NextSteps title="¿Qué sigue?">
               <InfoRow
                 icon={<Clock className="w-4 h-4" aria-hidden="true" />}

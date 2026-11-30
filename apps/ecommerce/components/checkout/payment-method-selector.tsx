@@ -54,7 +54,7 @@ function isTestTransferData(instructions: TransferInstructions) {
   return blob.includes("prueba");
 }
 
-function TransferFields({
+export function TransferFields({
   instructions,
 }: {
   instructions: TransferInstructions;
