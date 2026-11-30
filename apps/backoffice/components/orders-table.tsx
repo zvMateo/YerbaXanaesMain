@@ -1285,12 +1285,13 @@ export function OrdersTable() {
     features,
     data: filteredData,
     columns,
+    // The search is applied in filteredData (name, email, phone, id, address,
+    // tracking). Passing it to the table too ran TanStack's own global filter
+    // on top, which only matched the order id: searching a name found nothing.
     state: {
       sorting,
-      globalFilter,
     },
     onSortingChange: setSorting,
-    onGlobalFilterChange: setGlobalFilter,
     // v9 turns on Shift range selection in getToggleSelectedHandler; keep v8 behavior.
     enableRowRangeSelection: false,
     initialState: {
