@@ -10,43 +10,81 @@ import {
   ArrowRight,
   AlertCircle,
   XCircle,
+  SearchX,
+  RefreshCw,
+  MessageCircle,
 } from "lucide-react";
+import { Header } from "@/components/header";
+import { Footer } from "@/components/footer";
 import { CheckoutSuccessCleanup } from "@/components/checkout/checkout-success-cleanup";
 import { StatusScreenBrick } from "@/components/checkout/status-screen-lazy";
-import { brand } from "@/lib/brand";
+import { brand, mailtoUrl, whatsappUrl } from "@/lib/brand";
 
 interface SuccessPageProps {
-  searchParams: Promise<{
-    orderId?: string;
-    paymentId?: string;
-    status?: string;
-    payment_id?: string; // param que agrega MP al redirigir
-    merchant_order_id?: string; // param que agrega MP al redirigir
-    mpPaymentId?: string; // ID del pago en MP (para StatusScreen Brick)
-    ticketUrl?: string; // URL del comprobante para pagos offline
-    method?: string; // transfer | cash | (vacio = Mercado Pago)
-  }>;
+  // Un parámetro repetido (?orderId=a&orderId=b) llega como array.
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
 export const metadata: Metadata = {
-  title: "Estado del Pedido | YerbaXanaes",
+  title: "Estado del pedido",
   description: "Información sobre el estado de tu compra",
   robots: { index: false, follow: false },
 };
 
+/**
+ * Resultado de consultar la orden al backend. Un 404 (la orden no existe) y
+ * una consulta fallida (red, timeout, 5xx) son estados distintos: ninguno de
+ * los dos permite afirmar nada sobre el pago.
+ */
+type OrderLookup =
+  | { state: "found"; status: string | null; paymentProvider: string | null }
+  | { state: "not-found" }
+  | { state: "unavailable" };
+
+async function lookupOrder(
+  apiUrl: string,
+  orderId: string,
+): Promise<OrderLookup> {
+  try {
+    const response = await fetch(
+      `${apiUrl}/payments/order-status/${encodeURIComponent(orderId)}`,
+      { cache: "no-store", signal: AbortSignal.timeout(8000) },
+    );
+    if (response.status === 404) return { state: "not-found" };
+    if (!response.ok) return { state: "unavailable" };
+
+    const payload = (await response.json()) as {
+      data?: {
+        status?: string;
+        paymentProvider?: string;
+        deliveryType?: string;
+      };
+    };
+    return {
+      state: "found",
+      status: payload.data?.status ?? null,
+      paymentProvider: payload.data?.paymentProvider ?? null,
+    };
+  } catch {
+    return { state: "unavailable" };
+  }
+}
+
 export default async function CheckoutSuccessPage({
   searchParams,
 }: SuccessPageProps) {
-  const params = await searchParams;
-  const {
-    orderId,
-    paymentId,
-    status,
-    payment_id,
-    mpPaymentId,
-    ticketUrl,
-    method,
-  } = params;
+  const rawParams = await searchParams;
+  const param = (name: string) => {
+    const value = rawParams[name];
+    return Array.isArray(value) ? value[0] : value;
+  };
+  const orderId = param("orderId");
+  const paymentId = param("paymentId");
+  const status = param("status"); // approved | pending | in_process | rejected…
+  const payment_id = param("payment_id"); // param que agrega MP al redirigir
+  const mpPaymentId = param("mpPaymentId"); // ID del pago en MP (StatusScreen)
+  const ticketUrl = param("ticketUrl"); // comprobante para pagos offline
+  const method = param("method"); // transfer | cash | (vacío = Mercado Pago)
 
   // Normalizar: MP puede volver con ?payment_id=xxx o ?paymentId=xxx
   const resolvedPaymentId = paymentId || payment_id;
@@ -64,33 +102,96 @@ export default async function CheckoutSuccessPage({
     "http://localhost:3001"
   ).replace(/\/$/, "");
 
-  let backendOrderStatus: string | null = null;
-  let backendPaymentProvider: string | null = null;
+  const lookup = orderId ? await lookupOrder(apiUrl, orderId) : null;
 
-  if (orderId) {
-    try {
-      const response = await fetch(
-        `${apiUrl}/payments/order-status/${orderId}`,
-        {
-          cache: "no-store",
-        },
-      );
-
-      if (response.ok) {
-        const payload = (await response.json()) as {
-          data?: {
-            status?: string;
-            paymentProvider?: string;
-            deliveryType?: string;
-          };
-        };
-        backendOrderStatus = payload.data?.status ?? null;
-        backendPaymentProvider = payload.data?.paymentProvider ?? null;
-      }
-    } catch {
-      // Si falla la consulta, dejamos fallback conservador a estado pendiente.
-    }
+  // ── Estado: la orden no existe ────────────────────────────────────────────
+  // No se limpia el carrito: no hay pedido que lo reemplace.
+  if (lookup?.state === "not-found") {
+    return (
+      <PageShell showHelp={false}>
+        <StatusCard
+          tone="neutral"
+          icon={<SearchX className="w-10 h-10" aria-hidden="true" />}
+          title="No encontramos tu pedido"
+        >
+          <Lead>
+            No hay ningún pedido con esta referencia. Puede que el enlace esté
+            incompleto o mal copiado.
+          </Lead>
+          <OrderIdBox id={resolvedId} label="Referencia" />
+          <p className="text-shadow/80 mb-8">
+            Si hiciste un pedido o ves un cobro, escribinos con esta referencia
+            y lo buscamos.
+          </p>
+          <div className="space-y-3">
+            <PrimaryAction
+              href={whatsappUrl(
+                `Hola, no encuentro mi pedido en la web. Referencia: ${resolvedId.slice(0, 64)}`,
+              )}
+              external
+            >
+              <MessageCircle className="w-5 h-5" aria-hidden="true" />
+              Escribinos por WhatsApp
+            </PrimaryAction>
+            <SecondaryAction href="/contacto">
+              Otras formas de contacto
+            </SecondaryAction>
+            <TextAction href="/">Volver al inicio</TextAction>
+          </div>
+        </StatusCard>
+      </PageShell>
+    );
   }
+
+  // ── Estado: no se pudo consultar ──────────────────────────────────────────
+  // El pedido puede existir y estar pago: no se afirma nada ni se toca el
+  // carrito. Al actualizar, la página vuelve a consultar.
+  if (lookup?.state === "unavailable") {
+    const retryHref = `/checkout/success?${new URLSearchParams(
+      Object.entries(rawParams).filter(
+        (entry): entry is [string, string] => typeof entry[1] === "string",
+      ),
+    )}`;
+    return (
+      <PageShell showHelp={false}>
+        <StatusCard
+          tone="wait"
+          icon={<AlertCircle className="w-10 h-10" aria-hidden="true" />}
+          title="No pudimos confirmar el estado de tu pedido"
+        >
+          <Lead>
+            Tuvimos un problema al consultar tu pedido, así que todavía no
+            podemos decirte si el pago se acreditó.
+          </Lead>
+          <OrderIdBox id={resolvedId} label="Número de referencia" />
+          <p className="text-shadow/80 mb-8">
+            Probá actualizar en unos minutos. Si el problema sigue, escribinos
+            con esta referencia.
+          </p>
+          <div className="space-y-3">
+            {/* <a> y no <Link>: fuerza una carga completa que vuelve a consultar. */}
+            <a href={retryHref} className={primaryActionClass}>
+              <RefreshCw className="w-5 h-5" aria-hidden="true" />
+              Actualizar estado
+            </a>
+            <SecondaryAction
+              href={whatsappUrl(
+                `Hola, no puedo ver el estado de mi pedido en la web. Referencia: ${resolvedId.slice(0, 64)}`,
+              )}
+              external
+            >
+              <MessageCircle className="w-5 h-5" aria-hidden="true" />
+              Escribinos por WhatsApp
+            </SecondaryAction>
+            <TextAction href="/">Volver al inicio</TextAction>
+          </div>
+        </StatusCard>
+      </PageShell>
+    );
+  }
+
+  const backendOrderStatus = lookup?.status ?? null;
+  const backendPaymentProvider = lookup?.paymentProvider ?? null;
 
   const methodParam = (method || "").toLowerCase();
   const isTransfer =
@@ -126,10 +227,10 @@ export default async function CheckoutSuccessPage({
                 href={ticketUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex items-center justify-center gap-2 w-full bg-amber-500 text-white px-6 py-3 rounded-full font-semibold hover:bg-amber-600 transition-colors"
+                className="flex min-h-11 items-center justify-center gap-2 w-full bg-terra text-shadow px-6 py-3 rounded-full font-semibold hover:bg-terra/90 transition-colors"
               >
                 Ver comprobante de pago
-                <ArrowRight className="w-5 h-5" />
+                <ArrowRight className="w-5 h-5" aria-hidden="true" />
               </a>
             )}
             <ActionButtons />
@@ -142,37 +243,32 @@ export default async function CheckoutSuccessPage({
       return (
         <PageShell>
           <CheckoutSuccessCleanup shouldClearCart={Boolean(orderId)} />
-          <div className="bg-white rounded-2xl shadow-lg p-8 text-center">
-            <div className="mb-6">
-              <div className="w-20 h-20 bg-amber-100 rounded-full flex items-center justify-center mx-auto">
-                <Clock className="w-12 h-12 text-amber-600" />
-              </div>
-            </div>
-            <h1 className="text-3xl font-bold text-stone-900 mb-2">
-              Pedido pendiente de acreditación
-            </h1>
-            <p className="text-stone-600 mb-6">
+          <StatusCard
+            tone="wait"
+            icon={<Clock className="w-10 h-10" aria-hidden="true" />}
+            title="Pedido pendiente de acreditación"
+          >
+            <Lead>
               Recibimos tu pedido. Queda pendiente hasta que se acredite la
               transferencia.
-            </p>
+            </Lead>
             <OrderIdBox id={resolvedId} label="Número de pedido" />
-            <div className="text-left space-y-4 mb-8">
-              <h2 className="font-semibold text-stone-900">¿Qué sigue?</h2>
+            <NextSteps title="¿Qué sigue?">
               <InfoRow
-                icon={<Clock className="w-4 h-4 text-amber-600" />}
-                color="amber"
+                icon={<Clock className="w-4 h-4" aria-hidden="true" />}
+                tone="wait"
                 title="Acreditación"
                 text="Luz confirma la transferencia y el pedido pasa a pagado"
               />
               <InfoRow
-                icon={<Package className="w-4 h-4 text-amber-600" />}
-                color="amber"
+                icon={<Package className="w-4 h-4" aria-hidden="true" />}
+                tone="wait"
                 title="Preparación"
                 text="Cuando se acredite, preparamos tu yerba"
               />
-            </div>
+            </NextSteps>
             <ActionButtons />
-          </div>
+          </StatusCard>
         </PageShell>
       );
     }
@@ -181,36 +277,29 @@ export default async function CheckoutSuccessPage({
       return (
         <PageShell>
           <CheckoutSuccessCleanup shouldClearCart={Boolean(orderId)} />
-          <div className="bg-white rounded-2xl shadow-lg p-8 text-center">
-            <div className="mb-6">
-              <div className="w-20 h-20 bg-amber-100 rounded-full flex items-center justify-center mx-auto">
-                <Clock className="w-12 h-12 text-amber-600" />
-              </div>
-            </div>
-            <h1 className="text-3xl font-bold text-stone-900 mb-2">
-              Pedido para retirar
-            </h1>
-            <p className="text-stone-600 mb-6">
-              Pagás en efectivo al retirar en {brand.locationLabel}.
-            </p>
+          <StatusCard
+            tone="wait"
+            icon={<Clock className="w-10 h-10" aria-hidden="true" />}
+            title="Pedido para retirar"
+          >
+            <Lead>Pagás en efectivo al retirar en {brand.locationLabel}.</Lead>
             <OrderIdBox id={resolvedId} label="Número de pedido" />
-            <div className="text-left space-y-4 mb-8">
-              <h2 className="font-semibold text-stone-900">¿Qué sigue?</h2>
+            <NextSteps title="¿Qué sigue?">
               <InfoRow
-                icon={<Package className="w-4 h-4 text-amber-600" />}
-                color="amber"
+                icon={<Package className="w-4 h-4" aria-hidden="true" />}
+                tone="wait"
                 title="Retiro"
                 text={`Te esperamos en ${brand.locationLabel}`}
               />
               <InfoRow
-                icon={<Clock className="w-4 h-4 text-amber-600" />}
-                color="amber"
+                icon={<Clock className="w-4 h-4" aria-hidden="true" />}
+                tone="wait"
                 title="Pago"
                 text="El pedido queda pendiente hasta que pagues al retirar"
               />
-            </div>
+            </NextSteps>
             <ActionButtons />
-          </div>
+          </StatusCard>
         </PageShell>
       );
     }
@@ -219,41 +308,32 @@ export default async function CheckoutSuccessPage({
       <PageShell>
         {/* La orden ya existe (brick-init la creó) → limpiar carrito si tenemos orderId */}
         <CheckoutSuccessCleanup shouldClearCart={Boolean(orderId)} />
-        <div className="bg-white rounded-2xl shadow-lg p-8 text-center">
-          <div className="mb-6">
-            <div className="w-20 h-20 bg-amber-100 rounded-full flex items-center justify-center mx-auto">
-              <Clock className="w-12 h-12 text-amber-600" />
-            </div>
-          </div>
-
-          <h1 className="text-3xl font-bold text-stone-900 mb-2">
-            Pago en proceso
-          </h1>
-          <p className="text-stone-600 mb-6">
+        <StatusCard
+          tone="wait"
+          icon={<Clock className="w-10 h-10" aria-hidden="true" />}
+          title="Pago en proceso"
+        >
+          <Lead>
             Tu pago está siendo verificado. Esto puede tardar unos minutos para
             medios offline (Rapipago, Pago Fácil, etc.)
-          </p>
-
+          </Lead>
           <OrderIdBox id={resolvedId} label="Número de referencia" />
-
-          <div className="text-left space-y-4 mb-8">
-            <h2 className="font-semibold text-stone-900">¿Qué pasa ahora?</h2>
+          <NextSteps title="¿Qué pasa ahora?">
             <InfoRow
-              icon={<Mail className="w-4 h-4 text-amber-600" />}
-              color="amber"
+              icon={<Mail className="w-4 h-4" aria-hidden="true" />}
+              tone="wait"
               title="Confirmación por email"
               text="Te avisamos cuando se acredite el pago"
             />
             <InfoRow
-              icon={<Package className="w-4 h-4 text-amber-600" />}
-              color="amber"
+              icon={<Package className="w-4 h-4" aria-hidden="true" />}
+              tone="wait"
               title="Preparación del pedido"
               text="Empezamos a preparar tu yerba cuando se confirme el pago"
             />
-          </div>
-
+          </NextSteps>
           <ActionButtons />
-        </div>
+        </StatusCard>
       </PageShell>
     );
   }
@@ -262,37 +342,23 @@ export default async function CheckoutSuccessPage({
   if (isFailure) {
     return (
       <PageShell>
-        <div className="bg-white rounded-2xl shadow-lg p-8 text-center">
-          <div className="mb-6">
-            <div className="w-20 h-20 bg-red-100 rounded-full flex items-center justify-center mx-auto">
-              <XCircle className="w-12 h-12 text-red-600" />
-            </div>
-          </div>
-
-          <h1 className="text-3xl font-bold text-stone-900 mb-2">
-            Pago no completado
-          </h1>
-          <p className="text-stone-600 mb-8">
+        <StatusCard
+          tone="error"
+          icon={<XCircle className="w-10 h-10" aria-hidden="true" />}
+          title="Pago no completado"
+        >
+          <p className="text-shadow/80 mb-8">
             El pago no pudo procesarse. Podés intentar de nuevo con otro medio
             de pago.
           </p>
-
           <div className="space-y-3">
-            <Link
-              href="/checkout"
-              className="flex items-center justify-center gap-2 w-full bg-yerba-600 text-white px-6 py-3 rounded-full font-semibold hover:bg-yerba-700 transition-colors"
-            >
+            <PrimaryAction href="/checkout">
               Intentar de nuevo
-              <ArrowRight className="w-5 h-5" />
-            </Link>
-            <Link
-              href="/"
-              className="flex items-center justify-center w-full text-stone-600 px-6 py-3 rounded-full font-medium hover:text-stone-900 transition-colors"
-            >
-              Volver al inicio
-            </Link>
+              <ArrowRight className="w-5 h-5" aria-hidden="true" />
+            </PrimaryAction>
+            <TextAction href="/">Volver al inicio</TextAction>
           </div>
-        </div>
+        </StatusCard>
       </PageShell>
     );
   }
@@ -314,46 +380,37 @@ export default async function CheckoutSuccessPage({
     return (
       <PageShell>
         <CheckoutSuccessCleanup shouldClearCart={true} />
-        <div className="bg-white rounded-2xl shadow-lg p-8 text-center">
-          <div className="mb-6">
-            <div className="w-20 h-20 bg-yerba-100 rounded-full flex items-center justify-center mx-auto">
-              <CheckCircle className="w-12 h-12 text-yerba-600" />
-            </div>
-          </div>
-
-          <h1 className="text-3xl font-bold text-stone-900 mb-2">
-            ¡Pedido Confirmado!
-          </h1>
-          <p className="text-stone-600 mb-6">
+        <StatusCard
+          tone="ok"
+          icon={<CheckCircle className="w-10 h-10" aria-hidden="true" />}
+          title="¡Pedido confirmado!"
+        >
+          <Lead>
             Gracias por tu compra. Te enviamos un email con todos los detalles.
-          </p>
-
+          </Lead>
           <OrderIdBox id={resolvedId} label="Número de orden" />
-
-          <div className="text-left space-y-4 mb-8">
-            <h2 className="font-semibold text-stone-900">¿Qué sigue?</h2>
+          <NextSteps title="¿Qué sigue?">
             <InfoRow
-              icon={<Mail className="w-4 h-4 text-yerba-600" />}
-              color="yerba"
+              icon={<Mail className="w-4 h-4" aria-hidden="true" />}
+              tone="ok"
               title="Confirmación por email"
               text="Te enviamos un email con todos los detalles de tu pedido"
             />
             <InfoRow
-              icon={<Clock className="w-4 h-4 text-yerba-600" />}
-              color="yerba"
+              icon={<Clock className="w-4 h-4" aria-hidden="true" />}
+              tone="ok"
               title="Procesamiento"
               text="Prepararemos tu pedido en 24-48 horas hábiles"
             />
             <InfoRow
-              icon={<Package className="w-4 h-4 text-yerba-600" />}
-              color="yerba"
+              icon={<Package className="w-4 h-4" aria-hidden="true" />}
+              tone="ok"
               title="Envío"
               text="Te notificaremos cuando tu pedido esté en camino"
             />
-          </div>
-
+          </NextSteps>
           <ActionButtons />
-        </div>
+        </StatusCard>
       </PageShell>
     );
   }
@@ -362,134 +419,258 @@ export default async function CheckoutSuccessPage({
   return (
     <PageShell>
       <CheckoutSuccessCleanup shouldClearCart={Boolean(orderId)} />
-      <div className="bg-white rounded-2xl shadow-lg p-8 text-center">
-        <div className="mb-6">
-          <div className="w-20 h-20 bg-amber-100 rounded-full flex items-center justify-center mx-auto">
-            <Clock className="w-12 h-12 text-amber-600" />
-          </div>
-        </div>
-
-        <h1 className="text-3xl font-bold text-stone-900 mb-2">
-          Estamos verificando tu pago
-        </h1>
-        <p className="text-stone-600 mb-6">
+      <StatusCard
+        tone="wait"
+        icon={<Clock className="w-10 h-10" aria-hidden="true" />}
+        title="Estamos verificando tu pago"
+      >
+        <Lead>
           Todavía no tenemos confirmación final del pago. Te avisamos por email
           apenas se acredite.
-        </p>
-
+        </Lead>
         <OrderIdBox id={resolvedId} label="Número de referencia" />
-
-        <div className="text-left space-y-4 mb-8">
-          <h2 className="font-semibold text-stone-900">¿Qué pasa ahora?</h2>
+        <NextSteps title="¿Qué pasa ahora?">
           <InfoRow
-            icon={<AlertCircle className="w-4 h-4 text-amber-600" />}
-            color="amber"
+            icon={<AlertCircle className="w-4 h-4" aria-hidden="true" />}
+            tone="wait"
             title="Validación en curso"
             text="Mercado Pago está terminando de validar la operación"
           />
           <InfoRow
-            icon={<Mail className="w-4 h-4 text-amber-600" />}
-            color="amber"
+            icon={<Mail className="w-4 h-4" aria-hidden="true" />}
+            tone="wait"
             title="Notificación"
             text="Te notificaremos cuando el estado final cambie"
           />
-        </div>
-
+        </NextSteps>
         <ActionButtons />
-      </div>
+      </StatusCard>
     </PageShell>
   );
 }
 
 // ── Componentes auxiliares ────────────────────────────────────────────────────
 
-function PageShell({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="min-h-screen bg-stone-50 flex flex-col">
-      <header className="bg-white border-b border-stone-200">
-        <div className="container mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-center">
-          <Link
-            href="/"
-            className="font-serif text-2xl font-bold text-yerba-600"
-          >
-            YerbaXanaes
-          </Link>
-        </div>
-      </header>
+type Tone = "ok" | "wait" | "error" | "neutral";
 
-      <main className="flex-1 flex items-center justify-center py-12 px-4">
-        <div className="max-w-lg w-full">
+// Ícono grande del estado. Los colores de texto pasan AA sobre su fondo.
+const TONE_BADGE: Record<Tone, string> = {
+  ok: "bg-yerba-100 text-yerba-700",
+  wait: "bg-muted text-earth-700",
+  error: "bg-danger/10 text-danger",
+  neutral: "bg-muted text-shadow/80",
+};
+
+const primaryActionClass =
+  "flex min-h-11 items-center justify-center gap-2 w-full bg-palm text-white px-6 py-3 rounded-full font-semibold hover:bg-yerba-700 transition-colors";
+
+function PageShell({
+  children,
+  showHelp = true,
+}: {
+  children: React.ReactNode;
+  showHelp?: boolean;
+}) {
+  return (
+    <div className="min-h-screen flex flex-col">
+      <Header />
+      <main className="flex-1 bg-cream px-4 py-12 sm:py-16">
+        <div className="max-w-lg w-full mx-auto">
           {children}
-          <p className="text-center text-sm text-stone-500 mt-6">
-            ¿Tenés alguna pregunta?{" "}
-            <a
-              href="mailto:yerbaxanaes@gmail.com"
-              className="text-yerba-600 hover:underline"
-            >
-              Contactanos
-            </a>
-          </p>
+          {showHelp && (
+            <p className="text-center text-sm text-shadow/80 mt-6">
+              ¿Tenés alguna pregunta? Escribinos por{" "}
+              <a
+                href={whatsappUrl()}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex min-h-11 items-center font-semibold text-yerba-700 underline underline-offset-4 hover:text-shadow"
+              >
+                WhatsApp
+              </a>{" "}
+              o por{" "}
+              <a
+                href={mailtoUrl("Consulta por mi pedido")}
+                className="inline-flex min-h-11 items-center font-semibold text-yerba-700 underline underline-offset-4 hover:text-shadow"
+              >
+                email
+              </a>
+              .
+            </p>
+          )}
         </div>
       </main>
+      <Footer />
     </div>
   );
 }
 
+function StatusCard({
+  tone,
+  icon,
+  title,
+  children,
+}: {
+  tone: Tone;
+  icon: React.ReactNode;
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="bg-card border border-border rounded-2xl p-6 sm:p-8 text-center">
+      <div
+        className={`w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-6 ${TONE_BADGE[tone]}`}
+      >
+        {icon}
+      </div>
+      <h1 className="font-serif text-3xl font-bold text-shadow text-balance mb-3">
+        {title}
+      </h1>
+      {children}
+    </div>
+  );
+}
+
+function Lead({ children }: { children: React.ReactNode }) {
+  return <p className="text-shadow/80 mb-6">{children}</p>;
+}
+
 function OrderIdBox({ id, label }: { id: string; label: string }) {
   return (
-    <div className="bg-stone-50 rounded-xl p-4 mb-6">
-      <p className="text-sm text-stone-500 mb-1">{label}</p>
-      <p className="text-xl font-mono font-semibold text-stone-900">
+    <div className="bg-cream/70 border border-border rounded-xl p-4 mb-6">
+      <p className="text-sm text-shadow/75 mb-1">{label}</p>
+      <p className="text-xl font-mono font-semibold text-shadow break-all">
         #{id.slice(0, 8).toUpperCase()}
       </p>
     </div>
   );
 }
 
+function NextSteps({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="text-left space-y-4 mb-8">
+      <h2 className="font-semibold text-shadow">{title}</h2>
+      {children}
+    </div>
+  );
+}
+
 function InfoRow({
   icon,
-  color,
+  tone,
   title,
   text,
 }: {
   icon: React.ReactNode;
-  color: "yerba" | "amber";
+  tone: Tone;
   title: string;
   text: string;
 }) {
-  const bgColor = color === "yerba" ? "bg-yerba-100" : "bg-amber-100";
   return (
     <div className="flex items-start gap-3">
       <div
-        className={`w-8 h-8 ${bgColor} rounded-lg flex items-center justify-center shrink-0`}
+        className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${TONE_BADGE[tone]}`}
       >
         {icon}
       </div>
       <div>
-        <p className="font-medium text-stone-900">{title}</p>
-        <p className="text-sm text-stone-600">{text}</p>
+        <p className="font-medium text-shadow">{title}</p>
+        <p className="text-sm text-shadow/75">{text}</p>
       </div>
     </div>
+  );
+}
+
+function PrimaryAction({
+  href,
+  external = false,
+  children,
+}: {
+  href: string;
+  external?: boolean;
+  children: React.ReactNode;
+}) {
+  if (external) {
+    return (
+      <a
+        href={href}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={primaryActionClass}
+      >
+        {children}
+      </a>
+    );
+  }
+  return (
+    <Link href={href} className={primaryActionClass}>
+      {children}
+    </Link>
+  );
+}
+
+function SecondaryAction({
+  href,
+  external = false,
+  children,
+}: {
+  href: string;
+  external?: boolean;
+  children: React.ReactNode;
+}) {
+  const className =
+    "flex min-h-11 items-center justify-center gap-2 w-full border border-shadow/40 text-shadow px-6 py-3 rounded-full font-semibold hover:border-palm hover:text-yerba-700 transition-colors";
+  if (external) {
+    return (
+      <a
+        href={href}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={className}
+      >
+        {children}
+      </a>
+    );
+  }
+  return (
+    <Link href={href} className={className}>
+      {children}
+    </Link>
+  );
+}
+
+function TextAction({
+  href,
+  children,
+}: {
+  href: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <Link
+      href={href}
+      className="flex min-h-11 items-center justify-center w-full text-shadow/80 px-6 py-3 rounded-full font-medium hover:text-shadow transition-colors"
+    >
+      {children}
+    </Link>
   );
 }
 
 function ActionButtons() {
   return (
     <div className="space-y-3">
-      <Link
-        href="/productos"
-        className="flex items-center justify-center gap-2 w-full bg-yerba-600 text-white px-6 py-3 rounded-full font-semibold hover:bg-yerba-700 transition-colors"
-      >
-        <ShoppingBag className="w-5 h-5" />
-        Seguir Comprando
-        <ArrowRight className="w-5 h-5" />
-      </Link>
-      <Link
-        href="/"
-        className="flex items-center justify-center w-full text-stone-600 px-6 py-3 rounded-full font-medium hover:text-stone-900 transition-colors"
-      >
-        Volver al inicio
-      </Link>
+      <PrimaryAction href="/productos">
+        <ShoppingBag className="w-5 h-5" aria-hidden="true" />
+        Seguir comprando
+        <ArrowRight className="w-5 h-5" aria-hidden="true" />
+      </PrimaryAction>
+      <TextAction href="/">Volver al inicio</TextAction>
     </div>
   );
 }

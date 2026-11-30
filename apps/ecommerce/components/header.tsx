@@ -89,8 +89,8 @@ export function Header() {
                     className={cn(
                       "flex items-center min-h-11 px-3 rounded-lg font-medium transition-colors",
                       isActive(link.href)
-                        ? "text-palm bg-muted"
-                        : "text-shadow/70 hover:text-palm hover:bg-muted",
+                        ? "text-yerba-700 bg-muted"
+                        : "text-shadow/80 hover:text-yerba-700 hover:bg-muted",
                     )}
                     onClick={() => setIsMenuOpen(false)}
                   >
@@ -104,14 +104,14 @@ export function Header() {
                 <div className="mt-3 flex flex-col gap-1">
                   <Link
                     href="/envios"
-                    className="inline-flex min-h-11 items-center text-palm font-semibold"
+                    className="inline-flex min-h-11 items-center text-yerba-700 font-semibold"
                     onClick={() => setIsMenuOpen(false)}
                   >
                     Envíos y retiro
                   </Link>
                   <Link
                     href="/contacto"
-                    className="inline-flex min-h-11 items-center text-palm font-semibold"
+                    className="inline-flex min-h-11 items-center text-yerba-700 font-semibold"
                     onClick={() => setIsMenuOpen(false)}
                   >
                     Contacto
@@ -150,10 +150,10 @@ export function Header() {
                 href={link.href}
                 aria-current={isActive(link.href) ? "page" : undefined}
                 className={cn(
-                  "inline-flex items-center min-h-11 font-medium transition-colors",
+                  "inline-flex items-center min-h-11 font-medium transition-colors underline-offset-8 decoration-2",
                   isActive(link.href)
-                    ? "text-palm"
-                    : "text-shadow/70 hover:text-palm",
+                    ? "text-yerba-700 underline decoration-palm"
+                    : "text-shadow/80 hover:text-yerba-700",
                 )}
               >
                 {link.label}
@@ -169,7 +169,7 @@ export function Header() {
                 setIsMenuOpen(false);
                 toggleCart();
               }}
-              className="relative inline-flex h-11 w-11 items-center justify-center text-shadow/70 hover:text-palm transition-colors cursor-pointer"
+              className="relative inline-flex h-11 w-11 items-center justify-center text-shadow/80 hover:text-yerba-700 transition-colors cursor-pointer"
               aria-label={
                 itemCount > 0
                   ? `Abrir carrito (${itemCount} producto${itemCount !== 1 ? "s" : ""})`
@@ -196,7 +196,7 @@ export function Header() {
             </motion.button>
 
             <button
-              className="lg:hidden inline-flex h-11 w-11 items-center justify-center text-shadow/70 cursor-pointer"
+              className="lg:hidden inline-flex h-11 w-11 items-center justify-center text-shadow/80 cursor-pointer"
               onClick={() => setIsMenuOpen((open) => !open)}
               aria-label={isMenuOpen ? "Cerrar menú" : "Abrir menú"}
               aria-expanded={isMenuOpen}

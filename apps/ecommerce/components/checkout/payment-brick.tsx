@@ -9,6 +9,7 @@ import { Loader2 } from "lucide-react";
 import { useCartStore } from "@/stores/cart-store";
 import { CheckoutFormData } from "@/schemas/checkout-schema";
 import { ApiEnvelope, BrickPaymentResult } from "@repo/types";
+import { mapMpErrorToSpanish, rejectionMessage } from "@/lib/payment-errors";
 import { buildPublicCheckoutPayload } from "@/lib/checkout-payload";
 
 type BrickSelectedPaymentMethod =
@@ -85,36 +86,6 @@ interface BrickSdkError {
 }
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001";
-
-/** Mapea códigos de error de MP a mensajes en español comprensibles */
-function mapMpErrorToSpanish(raw: string): string {
-  const map: Record<string, string> = {
-    cc_rejected_insufficient_amount: "Fondos insuficientes en la tarjeta",
-    cc_rejected_bad_filled_card_number: "Número de tarjeta incorrecto",
-    cc_rejected_bad_filled_date: "Fecha de vencimiento incorrecta",
-    cc_rejected_bad_filled_security_code:
-      "Código de seguridad (CVV) incorrecto",
-    cc_rejected_bad_filled_other: "Revisá los datos de la tarjeta",
-    cc_rejected_call_for_authorize:
-      "Comunicate con tu banco para autorizar el pago",
-    cc_rejected_card_disabled: "La tarjeta está deshabilitada",
-    cc_rejected_duplicated_payment: "Este pago ya fue procesado anteriormente",
-    cc_rejected_high_risk:
-      "El pago fue rechazado por seguridad. Probá con otra tarjeta",
-    cc_rejected_max_attempts:
-      "Superaste el límite de intentos. Probá más tarde",
-    cc_rejected_other_reason:
-      "El banco rechazó el pago. Comunicate con tu banco",
-    pending_review_manual: "El pago está en revisión. Te avisamos por email",
-    pending_contingency: "El pago está siendo procesado. Te avisamos por email",
-  };
-
-  for (const [code, message] of Object.entries(map)) {
-    if (raw.toLowerCase().includes(code)) return message;
-  }
-
-  return raw || "Revisá los datos e intentá de nuevo";
-}
 
 function splitFullName(fullName: string): {
   firstName?: string;
@@ -489,12 +460,16 @@ export function PaymentBrick({
         .json()
         .catch(() => ({}))) as ApiEnvelope<BrickPaymentResult> & {
         message?: string;
+        detail?: string;
       };
 
       if (!response.ok) {
-        throw new Error(
-          `[${correlationId}] ${data.message || "Error al procesar el pago"}`,
+        // El id de correlación sirve para soporte y logs, no para el comprador.
+        console.warn(
+          `[checkout] pago rechazado (cid ${correlationId}, HTTP ${response.status})`,
+          data.detail ?? data.message,
         );
+        throw new Error(rejectionMessage(data));
       }
 
       const result = data.data;

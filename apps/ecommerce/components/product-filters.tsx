@@ -73,26 +73,32 @@ export function ProductFilters({
   const hasActiveFilters = search || selectedCategory;
 
   return (
-    <div className="bg-white border-b border-stone-200 sticky top-16 z-40">
+    <div className="bg-cream/95 backdrop-blur-md border-b border-border sticky top-16 z-40">
       <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-4">
         {/* Main Filter Bar */}
         <div className="flex flex-col lg:flex-row gap-4 lg:items-center lg:justify-between">
           {/* Search - Generative: Predicción contextual */}
           <div className="relative flex-1 max-w-md">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-stone-400" />
+            <Search
+              className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-shadow/70"
+              aria-hidden="true"
+            />
             <input
-              type="text"
+              type="search"
+              aria-label="Buscar productos"
               placeholder="Buscar yerba, mates, bombillas..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full min-h-11 pl-10 pr-4 py-2.5 bg-cream border border-border rounded-full text-shadow placeholder-shadow/40 text-base focus:outline-none focus:ring-2 focus:ring-palm focus:border-transparent transition-all"
+              className={`${FIELD_CLASS} w-full pl-10 pr-11 [&::-webkit-search-cancel-button]:hidden`}
             />
             {search && (
               <button
+                type="button"
                 onClick={() => setSearch("")}
-                className="absolute right-3 top-1/2 -translate-y-1/2"
+                aria-label="Borrar búsqueda"
+                className="absolute right-1 top-1/2 -translate-y-1/2 inline-flex h-9 w-9 items-center justify-center rounded-full text-shadow/70 hover:text-shadow"
               >
-                <X className="h-4 w-4 text-stone-400 hover:text-stone-600" />
+                <X className="h-4 w-4" aria-hidden="true" />
               </button>
             )}
           </div>
@@ -102,30 +108,26 @@ export function ProductFilters({
             {/* Category Pills - Generative UI: Solo muestra categorías con productos */}
             <div className="hidden md:flex items-center gap-2">
               <button
+                type="button"
                 onClick={() => setSelectedCategory("")}
-                className={`inline-flex min-h-11 items-center px-4 py-2 rounded-full text-sm font-medium transition-colors ${
-                  !selectedCategory
-                    ? "bg-yerba-600 text-white"
-                    : "bg-stone-100 text-stone-600 hover:bg-stone-200"
-                }`}
+                aria-pressed={!selectedCategory}
+                className={pillClass(!selectedCategory)}
               >
                 Todos
               </button>
               {categories.slice(0, 4).map((category) => (
                 <button
+                  type="button"
                   key={category.id}
                   onClick={() => setSelectedCategory(category.slug)}
-                  className={`inline-flex min-h-11 items-center px-4 py-2 rounded-full text-sm font-medium transition-colors ${
-                    selectedCategory === category.slug
-                      ? "bg-yerba-600 text-white"
-                      : "bg-stone-100 text-stone-600 hover:bg-stone-200"
-                  }`}
+                  aria-pressed={selectedCategory === category.slug}
+                  className={pillClass(selectedCategory === category.slug)}
                 >
                   {category.name}
                 </button>
               ))}
               {categories.length > 4 && (
-                <span className="text-sm text-stone-400">
+                <span className="text-sm text-shadow/75">
                   +{categories.length - 4} más
                 </span>
               )}
@@ -136,22 +138,30 @@ export function ProductFilters({
               <select
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value)}
-                className="appearance-none min-h-11 bg-cream border border-border rounded-full px-4 py-2.5 pr-10 text-base text-shadow focus:outline-none focus:ring-2 focus:ring-palm cursor-pointer"
+                aria-label="Ordenar productos"
+                className={`${FIELD_CLASS} appearance-none pl-4 pr-10 cursor-pointer`}
               >
                 <option value="createdAt">Más nuevos</option>
-                <option value="price-asc">Precio: Menor a mayor</option>
-                <option value="price-desc">Precio: Mayor a menor</option>
+                <option value="price-asc">Precio: menor a mayor</option>
+                <option value="price-desc">Precio: mayor a menor</option>
                 <option value="name">Nombre</option>
               </select>
-              <ChevronDown className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-stone-400 pointer-events-none" />
+              <ChevronDown
+                className="absolute right-3 top-1/2 -translate-y-1/2 h-4 w-4 text-shadow/70 pointer-events-none"
+                aria-hidden="true"
+              />
             </div>
 
             {/* Mobile Filter Toggle */}
             <button
+              type="button"
               onClick={() => setShowFilters(!showFilters)}
-              className="lg:hidden inline-flex h-11 w-11 items-center justify-center bg-muted rounded-full text-shadow/70 hover:bg-muted/80 transition-colors"
+              aria-label="Filtrar por categoría"
+              aria-expanded={showFilters}
+              aria-controls="mobile-category-filters"
+              className="lg:hidden inline-flex h-11 w-11 items-center justify-center bg-muted rounded-full text-shadow/80 hover:bg-border transition-colors"
             >
-              <SlidersHorizontal className="h-5 w-5" />
+              <SlidersHorizontal className="h-5 w-5" aria-hidden="true" />
             </button>
 
             {/* Clear Filters - Generative: Aparece solo cuando hay filtros */}
@@ -162,9 +172,10 @@ export function ProductFilters({
                   animate={{ opacity: 1, scale: 1 }}
                   exit={{ opacity: 0, scale: 0.9 }}
                   onClick={clearFilters}
-                  className="inline-flex min-h-11 items-center gap-1.5 px-3 py-2 text-sm text-palm hover:text-shadow font-medium"
+                  type="button"
+                  className="inline-flex min-h-11 items-center gap-1.5 px-3 py-2 text-sm text-yerba-700 hover:text-shadow font-medium"
                 >
-                  <X className="h-4 w-4" />
+                  <X className="h-4 w-4" aria-hidden="true" />
                   Limpiar
                 </motion.button>
               )}
@@ -174,13 +185,13 @@ export function ProductFilters({
 
         {/* Results Count - Agents-Ready: Información estructurada */}
         <div className="mt-4 flex items-center justify-between">
-          <p className="text-sm text-stone-500">
+          <p className="text-sm text-shadow/75">
             {totalProducts === 0 ? (
               "No se encontraron productos"
             ) : (
               <>
                 Mostrando{" "}
-                <span className="font-medium text-stone-900">
+                <span className="font-medium text-shadow">
                   {totalProducts}
                 </span>{" "}
                 productos
@@ -188,7 +199,7 @@ export function ProductFilters({
                   <span>
                     {" "}
                     en{" "}
-                    <span className="font-medium text-yerba-600">
+                    <span className="font-medium text-yerba-700">
                       {
                         categories.find((c) => c.slug === selectedCategory)
                           ?.name
@@ -205,33 +216,30 @@ export function ProductFilters({
         <AnimatePresence>
           {showFilters && (
             <motion.div
+              id="mobile-category-filters"
               initial={{ height: 0, opacity: 0 }}
               animate={{ height: "auto", opacity: 1 }}
               exit={{ height: 0, opacity: 0 }}
               className="lg:hidden overflow-hidden"
             >
-              <div className="py-4 border-t border-stone-200 mt-4 space-y-3">
-                <p className="text-sm font-medium text-stone-900">Categorías</p>
+              <div className="py-4 border-t border-border mt-4 space-y-3">
+                <p className="text-sm font-medium text-shadow">Categorías</p>
                 <div className="flex flex-wrap gap-2">
                   <button
+                    type="button"
                     onClick={() => setSelectedCategory("")}
-                    className={`inline-flex min-h-11 items-center px-4 py-2 rounded-full text-sm font-medium transition-colors ${
-                      !selectedCategory
-                        ? "bg-yerba-600 text-white"
-                        : "bg-stone-100 text-stone-600"
-                    }`}
+                    aria-pressed={!selectedCategory}
+                    className={pillClass(!selectedCategory)}
                   >
                     Todos
                   </button>
                   {categories.map((category) => (
                     <button
+                      type="button"
                       key={category.id}
                       onClick={() => setSelectedCategory(category.slug)}
-                      className={`inline-flex min-h-11 items-center px-4 py-2 rounded-full text-sm font-medium transition-colors ${
-                        selectedCategory === category.slug
-                          ? "bg-yerba-600 text-white"
-                          : "bg-stone-100 text-stone-600"
-                      }`}
+                      aria-pressed={selectedCategory === category.slug}
+                      className={pillClass(selectedCategory === category.slug)}
                     >
                       {category.name}
                     </button>
@@ -244,6 +252,17 @@ export function ProductFilters({
       </div>
     </div>
   );
+}
+
+// Search and sort share one field style: card fill and a palm border that
+// keeps 3:1 against the cream bar, so the controls read as fields.
+const FIELD_CLASS =
+  "min-h-11 py-2.5 bg-card border border-palm rounded-full text-base text-shadow placeholder:text-shadow/70 focus:outline-none focus:ring-2 focus:ring-yerba-800 focus:border-transparent transition-colors";
+
+function pillClass(active: boolean): string {
+  return `inline-flex min-h-11 items-center px-4 py-2 rounded-full text-sm font-medium transition-colors ${
+    active ? "bg-palm text-white" : "bg-muted text-shadow/80 hover:bg-border"
+  }`;
 }
 
 /** Order-independent query string, so "a=1&b=2" equals "b=2&a=1". */

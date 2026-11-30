@@ -115,17 +115,20 @@ export function ProductCard({ product, index = 0 }: ProductCardProps) {
     }
   };
 
+  // El botón de agregar va fuera del link (un botón dentro de un <a> no es
+  // HTML válido) y la card no recorta con overflow-hidden: así el anillo de
+  // foco del link y del botón se ve entero. Solo la imagen recorta su zoom.
   return (
     <motion.article
       ref={cardRef}
       style={{ y }}
       whileHover={reduceMotion ? undefined : { y: -3 }}
-      className="group relative bg-card rounded-2xl border border-border overflow-hidden hover:shadow-xl transition-shadow duration-300"
+      className="group relative bg-card rounded-2xl border border-border hover:shadow-xl transition-shadow duration-300"
       data-product-id={product.id}
       data-category={product.category?.name}
     >
-      <Link href={`/productos/${product.slug}`} className="block">
-        <div className="aspect-square bg-muted relative overflow-hidden">
+      <Link href={`/productos/${product.slug}`} className="block rounded-2xl">
+        <div className="aspect-square bg-muted relative overflow-hidden rounded-t-2xl">
           <div className="absolute inset-0 flex items-center justify-center transition-transform duration-500 ease-out group-hover:scale-105 motion-reduce:transition-none motion-reduce:group-hover:scale-100">
             {product.images?.[0] ? (
               <>
@@ -159,33 +162,14 @@ export function ProductCard({ product, index = 0 }: ProductCardProps) {
           {!hasStock && (
             <div className="absolute inset-0 bg-shadow/60 flex items-center justify-center">
               <span className="bg-shadow text-cream px-4 py-2 rounded-full text-sm font-medium">
-                Sin Stock
+                Sin stock
               </span>
             </div>
           )}
-
-
-          <button
-            type="button"
-            onClick={handleAddToCart}
-            disabled={!hasStock || isAdding}
-            aria-label={`Agregar ${product.name} al carrito`}
-            className={`absolute bottom-4 right-4 inline-flex h-11 w-11 items-center justify-center rounded-full shadow-lg transition-all duration-200 ${
-              hasStock
-                ? "bg-terra text-shadow hover:bg-terra/90"
-                : "bg-muted text-muted-foreground cursor-not-allowed"
-            }`}
-          >
-            {isAdding ? (
-              <Check className="w-5 h-5" />
-            ) : (
-              <ShoppingCart className="w-5 h-5" />
-            )}
-          </button>
         </div>
 
         <div className="p-5">
-          <span className="text-xs font-medium text-palm uppercase tracking-wider">
+          <span className="text-xs font-medium text-yerba-700 uppercase tracking-wider">
             {product.category?.name || "Producto"}
           </span>
 
@@ -213,7 +197,7 @@ export function ProductCard({ product, index = 0 }: ProductCardProps) {
 
             {hasStock && (
               <div className="flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-palm" />
+                <span className="w-2 h-2 rounded-full bg-palm" aria-hidden="true" />
                 <span className="text-xs text-muted-foreground">
                   {totalStock} disponibles
                 </span>
@@ -248,6 +232,29 @@ export function ProductCard({ product, index = 0 }: ProductCardProps) {
           )}
         </div>
       </Link>
+
+      {/* Capa del tamaño de la imagen para ubicar el botón sobre su esquina. */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 aspect-square">
+        <button
+          type="button"
+          onClick={handleAddToCart}
+          disabled={!hasStock || isAdding}
+          aria-label={`Agregar ${product.name} al carrito`}
+          // Sobre una foto el anillo oscuro solo no alcanza: el ring cream
+          // llena el hueco del offset y siempre uno de los dos contrasta.
+          className={`pointer-events-auto absolute bottom-4 right-4 inline-flex h-11 w-11 items-center justify-center rounded-full shadow-lg transition-all duration-200 focus-visible:ring-2 focus-visible:ring-cream ${
+            hasStock
+              ? "bg-terra text-shadow hover:bg-terra/90"
+              : "bg-muted text-muted-foreground cursor-not-allowed"
+          }`}
+        >
+          {isAdding ? (
+            <Check className="w-5 h-5" aria-hidden="true" />
+          ) : (
+            <ShoppingCart className="w-5 h-5" aria-hidden="true" />
+          )}
+        </button>
+      </div>
     </motion.article>
   );
 }

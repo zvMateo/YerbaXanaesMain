@@ -17,7 +17,7 @@ export default function CheckoutPage() {
         <div className="container mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center mb-8">
             <h1 className="font-serif text-3xl md:text-4xl font-bold text-stone-900">
-              Finalizar Compra
+              Finalizar compra
             </h1>
             <p className="text-stone-600 mt-2">
               Completá tus datos para procesar el pedido

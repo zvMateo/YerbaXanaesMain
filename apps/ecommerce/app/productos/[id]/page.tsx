@@ -130,7 +130,7 @@ function RatingsSection({ data }: { data: RatingResult }) {
                   ))}
                 </div>
               </div>
-              <span className="ml-auto text-xs text-stone-400">
+              <span className="ml-auto text-xs text-shadow/75">
                 {new Date(r.createdAt).toLocaleDateString("es-AR")}
               </span>
             </div>
@@ -156,7 +156,7 @@ function Breadcrumb({
 }) {
   return (
     <nav aria-label="Breadcrumb" className="py-4">
-      <ol className="flex flex-wrap items-center gap-2 text-sm text-shadow/60">
+      <ol className="flex flex-wrap items-center gap-2 text-sm text-shadow/75">
         <li>
           <Link
             href="/"
@@ -178,7 +178,7 @@ function Breadcrumb({
         {categoryName && (
           <>
             <ChevronRight className="h-4 w-4" />
-            <li className="text-stone-400">{categoryName}</li>
+            <li className="text-shadow/75">{categoryName}</li>
           </>
         )}
         <ChevronRight className="h-4 w-4" />

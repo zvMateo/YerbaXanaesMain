@@ -119,11 +119,11 @@ function FeaturedProducts({ products }: { products: Product[] }) {
       <div className="container mx-auto px-4 sm:px-6 lg:px-8">
         <SectionReveal variant="rise" className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between mb-10 md:mb-12">
           <div>
-            <p className="text-palm font-semibold text-sm uppercase tracking-wider mb-2">
+            <p className="text-yerba-700 font-semibold text-sm uppercase tracking-wider mb-2">
               Lo más elegido
             </p>
             <h2 className="font-serif text-3xl md:text-4xl font-bold text-shadow mb-4">
-              Productos Destacados
+              Productos destacados
             </h2>
             <p className="text-shadow/70 max-w-xl">
               Nuestra selección de yerbas y accesorios listos para tu mate
@@ -131,7 +131,7 @@ function FeaturedProducts({ products }: { products: Product[] }) {
           </div>
           <Link
             href="/productos"
-            className="hidden md:inline-flex items-center gap-2 text-palm font-semibold hover:text-shadow transition-colors"
+            className="hidden md:inline-flex min-h-11 items-center gap-2 text-yerba-700 font-semibold hover:text-shadow transition-colors"
           >
             Ver todos
             <ArrowRight className="h-5 w-5" />
@@ -178,14 +178,14 @@ function FeaturedProducts({ products }: { products: Product[] }) {
 
                   <div className="p-4 sm:p-5">
                     {product.category && (
-                      <p className="text-xs text-palm font-semibold uppercase tracking-wider mb-1">
+                      <p className="text-xs text-yerba-700 font-semibold uppercase tracking-wider mb-1">
                         {product.category.name}
                       </p>
                     )}
                     <h3 className="font-semibold text-shadow mb-1 line-clamp-1">
                       {product.name}
                     </h3>
-                    <p className="text-sm text-shadow/60 mb-4 line-clamp-2">
+                    <p className="text-sm text-shadow/75 mb-4 line-clamp-2">
                       {product.description}
                     </p>
                     <div className="flex items-center justify-between">
@@ -194,7 +194,7 @@ function FeaturedProducts({ products }: { products: Product[] }) {
                           {formatARS(price)}
                         </span>
                         {firstVariant && (
-                          <span className="text-sm text-shadow/50 ml-1">
+                          <span className="text-sm text-shadow/75 ml-1">
                             /{firstVariant.name}
                           </span>
                         )}
@@ -213,7 +213,7 @@ function FeaturedProducts({ products }: { products: Product[] }) {
         <div className="mt-8 text-center md:hidden">
           <Link
             href="/productos"
-            className="inline-flex min-h-11 items-center gap-2 text-palm font-semibold hover:text-shadow transition-colors"
+            className="inline-flex min-h-11 items-center gap-2 text-yerba-700 font-semibold hover:text-shadow transition-colors"
           >
             Ver todos los productos
             <ArrowRight className="h-5 w-5" />
@@ -229,9 +229,9 @@ function Benefits({ freeShippingFrom }: { freeShippingFrom: number | null }) {
   const benefits = [
     {
       icon: Leaf,
-      title: "100% Natural",
+      title: "100% natural",
       description:
-        "Sin conservantes. Yerba mate seleccionada, como ya lo decimos en la tienda.",
+        "Sin conservantes. Yerba mate seleccionada.",
       href: "/nosotros",
     },
     {
@@ -264,7 +264,7 @@ function Benefits({ freeShippingFrom }: { freeShippingFrom: number | null }) {
     <section className="py-20 bg-muted">
       <div className="container mx-auto px-4 sm:px-6 lg:px-8">
         <SectionReveal variant="soft" className="text-center mb-16">
-          <p className="text-palm font-semibold text-sm uppercase tracking-wider mb-2">
+          <p className="text-yerba-700 font-semibold text-sm uppercase tracking-wider mb-2">
             Por qué elegirnos
           </p>
           <h2 className="font-serif text-3xl md:text-4xl font-bold text-shadow mb-4">
@@ -320,11 +320,11 @@ function CategoriesSection({ categories }: { categories: Category[] }) {
     <section className="py-20 bg-cream">
       <div className="container mx-auto px-4 sm:px-6 lg:px-8">
         <SectionReveal variant="slide" className="text-center mb-12">
-          <p className="text-palm font-semibold text-sm uppercase tracking-wider mb-2">
+          <p className="text-yerba-700 font-semibold text-sm uppercase tracking-wider mb-2">
             Nuestros productos
           </p>
           <h2 className="font-serif text-3xl md:text-4xl font-bold text-shadow mb-4">
-            Explorá por Categoría
+            Explorá por categoría
           </h2>
           <p className="text-shadow/70 max-w-2xl mx-auto">
             Encontrá todo lo que necesitás para tu ritual del mate
@@ -354,7 +354,7 @@ function CategoriesSection({ categories }: { categories: Category[] }) {
                     {category.name}
                   </h3>
                   {productCount > 0 && (
-                    <p className="text-sm text-shadow/60 mt-1">
+                    <p className="text-sm text-shadow/75 mt-1">
                       {productCount} producto{productCount !== 1 ? "s" : ""}
                     </p>
                   )}

@@ -162,3 +162,85 @@ describe('CatalogService.update — variants', () => {
     });
   });
 });
+
+describe('CatalogService — public catalog payload', () => {
+  let service: CatalogService;
+  let prisma: { product: { findMany: jest.Mock; findFirst: jest.Mock } };
+
+  // What Prisma returns for productInclude: cost prices on the variant and on
+  // the inventory item behind each recipe ingredient.
+  const storedProduct = {
+    id: 'prod-1',
+    name: 'Yerba',
+    slug: 'yerba',
+    images: ['https://img/1.jpg'],
+    category: { id: 'cat-1', name: 'Yerbas', slug: 'yerbas' },
+    variants: [
+      {
+        id: 'var-bulk',
+        name: '1kg',
+        price: 9500,
+        stock: null,
+        costPrice: 4100,
+        ingredients: [
+          {
+            id: 'ing-1',
+            variantId: 'var-bulk',
+            inventoryItemId: 'inv-1',
+            quantityRequired: 1000,
+            inventoryItem: {
+              id: 'inv-1',
+              name: 'Yerba a granel',
+              currentStock: 5000,
+              unit: 'GRAMS',
+              costPrice: 3.9,
+            },
+          },
+        ],
+        _count: { orderItems: 2 },
+      },
+      {
+        id: 'var-pack',
+        name: 'Mate',
+        price: 12000,
+        stock: 7,
+        costPrice: 6000,
+        ingredients: [],
+        _count: { orderItems: 0 },
+      },
+    ],
+  };
+
+  beforeEach(async () => {
+    prisma = {
+      product: {
+        findMany: jest.fn().mockResolvedValue([storedProduct]),
+        findFirst: jest.fn().mockResolvedValue(storedProduct),
+      },
+    };
+    const module: TestingModule = await Test.createTestingModule({
+      providers: [
+        CatalogService,
+        { provide: PrismaService, useValue: prisma },
+        { provide: CloudinaryService, useValue: {} },
+      ],
+    }).compile();
+    service = module.get(CatalogService);
+  });
+
+  it('GET /catalog never serializes a cost price, at any depth', async () => {
+    const payload = await service.findAll({});
+
+    expect(JSON.stringify(payload)).not.toContain('costPrice');
+    expect(payload[0].variants.map((v) => v.stock)).toEqual([5, 7]);
+  });
+
+  it('GET /catalog/:id never serializes a cost price, at any depth', async () => {
+    const payload = await service.findOne('yerba');
+
+    expect(JSON.stringify(payload)).not.toContain('costPrice');
+    expect(payload.variants[0].ingredients[0].inventoryItem.name).toBe(
+      'Yerba a granel',
+    );
+  });
+});

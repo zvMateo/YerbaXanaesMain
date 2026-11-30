@@ -226,6 +226,69 @@ describe('ShippingService', () => {
       ]);
     });
 
+    it('ofrece solo las tarifas CP, el servicio con el que se importa el envío', async () => {
+      mockCreds();
+      (global.fetch as jest.Mock)
+        .mockResolvedValueOnce({
+          ok: true,
+          json: () =>
+            Promise.resolve({
+              token: 'jwt-test',
+              expires: new Date(Date.now() + 3600_000).toISOString(),
+            }),
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          json: () =>
+            Promise.resolve({
+              rates: [
+                {
+                  deliveredType: 'D',
+                  productType: 'CP',
+                  productName: 'Clasico Domicilio',
+                  price: 2500,
+                  deliveryTimeMin: '2',
+                  deliveryTimeMax: '5',
+                },
+                {
+                  deliveredType: 'D',
+                  productType: 'EP',
+                  productName: 'Expreso Domicilio',
+                  price: 4100,
+                  deliveryTimeMin: '1',
+                  deliveryTimeMax: '2',
+                },
+                {
+                  deliveredType: 'S',
+                  productType: 'EP',
+                  productName: 'Expreso Sucursal',
+                  price: 3300,
+                  deliveryTimeMin: '1',
+                  deliveryTimeMax: '2',
+                },
+                {
+                  deliveredType: 'S',
+                  productType: 'CP',
+                  productName: 'Clasico Sucursal',
+                  price: 1800,
+                  deliveryTimeMin: '2',
+                  deliveryTimeMax: '5',
+                },
+              ],
+            }),
+        });
+
+      const result = await service.getRates({
+        postalCodeDestination: '5000',
+        items: [{ variantId: 'v1', quantity: 1 }],
+      });
+
+      expect(result.rates.map((r) => r.productName)).toEqual([
+        'Clasico Domicilio',
+        'Clasico Sucursal',
+      ]);
+    });
+
     it('lanza ServiceUnavailable si MiCorreo rates falla', async () => {
       mockCreds();
       (global.fetch as jest.Mock)

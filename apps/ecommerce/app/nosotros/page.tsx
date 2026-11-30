@@ -14,11 +14,11 @@ import {
 } from "lucide-react";
 
 export const metadata: Metadata = {
-  title: "Nuestra Historia",
+  title: "Nuestra historia",
   description:
     "Conocé la historia detrás de YerbaXanaes. Somos una marca argentina apasionada por el mate, comprometida con la calidad y la tradición.",
   openGraph: {
-    title: "Nuestra Historia | YerbaXanaes",
+    title: "Nuestra historia | YerbaXanaes",
     description:
       "Conocé la historia detrás de YerbaXanaes. Una marca argentina apasionada por el mate.",
   },
@@ -90,7 +90,7 @@ export default function NosotrosPage() {
                 <span>Un emprendimiento con alma</span>
               </div>
               <h1 className="font-serif text-4xl sm:text-5xl font-bold text-stone-900 leading-tight mb-6">
-                Nuestra Historia
+                Nuestra historia
               </h1>
               <p className="text-xl text-stone-600 leading-relaxed">
                 Somos una marca argentina que nació del amor por el mate. Desde
@@ -112,7 +112,6 @@ export default function NosotrosPage() {
                     src="/brand/hero.jpg"
                     alt="Yerba mate agroecológica de Yerba Xanaes"
                     fill
-                    quality={90}
                     className="object-cover object-[center_30%]"
                     sizes="(max-width: 1024px) 100vw, 50vw"
                   />
@@ -121,7 +120,7 @@ export default function NosotrosPage() {
 
               {/* Texto */}
               <div className="order-1 lg:order-2">
-                <p className="text-yerba-600 font-semibold text-sm uppercase tracking-wider mb-3">
+                <p className="text-yerba-700 font-semibold text-sm uppercase tracking-wider mb-3">
                   Cómo empezó todo
                 </p>
                 <h2 className="font-serif text-3xl md:text-4xl font-bold text-stone-900 mb-6">
@@ -156,11 +155,11 @@ export default function NosotrosPage() {
         <section className="py-20 bg-yerba-50">
           <div className="container mx-auto px-4 sm:px-6 lg:px-8">
             <div className="text-center mb-16">
-              <p className="text-yerba-600 font-semibold text-sm uppercase tracking-wider mb-2">
+              <p className="text-yerba-700 font-semibold text-sm uppercase tracking-wider mb-2">
                 Lo que nos mueve
               </p>
               <h2 className="font-serif text-3xl md:text-4xl font-bold text-stone-900 mb-4">
-                Nuestros Valores
+                Nuestros valores
               </h2>
             </div>
 
@@ -189,7 +188,7 @@ export default function NosotrosPage() {
         <section className="py-20 bg-white">
           <div className="container mx-auto px-4 sm:px-6 lg:px-8">
             <div className="text-center mb-16">
-              <p className="text-yerba-600 font-semibold text-sm uppercase tracking-wider mb-2">
+              <p className="text-yerba-700 font-semibold text-sm uppercase tracking-wider mb-2">
                 Nuestro proceso
               </p>
               <h2 className="font-serif text-3xl md:text-4xl font-bold text-stone-900 mb-4">
@@ -201,10 +200,15 @@ export default function NosotrosPage() {
               </p>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
+            {/* Lista ordenada: el orden lo anuncia la lista; los números grandes
+                son solo decorado. */}
+            <ol className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
               {FLOW_STEPS.map((step) => (
-                <div key={step.number} className="relative">
-                  <div className="text-5xl font-serif font-bold text-yerba-100 mb-4 leading-none select-none">
+                <li key={step.number} className="relative">
+                  <div
+                    aria-hidden="true"
+                    className="text-5xl font-serif font-bold text-yerba-100 mb-4 leading-none select-none"
+                  >
                     {step.number}
                   </div>
                   <h3 className="font-semibold text-stone-900 text-lg mb-3">
@@ -213,9 +217,9 @@ export default function NosotrosPage() {
                   <p className="text-stone-600 text-sm leading-relaxed">
                     {step.description}
                   </p>
-                </div>
+                </li>
               ))}
-            </div>
+            </ol>
           </div>
         </section>
 

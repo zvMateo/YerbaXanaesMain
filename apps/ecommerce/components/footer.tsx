@@ -1,5 +1,4 @@
 import Link from "next/link";
-import Image from "next/image";
 import { Mail, MapPin, Phone } from "lucide-react";
 import { FacebookIcon, InstagramIcon } from "@/components/brand-icons";
 import { brand, whatsappUrl } from "@/lib/brand";
@@ -68,7 +67,7 @@ export function Footer() {
                   href="/nosotros"
                   className="inline-flex min-h-11 items-center text-cream/60 hover:text-leaf transition-colors"
                 >
-                  Sobre Nosotros
+                  Sobre nosotros
                 </Link>
               </li>
               <li>
@@ -84,7 +83,7 @@ export function Footer() {
                   href="/faq"
                   className="inline-flex min-h-11 items-center text-cream/60 hover:text-leaf transition-colors"
                 >
-                  Preguntas Frecuentes
+                  Preguntas frecuentes
                 </Link>
               </li>
               <li>
@@ -130,22 +129,29 @@ export function Footer() {
         </div>
 
         <div className="border-t border-cream/15 mt-12 pt-8 flex flex-col md:flex-row justify-between items-center gap-4">
-          <p className="text-sm text-cream/45">
+          <p className="text-sm text-cream/70">
             © {new Date().getFullYear()} {brand.businessName}. Todos los
             derechos reservados.
           </p>
-          <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-6 text-sm text-cream/45">
+          <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-6 text-sm text-cream/70">
+            {/* Res. SCI 424/2020: acceso visible al botón de arrepentimiento en todo el sitio. */}
+            <Link
+              href="/arrepentimiento"
+              className="inline-flex min-h-11 items-center rounded-full border border-cream/50 px-5 font-semibold text-cream hover:border-leaf hover:text-leaf transition-colors"
+            >
+              Botón de arrepentimiento
+            </Link>
             <Link
               href="/terminos"
               className="inline-flex min-h-11 items-center hover:text-leaf transition-colors"
             >
-              Términos y Condiciones
+              Términos y condiciones
             </Link>
             <Link
               href="/privacidad"
               className="inline-flex min-h-11 items-center hover:text-leaf transition-colors"
             >
-              Política de Privacidad
+              Política de privacidad
             </Link>
           </div>
         </div>

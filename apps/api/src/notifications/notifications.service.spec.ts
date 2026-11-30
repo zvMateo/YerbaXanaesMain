@@ -149,6 +149,25 @@ describe('NotificationsService', () => {
     expect(global.fetch).not.toHaveBeenCalled();
   });
 
+  it('corta un SMTP colgado antes de que la tienda deje de esperar (30 s)', () => {
+    configGet.mockImplementation((key: string) => {
+      const map: Record<string, string> = {
+        SMTP_HOST: 'smtp.gmail.com',
+        SMTP_PORT: '465',
+        SMTP_USER: 'tienda@gmail.com',
+        SMTP_PASS: 'app-password-16',
+      };
+      return map[key];
+    });
+
+    const { options } = (service as any).getSmtpTransport().transporter;
+
+    // Dos mails seguidos (dueña y comprador) tienen que entrar en 30 s.
+    expect(options.connectionTimeout).toBeLessThanOrEqual(10_000);
+    expect(options.greetingTimeout).toBeLessThanOrEqual(10_000);
+    expect(options.socketTimeout).toBeLessThanOrEqual(10_000);
+  });
+
   it('sin Resend ni SMTP no llama fetch (log only)', async () => {
     prisma.order.updateMany.mockResolvedValue({ count: 1 });
     prisma.order.findUnique.mockResolvedValue({
@@ -163,5 +182,116 @@ describe('NotificationsService', () => {
 
     await service.notifyOrderPaidIfNeeded('order-1');
     expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  describe('solicitud de arrepentimiento', () => {
+    const notice = {
+      code: 'ARR-7K2Q9Z',
+      fullName: '<b>Ana</b>',
+      email: 'ana@test.com',
+      phone: '351 555-1234',
+      orderNumber: 'A1B2C3D4',
+      reason: 'No era el tamaño <script>',
+      requestedAt: new Date('2026-11-29T15:00:00Z'),
+    };
+
+    const withResend = () =>
+      configGet.mockImplementation((key: string) => {
+        const map: Record<string, string> = {
+          ORDER_NOTIFY_EMAIL: 'duena@test.com',
+          RESEND_API_KEY: 're_test',
+          EMAIL_FROM: 'YerbaXanaes <hola@test.com>',
+        };
+        return map[key];
+      });
+
+    const resendAnswers = (ok: boolean) =>
+      (global.fetch as jest.Mock).mockResolvedValue({
+        ok,
+        status: ok ? 200 : 500,
+        text: () => Promise.resolve(''),
+      });
+
+    const sentBodies = () =>
+      (global.fetch as jest.Mock).mock.calls.map((c) =>
+        JSON.parse(c[1].body as string),
+      );
+
+    it('le avisa a la dueña con el código, los datos del comprador y la entrada escapada', async () => {
+      withResend();
+      resendAnswers(true);
+
+      await service.notifyWithdrawalRequest(notice);
+
+      const [body] = sentBodies();
+      expect(body.to).toEqual(['duena@test.com']);
+      expect(body.subject).toContain('ARR-7K2Q9Z');
+      for (const value of [
+        'A1B2C3D4',
+        'ana@test.com',
+        '351 555-1234',
+        'No era el tamaño',
+      ]) {
+        expect(body.text).toContain(value);
+        expect(body.html).toContain(value);
+      }
+      expect(body.html).toContain('&lt;b&gt;Ana&lt;/b&gt;');
+      expect(body.html).not.toContain('<script>');
+    });
+
+    it('muestra la hora de recepción en formato de 24 horas, sin ambigüedad', async () => {
+      withResend();
+      resendAnswers(true);
+
+      await service.notifyWithdrawalRequest({
+        ...notice,
+        requestedAt: new Date('2026-11-29T18:44:13Z'),
+      });
+
+      const [body] = sentBodies();
+      expect(body.text).toContain('15:44:13');
+      expect(body.html).toContain('15:44:13');
+    });
+
+    it('falla, en vez de solo loguear, si no hay proveedor de email', async () => {
+      configGet.mockImplementation((key: string) =>
+        key === 'ORDER_NOTIFY_EMAIL' ? 'duena@test.com' : undefined,
+      );
+
+      await expect(service.notifyWithdrawalRequest(notice)).rejects.toThrow();
+    });
+
+    it('falla si no hay email de la dueña configurado', async () => {
+      configGet.mockImplementation((key: string) =>
+        key === 'RESEND_API_KEY' ? 're_test' : undefined,
+      );
+      prisma.storeSettings.findUnique.mockResolvedValue(null);
+
+      await expect(service.notifyWithdrawalRequest(notice)).rejects.toThrow();
+      expect(global.fetch).not.toHaveBeenCalled();
+    });
+
+    it('falla si el proveedor rechaza el aviso a la dueña', async () => {
+      withResend();
+      resendAnswers(false);
+
+      await expect(service.notifyWithdrawalRequest(notice)).rejects.toThrow();
+    });
+
+    it('le confirma al comprador el código y el plazo para arrepentirse', async () => {
+      withResend();
+      resendAnswers(true);
+
+      await service.confirmWithdrawalRequest(notice);
+
+      const [body] = sentBodies();
+      expect(body.to).toEqual(['ana@test.com']);
+      expect(body.subject).toContain('ARR-7K2Q9Z');
+      for (const value of ['ARR-7K2Q9Z', '10 días corridos', 'Ley 24.240']) {
+        expect(body.text).toContain(value);
+        expect(body.html).toContain(value);
+      }
+      expect(body.html).toContain('&lt;b&gt;Ana&lt;/b&gt;');
+    });
   });
 });

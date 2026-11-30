@@ -37,7 +37,7 @@ const paymentMethodLabels: Record<
 > = {
   mercadopago: { label: "Mercado Pago", icon: CreditCard },
   cash: { label: "Efectivo", icon: Banknote },
-  transfer: { label: "Transferencia Bancaria", icon: Landmark },
+  transfer: { label: "Transferencia bancaria", icon: Landmark },
 };
 
 export function OrderSummary({
@@ -110,7 +110,7 @@ export function OrderSummary({
       ) : (
         <div className="text-center mb-8">
           <h2 className="text-2xl font-bold text-stone-900 mb-2">
-            Resumen del Pedido
+            Resumen del pedido
           </h2>
           <p className="text-stone-600">
             Revisá los detalles antes de confirmar
@@ -180,7 +180,7 @@ export function OrderSummary({
 
       {/* Datos del cliente */}
       <div className="bg-stone-50 rounded-xl p-4">
-        <h3 className="font-semibold text-stone-900 mb-4">Tus Datos</h3>
+        <h3 className="font-semibold text-stone-900 mb-4">Tus datos</h3>
         <div className="space-y-2 text-sm">
           <div className="flex justify-between">
             <span className="text-stone-500">Nombre</span>

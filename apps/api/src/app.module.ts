@@ -21,6 +21,7 @@ import { CloudinaryModule } from './cloudinary/cloudinary.module';
 import { SettingsModule } from './settings/settings.module';
 import { CheckoutModule } from './checkout/checkout.module';
 import { NotificationsModule } from './notifications/notifications.module';
+import { WithdrawalRequestsModule } from './withdrawal-requests/withdrawal-requests.module';
 import { PrismaExceptionFilter } from './common/prisma-exception.filter';
 
 @Module({
@@ -55,6 +56,7 @@ import { PrismaExceptionFilter } from './common/prisma-exception.filter';
     CloudinaryModule,
     SettingsModule,
     CheckoutModule,
+    WithdrawalRequestsModule,
   ],
   controllers: [AppController],
   providers: [

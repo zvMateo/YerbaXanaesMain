@@ -395,7 +395,11 @@ export class ShippingService implements OnModuleInit {
         }>;
       };
 
-      const rawRates = data.rates ?? [];
+      // Solo CP: importShippingUnlocked siempre manda productType 'CP', asi que
+      // ofrecer otro servicio cobraria uno y despacharia otro.
+      const rawRates = (data.rates ?? []).filter(
+        (rate) => rate.productType === 'CP',
+      );
       const rates: ShippingRate[] = rawRates.map((rate) => ({
         deliveredType: rate.deliveredType as 'D' | 'S',
         productName: rate.productName,

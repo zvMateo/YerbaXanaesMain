@@ -1,26 +1,75 @@
-import Link from 'next/link';
-import { Search } from 'lucide-react';
+import type { Metadata } from "next";
+import Link from "next/link";
+import { ArrowRight } from "lucide-react";
+import { Header } from "@/components/header";
+import { Footer } from "@/components/footer";
+import { getCategories } from "@/lib/api";
 
-export default function NotFound() {
+export const metadata: Metadata = {
+  title: "Página no encontrada",
+};
+
+// El layout raíz no trae header ni footer (cada página los pone), así que el
+// 404 los suma para no dejar al comprador sin navegación. Si la API falla,
+// getCategories devuelve [] y la página queda con los dos accesos principales.
+export default async function NotFound() {
+  const categories = await getCategories();
+
   return (
-    <div className="min-h-[60vh] flex items-center justify-center px-4">
-      <div className="text-center space-y-4 max-w-md">
-        <div className="flex justify-center">
-          <Search className="h-12 w-12 text-stone-300" />
+    <div className="min-h-screen flex flex-col overflow-x-clip">
+      <Header />
+      <main className="flex-1 bg-cream">
+        <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-20 sm:py-28">
+          <div className="max-w-xl">
+            <h1 className="font-serif text-4xl sm:text-5xl font-bold leading-tight text-shadow">
+              Página no encontrada
+            </h1>
+            <p className="mt-4 text-lg leading-relaxed text-shadow/80">
+              La página que buscás no existe o fue movida.
+            </p>
+
+            <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:gap-4">
+              <Link
+                href="/productos"
+                className="inline-flex min-h-11 items-center justify-center gap-2 bg-palm px-8 py-3 font-semibold text-white transition-colors hover:bg-palm/90"
+              >
+                Ver productos
+                <ArrowRight className="h-5 w-5" aria-hidden="true" />
+              </Link>
+              <Link
+                href="/"
+                className="inline-flex min-h-11 items-center justify-center gap-2 border border-shadow/25 px-8 py-3 font-semibold text-shadow transition-colors hover:border-palm hover:text-yerba-700"
+              >
+                Volver al inicio
+              </Link>
+            </div>
+
+            {categories.length > 0 && (
+              <nav aria-labelledby="not-found-categories" className="mt-12">
+                <h2
+                  id="not-found-categories"
+                  className="text-sm font-medium text-shadow"
+                >
+                  O mirá una categoría
+                </h2>
+                <ul className="mt-3 flex flex-wrap gap-2">
+                  {categories.map((category) => (
+                    <li key={category.id}>
+                      <Link
+                        href={`/productos?category=${category.slug}`}
+                        className="inline-flex min-h-11 items-center rounded-full bg-muted px-4 py-2 text-sm font-medium text-shadow/80 transition-colors hover:bg-border"
+                      >
+                        {category.name}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </nav>
+            )}
+          </div>
         </div>
-        <h2 className="text-xl font-semibold text-stone-800">
-          Página no encontrada
-        </h2>
-        <p className="text-stone-500 text-sm">
-          La página que buscás no existe o fue movida.
-        </p>
-        <Link
-          href="/"
-          className="inline-block px-4 py-2 bg-yerba-700 text-white rounded-lg text-sm hover:bg-yerba-800 transition-colors"
-        >
-          Volver al inicio
-        </Link>
-      </div>
+      </main>
+      <Footer />
     </div>
   );
 }

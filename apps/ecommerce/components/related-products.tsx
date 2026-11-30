@@ -26,23 +26,23 @@ export function RelatedProducts({
   if (related.length === 0) return null;
 
   return (
-    <section className="py-16 border-t border-stone-200">
+    <section className="py-16 border-t border-border">
       <div className="container mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-end justify-between mb-8">
           <div>
-            <h2 className="font-serif text-2xl md:text-3xl font-bold text-stone-900">
+            <h2 className="font-serif text-2xl md:text-3xl font-bold text-shadow">
               También te puede interesar
             </h2>
-            <p className="text-stone-600 mt-2">
+            <p className="text-shadow/75 mt-2">
               Productos similares a {currentProduct.name}
             </p>
           </div>
           <Link
             href={`/productos?category=${currentProduct.category?.slug}`}
-            className="hidden md:inline-flex items-center gap-2 text-yerba-600 font-semibold hover:text-yerba-700 transition-colors"
+            className="hidden md:inline-flex min-h-11 items-center gap-2 text-yerba-700 font-semibold hover:text-shadow transition-colors"
           >
             Ver más {currentProduct.category?.name}
-            <ArrowRight className="h-5 w-5" />
+            <ArrowRight className="h-5 w-5" aria-hidden="true" />
           </Link>
         </div>
 
@@ -55,10 +55,10 @@ export function RelatedProducts({
         <div className="mt-8 text-center md:hidden">
           <Link
             href={`/productos?category=${currentProduct.category?.slug}`}
-            className="inline-flex items-center gap-2 text-yerba-600 font-semibold hover:text-yerba-700 transition-colors"
+            className="inline-flex min-h-11 items-center gap-2 text-yerba-700 font-semibold hover:text-shadow transition-colors"
           >
             Ver más {currentProduct.category?.name}
-            <ArrowRight className="h-5 w-5" />
+            <ArrowRight className="h-5 w-5" aria-hidden="true" />
           </Link>
         </div>
       </div>
