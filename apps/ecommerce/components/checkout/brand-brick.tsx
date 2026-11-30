@@ -48,7 +48,7 @@ export function BrandBrick({ variant = "full" }: BrandBrickProps) {
         </div>
       </div>
 
-      <p className="text-xs text-stone-400">
+      <p className="text-xs text-shadow/75">
         Pago seguro y encriptado · Sin salir del sitio
       </p>
     </div>

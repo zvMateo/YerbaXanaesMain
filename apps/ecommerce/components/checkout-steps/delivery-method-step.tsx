@@ -75,7 +75,7 @@ export function DeliveryMethodStep() {
     <div className="space-y-6">
       <div className="text-center mb-8">
         <h2 id={titleId} className="text-2xl font-bold text-stone-900 mb-2">
-          Método de Entrega
+          Método de entrega
         </h2>
         <p className="text-stone-600">Elegí cómo querés recibir tu pedido</p>
       </div>

@@ -164,7 +164,7 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001";
 // Steps del nuevo flow de 4 pasos.
 // El step "details" se saltea cuando deliveryType === "pickup".
 const steps = [
-  { id: "personal", label: "Tus Datos", number: 1 },
+  { id: "personal", label: "Tus datos", number: 1 },
   { id: "method", label: "Entrega", number: 2 },
   { id: "details", label: "Datos de envío", number: 3 },
   { id: "payment", label: "Pago", number: 4 },
