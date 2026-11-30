@@ -223,9 +223,11 @@ export function InventoryTable() {
     features,
     data: filteredData,
     columns,
-    state: { sorting, globalFilter },
+    // The search is applied in filteredData (name and SKU). Passing it to the
+    // table too ran TanStack's own global filter on top, which does not see
+    // the SKU: searching a SKU found nothing.
+    state: { sorting },
     onSortingChange: setSorting,
-    onGlobalFilterChange: setGlobalFilter,
     initialState: { pagination: { pageIndex: 0, pageSize: 10 } },
   });
 

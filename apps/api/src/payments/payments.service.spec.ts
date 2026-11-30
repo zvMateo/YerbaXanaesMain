@@ -2402,6 +2402,152 @@ describe('PaymentsService - Integration Tests', () => {
         );
       });
 
+      describe('reversión de un pago duplicado', () => {
+        const paidOrder = {
+          id: 'order-dup-1',
+          status: OrderStatus.PAID,
+          total: 19000,
+          mpStatus: 'accredited',
+          mpPaymentId: '9000',
+          manualOverrideAt: null,
+        };
+
+        /** GET del pago avisado y búsqueda de pagos de la orden, por URL. */
+        const mockMp = (search: unknown) => {
+          (global.fetch as jest.Mock).mockImplementation((url: string) => {
+            if (url.includes('/v1/payments/search')) return search;
+            return Promise.resolve({
+              ok: true,
+              json: () =>
+                Promise.resolve({
+                  id: '9001',
+                  external_reference: 'order-dup-1',
+                  status: 'refunded',
+                  status_detail: 'refunded',
+                  transaction_amount: 19000,
+                }),
+            });
+          });
+          jest
+            .spyOn(paymentsSyncService, 'mapMercadoPagoStatus')
+            .mockReturnValue(OrderStatus.REFUNDED);
+          jest
+            .spyOn(paymentsSyncService, 'mapMercadoPagoPaymentStatus')
+            .mockReturnValue(PaymentStatus.REFUNDED);
+          jest
+            .spyOn(prismaService.order, 'findUnique')
+            .mockResolvedValue(paidOrder as any);
+        };
+
+        const deliver = () =>
+          service.handleWebhook({
+            body: {},
+            signature: signWebhook('9001', 'req-dup'),
+            requestId: 'req-dup',
+            dataIdUrl: '9001',
+            typeUrl: 'payment',
+          });
+
+        it('ignora el reembolso del duplicado si el pago del pedido sigue aprobado', async () => {
+          mockMp(
+            Promise.resolve({
+              ok: true,
+              json: () =>
+                Promise.resolve({
+                  results: [
+                    { id: '9001', status: 'refunded' },
+                    { id: '9000', status: 'approved' },
+                  ],
+                }),
+            }),
+          );
+
+          const result = await deliver();
+
+          expect(result).toEqual({ status: 'ok' });
+          expect(
+            paymentsSyncService.updateOrderStatusWithAudit,
+          ).not.toHaveBeenCalled();
+          expect(
+            paymentsSyncService.recordPaymentStatus,
+          ).not.toHaveBeenCalled();
+        });
+
+        it('aplica el reembolso si no queda ningún pago aprobado', async () => {
+          mockMp(
+            Promise.resolve({
+              ok: true,
+              json: () =>
+                Promise.resolve({
+                  results: [{ id: '9001', status: 'refunded' }],
+                }),
+            }),
+          );
+
+          await deliver();
+
+          expect(paymentsSyncService.recordPaymentStatus).toHaveBeenCalledWith(
+            'order-dup-1',
+            PaymentStatus.REFUNDED,
+          );
+        });
+
+        it('ignora el duplicado aunque la búsqueda atrasada lo liste primero como aprobado', async () => {
+          mockMp(
+            Promise.resolve({
+              ok: true,
+              json: () =>
+                Promise.resolve({
+                  results: [
+                    { id: '9001', status: 'approved' },
+                    { id: '9000', status: 'approved' },
+                  ],
+                }),
+            }),
+          );
+
+          await deliver();
+
+          expect(
+            paymentsSyncService.recordPaymentStatus,
+          ).not.toHaveBeenCalled();
+        });
+
+        it('no ignora un reembolso real si la búsqueda todavía lista ese mismo pago como aprobado', async () => {
+          // Índice de búsqueda atrasado: el único aprobado es el pago revertido.
+          mockMp(
+            Promise.resolve({
+              ok: true,
+              json: () =>
+                Promise.resolve({
+                  results: [{ id: '9001', status: 'approved' }],
+                }),
+            }),
+          );
+
+          await deliver();
+
+          expect(paymentsSyncService.recordPaymentStatus).toHaveBeenCalledWith(
+            'order-dup-1',
+            PaymentStatus.REFUNDED,
+          );
+        });
+
+        it('si no puede consultar los pagos, aplica la reversión como antes', async () => {
+          // Reintentar podría agotar los reintentos de MP con un error
+          // permanente y perder la reversión: se aplica.
+          mockMp(Promise.resolve({ ok: false, status: 403 }));
+
+          const result = await deliver();
+
+          expect(result).toEqual({ status: 'ok' });
+          expect(paymentsSyncService.recordPaymentStatus).toHaveBeenCalledWith(
+            'order-dup-1',
+            PaymentStatus.REFUNDED,
+          );
+        });
+      });
+
       it('un pago aprobado deja el cobro en PAID', async () => {
         jest.spyOn(prismaService.order, 'findUnique').mockResolvedValue({
           id: 'order-ok-2',

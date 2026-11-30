@@ -234,12 +234,13 @@ export function DashboardContent() {
       subtitle: `${metrics.todayOrders} órdenes hoy`,
     },
     {
-      title: "Órdenes",
+      // totalOrders cuenta ventas cobradas, no carritos ni canceladas.
+      title: "Ventas",
       value: metrics.totalOrders.toString(),
       change: metrics.ordersChange,
       trend: metrics.ordersChange >= 0 ? "up" : ("down" as "up" | "down"),
       icon: ShoppingCart,
-      subtitle: `${metrics.pendingOrders} pendientes`,
+      subtitle: `${metrics.pendingOrders} esperando el pago`,
     },
     {
       title: "Clientes",

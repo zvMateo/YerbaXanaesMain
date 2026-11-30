@@ -1,4 +1,4 @@
-import { OrderStatus, PaymentStatus } from '@prisma/client';
+import { OrderStatus, PaymentProvider, PaymentStatus } from '@prisma/client';
 
 /*
  * Reglas del estado del cobro (Order.paymentStatus), separado del avance del
@@ -47,17 +47,29 @@ export const IN_FULFILLMENT: OrderStatus[] = [
 ];
 
 /**
- * Estado del cobro que sigue a un cambio de estado del pedido. Pasar a PAID
- * es cobrar (tarjeta aprobada, transferencia o efectivo confirmados por la
- * dueña); nunca pisa un reembolso o un reclamo. Undefined = no cambia.
+ * Estado del cobro que sigue a un cambio de estado del pedido. Undefined = no
+ * cambia. Solo sale de UNPAID: nunca pisa un reembolso o un reclamo.
+ *
+ * - Pasar a PAID es cobrar (tarjeta aprobada, o la dueña confirmando).
+ * - En efectivo o transferencia la dueña es quien confirma el cobro: avanzar
+ *   el pedido a mano lo confirma aunque saltee "Marcar pagado". Sin esto esa
+ *   venta quedaba fuera de las métricas. El cobro de Mercado Pago lo confirma
+ *   MP (webhook o reconciliación), nunca un avance manual.
  */
 export function paymentStatusAfterOrderStatus(
   newStatus: OrderStatus,
   current: PaymentStatus,
+  paymentProvider: PaymentProvider,
 ): PaymentStatus | undefined {
-  return newStatus === OrderStatus.PAID && current === PaymentStatus.UNPAID
-    ? PaymentStatus.PAID
-    : undefined;
+  if (current !== PaymentStatus.UNPAID) return undefined;
+  if (newStatus === OrderStatus.PAID) return PaymentStatus.PAID;
+  if (
+    paymentProvider !== PaymentProvider.MERCADOPAGO &&
+    IN_FULFILLMENT.includes(newStatus)
+  ) {
+    return PaymentStatus.PAID;
+  }
+  return undefined;
 }
 
 /**

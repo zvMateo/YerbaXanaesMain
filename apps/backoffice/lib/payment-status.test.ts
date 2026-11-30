@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { isPaymentAtRisk } from "./payment-status";
+import { isPaymentAtRisk, needsMpRefund } from "./payment-status";
 
 describe("isPaymentAtRisk", () => {
   it("flags a dispute or reversal on an order still to ship or already shipped", () => {
@@ -19,5 +19,39 @@ describe("isPaymentAtRisk", () => {
   it("stays quiet for a healthy payment or an API without the field", () => {
     assert.equal(isPaymentAtRisk({ status: "PAID", paymentStatus: "PAID" }), false);
     assert.equal(isPaymentAtRisk({ status: "PAID" }), false);
+  });
+});
+
+describe("needsMpRefund", () => {
+  it("flags a cancelled or refunded order whose Mercado Pago charge is still held", () => {
+    for (const status of ["CANCELLED", "REFUNDED"] as const) {
+      assert.equal(
+        needsMpRefund({ status, paymentStatus: "PAID", paymentProvider: "MERCADOPAGO" }),
+        true,
+      );
+    }
+  });
+
+  it("clears once Mercado Pago reports the refund", () => {
+    assert.equal(
+      needsMpRefund({ status: "CANCELLED", paymentStatus: "REFUNDED", paymentProvider: "MERCADOPAGO" }),
+      false,
+    );
+  });
+
+  it("ignores live orders, unpaid ones and cash or transfer sales", () => {
+    assert.equal(
+      needsMpRefund({ status: "PAID", paymentStatus: "PAID", paymentProvider: "MERCADOPAGO" }),
+      false,
+    );
+    assert.equal(
+      needsMpRefund({ status: "CANCELLED", paymentStatus: "UNPAID", paymentProvider: "MERCADOPAGO" }),
+      false,
+    );
+    // No webhook would ever clear it: the money goes back outside the panel.
+    assert.equal(
+      needsMpRefund({ status: "CANCELLED", paymentStatus: "PAID", paymentProvider: "CASH" }),
+      false,
+    );
   });
 });

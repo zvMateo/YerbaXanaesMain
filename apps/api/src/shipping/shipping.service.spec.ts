@@ -314,4 +314,71 @@ describe('ShippingService', () => {
       ).rejects.toBeInstanceOf(ServiceUnavailableException);
     });
   });
+
+  describe('peso del paquete', () => {
+    /** Cotiza con estas variantes en la base y devuelve el peso enviado. */
+    const quoteWeight = async (
+      variants: unknown[],
+      items: { variantId: string; quantity: number }[],
+    ) => {
+      mockCreds();
+      prisma.productVariant.findMany.mockResolvedValue(variants);
+      (global.fetch as jest.Mock)
+        .mockResolvedValueOnce({
+          ok: true,
+          json: () =>
+            Promise.resolve({
+              token: 'jwt-test',
+              expires: new Date(Date.now() + 3600_000).toISOString(),
+            }),
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          json: () => Promise.resolve({ rates: [] }),
+        });
+      const result = await service.getRates({
+        postalCodeDestination: '5000',
+        items,
+      });
+      return result.packageWeightGrams;
+    };
+
+    const grams = (quantityRequired: number) => ({
+      quantityRequired,
+      inventoryItem: { unit: 'GRAMS' },
+    });
+
+    it('una variante a granel sin peso cargado usa los gramos de su receta', async () => {
+      // Se calcula al cotizar: si la receta cambia, el envío la sigue.
+      const weight = await quoteWeight(
+        [{ id: 'v1', weight: null, ingredients: [grams(1000)] }],
+        [{ variantId: 'v1', quantity: 2 }],
+      );
+      expect(weight).toBe(2000);
+    });
+
+    it('el peso cargado por la dueña manda sobre la receta', async () => {
+      const weight = await quoteWeight(
+        [{ id: 'v1', weight: 1050, ingredients: [grams(1000)] }],
+        [{ variantId: 'v1', quantity: 1 }],
+      );
+      expect(weight).toBe(1050);
+    });
+
+    it('un insumo contado en unidades no se toma como gramos', async () => {
+      const weight = await quoteWeight(
+        [
+          {
+            id: 'v1',
+            weight: null,
+            ingredients: [
+              { quantityRequired: 1, inventoryItem: { unit: 'UNITS' } },
+            ],
+          },
+        ],
+        [{ variantId: 'v1', quantity: 1 }],
+      );
+      expect(weight).toBe(600);
+    });
+  });
 });

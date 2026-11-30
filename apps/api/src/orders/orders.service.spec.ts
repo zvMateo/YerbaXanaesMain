@@ -178,6 +178,38 @@ describe('OrdersService - liberacion de stock', () => {
       );
     });
 
+    it('avanzar a mano una transferencia sin "Marcar pagado" también la cuenta como cobrada', async () => {
+      const tx = givenOrder({
+        ...paidOrder('order-t2'),
+        status: OrderStatus.PENDING,
+        paymentProvider: 'TRANSFER',
+        paymentStatus: PaymentStatus.UNPAID,
+      });
+
+      await service.update('order-t2', { status: 'PROCESSING' });
+
+      expect(tx.order.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ paymentStatus: PaymentStatus.PAID }),
+        }),
+      );
+    });
+
+    it('avanzar a mano un pedido de Mercado Pago no inventa el cobro', async () => {
+      // El cobro de MP lo confirma MP (webhook o reconciliación).
+      const tx = givenOrder({
+        ...paidOrder('order-mp'),
+        status: OrderStatus.PENDING,
+        paymentProvider: 'MERCADOPAGO',
+        paymentStatus: PaymentStatus.UNPAID,
+      });
+
+      await service.update('order-mp', { status: 'PROCESSING' });
+
+      const data = tx.order.update.mock.calls[0][0].data;
+      expect(data).not.toHaveProperty('paymentStatus');
+    });
+
     it('devuelve el stock al cancelar una orden ya pagada', async () => {
       givenOrder(paidOrder('order-1'));
 

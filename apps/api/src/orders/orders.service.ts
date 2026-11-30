@@ -289,6 +289,7 @@ export class OrdersService {
           status: true,
           stockReleasedAt: true,
           paymentStatus: true,
+          paymentProvider: true,
           items: { select: { variantId: true, quantity: true } },
         },
       });
@@ -313,6 +314,7 @@ export class OrdersService {
         const nextPaymentStatus = paymentStatusAfterOrderStatus(
           status,
           current.paymentStatus,
+          current.paymentProvider,
         );
         if (nextPaymentStatus) patch.paymentStatus = nextPaymentStatus;
       }

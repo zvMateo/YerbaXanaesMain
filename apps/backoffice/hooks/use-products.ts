@@ -32,6 +32,8 @@ export interface ProductVariant {
   name: string;
   price: number; // Decimal in DB
   stock: number; // Virtual stock calculated by backend
+  /** Grams per unit with packaging, for shipping quotes. */
+  weight?: number | null;
   isVirtualStock?: boolean;
   ingredients?: Ingredient[];
   _count?: {
@@ -62,7 +64,8 @@ export interface VariantDto {
   stock?: number;
   sku?: string;
   costPrice?: number;
-  weight?: number;
+  /** Grams per unit; null clears a stored weight. */
+  weight?: number | null;
   ingredients?: {
     inventoryItemId: string;
     quantityRequired: number;

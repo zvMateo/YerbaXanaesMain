@@ -14,6 +14,10 @@ import { useInventory } from "@/hooks/use-inventory";
 
 import { ImageUploader } from "./image-uploader";
 import { AmountInput } from "@/components/amount-input";
+import {
+  buildVariantPayload,
+  type VariantFormValues,
+} from "@/lib/variant-payload";
 
 interface ProductFormModalProps {
   open: boolean;
@@ -28,17 +32,7 @@ interface ProductFormModalProps {
 
 type ProductType = "packaged" | "bulk";
 
-interface VariantForm {
-  /** Set for variants that already exist, so the API edits them in place. */
-  id?: string;
-  /** Stock when the form was opened; stock is only sent if it changed. */
-  originalStock?: number;
-  name: string;
-  price: number;
-  stock: number; // Para pre-empacados
-  inventoryItemId: string; // Para a granel
-  quantityRequired: number; // Gramos que consume del insumo
-}
+type VariantForm = VariantFormValues;
 
 // ============================================================
 // COMPONENTE
@@ -115,6 +109,7 @@ export function ProductFormModal({
         stock: v.stock || 0,
         inventoryItemId: v.ingredients?.[0]?.inventoryItemId || "",
         quantityRequired: v.ingredients?.[0]?.quantityRequired || 0,
+        weight: v.weight ?? undefined,
       }));
       setVariants(mappedVariants);
 
@@ -151,35 +146,7 @@ export function ProductFormModal({
   const isPending = createProduct.isPending || updateProduct.isPending;
 
   const buildVariantsPayload = () =>
-    variants.map((v) => {
-      if (
-        productType === "bulk" &&
-        v.inventoryItemId &&
-        v.quantityRequired > 0
-      ) {
-        return {
-          ...(v.id ? { id: v.id } : {}),
-          name: v.name,
-          price: v.price,
-          ingredients: [
-            {
-              inventoryItemId: v.inventoryItemId,
-              quantityRequired: v.quantityRequired,
-            },
-          ],
-        };
-      }
-      // Sending an unchanged stock would overwrite units sold while the
-      // form was open, so existing variants only send it when it changed.
-      const stockChanged = !v.id || v.stock !== v.originalStock;
-      return {
-        ...(v.id ? { id: v.id } : {}),
-        name: v.name,
-        price: v.price,
-        ingredients: [],
-        ...(stockChanged ? { stock: v.stock } : {}),
-      };
-    });
+    variants.map((v) => buildVariantPayload(v, productType));
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -602,6 +569,38 @@ export function ProductFormModal({
                               />
                             </div>
                           )}
+
+                          {/* Peso para cotizar el envío con Correo */}
+                          <div>
+                            <label
+                              htmlFor={`variant-weight-${idx}`}
+                              className="text-xs text-stone-500 mb-1 block"
+                            >
+                              Peso para el envío (gramos)
+                            </label>
+                            <AmountInput
+                              id={`variant-weight-${idx}`}
+                              data-testid="variant-weight"
+                              value={variant.weight || undefined}
+                              onValueChange={(n) =>
+                                updateVariant(idx, "weight", n ?? 0)
+                              }
+                              aria-describedby={`variant-weight-hint-${idx}`}
+                              className="w-full px-3 py-2 text-base sm:text-sm border border-stone-200 rounded-lg focus:ring-1 focus:ring-yerba-500 focus:outline-none"
+                              placeholder="Ej: 1.050"
+                            />
+                            <p
+                              id={`variant-weight-hint-${idx}`}
+                              className="mt-1 text-xs text-stone-500"
+                            >
+                              {variant.weight
+                                ? "Con el envase: así se cotiza el envío."
+                                : productType === "bulk" &&
+                                    variant.quantityRequired > 0
+                                  ? `Con el envase. Vacío: se usa el peso de la receta (${variant.quantityRequired.toLocaleString("es-AR")} g).`
+                                  : "Con el envase. Vacío: el envío se cotiza como si pesara 600 g."}
+                            </p>
+                          </div>
 
                           {/* Info de stock calculado (solo granel) */}
                           {productType === "bulk" &&

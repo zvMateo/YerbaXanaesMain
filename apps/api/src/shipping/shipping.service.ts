@@ -8,6 +8,7 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { MeasurementUnit } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { GetShippingRatesDto } from './dto/get-rates.dto';
 
@@ -994,10 +995,29 @@ export class ShippingService implements OnModuleInit {
     const variantIds = items.map((i) => i.variantId);
     const variants = await this.prisma.productVariant.findMany({
       where: { id: { in: variantIds } },
-      select: { id: true, weight: true },
+      select: {
+        id: true,
+        weight: true,
+        ingredients: {
+          select: {
+            quantityRequired: true,
+            inventoryItem: { select: { unit: true } },
+          },
+        },
+      },
     });
 
-    const weightMap = new Map(variants.map((v) => [v.id, v.weight]));
+    // Peso por unidad: el que cargó la dueña; si no, los gramos de la receta
+    // (una variante a granel), calculados acá para que sigan a la receta si
+    // cambia; si no, el default.
+    const weightMap = new Map(
+      variants.map((v) => {
+        const recipeGrams = (v.ingredients ?? [])
+          .filter((i) => i.inventoryItem?.unit === MeasurementUnit.GRAMS)
+          .reduce((sum, i) => sum + i.quantityRequired, 0);
+        return [v.id, v.weight ?? (recipeGrams > 0 ? recipeGrams : null)];
+      }),
+    );
 
     const totalWeight = items.reduce((sum, item) => {
       const weight =
