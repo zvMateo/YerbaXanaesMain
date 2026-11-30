@@ -804,11 +804,7 @@ export function CheckoutForm() {
                             clearCart();
                             router.push(`/checkout/success?orderId=${orderId}`);
                           }}
-                          onError={(err) =>
-                            toast.error("Error en el pago", {
-                              description: err.message,
-                            })
-                          }
+                          // PaymentBrick ya muestra el error: otro toast acá lo duplicaba.
                         />
                       </div>
                     )}
