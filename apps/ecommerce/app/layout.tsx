@@ -1,19 +1,16 @@
 import type { Metadata } from "next";
-import { Source_Sans_3, Playfair_Display } from "next/font/google";
+import { Archivo } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import "./globals.css";
 import { Providers } from "@/components/providers";
 
-const sourceSans = Source_Sans_3({
-  variable: "--font-source-sans",
+// Archivo, by Omnibus-Type (Buenos Aires). The width axis gives the
+// semi-condensed display voice and the normal-width body from one family.
+const archivo = Archivo({
+  variable: "--font-archivo",
   subsets: ["latin"],
-  display: "swap",
-});
-
-const playfair = Playfair_Display({
-  variable: "--font-playfair",
-  subsets: ["latin"],
+  axes: ["wdth"],
   display: "swap",
 });
 
@@ -80,7 +77,7 @@ export default function RootLayout({
   return (
     <html lang="es" data-scroll-behavior="smooth">
       <body
-        className={`${sourceSans.variable} ${playfair.variable} font-sans antialiased bg-background text-foreground overflow-x-clip`}
+        className={`${archivo.variable} font-sans antialiased bg-background text-foreground overflow-x-clip`}
       >
         <noscript>
           <style>{`.home-reveal,[data-home-reveal]{opacity:1!important;transform:none!important}`}</style>

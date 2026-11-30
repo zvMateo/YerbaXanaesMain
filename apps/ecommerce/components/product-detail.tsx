@@ -390,8 +390,8 @@ function AddToCartSection({
           variant.stock === 0
             ? "bg-muted text-shadow/60 cursor-not-allowed"
             : isAdding
-              ? "bg-terra text-shadow"
-              : "bg-terra text-shadow hover:bg-terra/90 shadow-lg hover:shadow-xl"
+              ? "bg-monte-800 text-white"
+              : "bg-monte-800 text-white hover:bg-monte-700 shadow-lg hover:shadow-xl"
         }`}
       >
         <AnimatePresence mode="wait">
@@ -461,7 +461,7 @@ function AddToCartSection({
             className={`inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full px-4 font-semibold ${
               variant.stock === 0
                 ? "bg-muted text-muted-foreground cursor-not-allowed"
-                : "bg-terra text-shadow"
+                : "bg-monte-800 text-white"
             }`}
           >
             {isAdding ? (

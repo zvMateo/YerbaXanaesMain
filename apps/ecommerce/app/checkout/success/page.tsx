@@ -250,7 +250,7 @@ export default async function CheckoutSuccessPage({
                 href={ticketUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex min-h-11 items-center justify-center gap-2 w-full bg-terra text-shadow px-6 py-3 rounded-full font-semibold hover:bg-terra/90 transition-colors"
+                className="flex min-h-11 items-center justify-center gap-2 w-full bg-monte-800 text-white px-6 py-3 rounded-full font-semibold hover:bg-terra/90 transition-colors"
               >
                 Ver comprobante de pago
                 <ArrowRight className="w-5 h-5" aria-hidden="true" />

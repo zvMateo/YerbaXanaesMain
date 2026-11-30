@@ -126,7 +126,7 @@ export function Header() {
     );
 
   return (
-    <header className="sticky top-0 z-[90] w-full bg-cream/90 backdrop-blur-md border-b border-border">
+    <header className="sticky top-0 z-[90] w-full bg-monte-800 text-white" data-surface="dark">
       <div className="container mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16">
           <Link
@@ -134,8 +134,8 @@ export function Header() {
             className="flex items-center gap-2 min-h-11"
             onClick={() => setIsMenuOpen(false)}
           >
-            <BrandSeal size={40} className="h-10 w-10" />
-            <span className="font-serif text-xl font-bold text-shadow">
+            <BrandSeal size={40} className="h-10 w-10 rounded-full" />
+            <span className="font-serif text-xl font-bold text-white">
               YerbaXanaes
             </span>
           </Link>
@@ -152,8 +152,8 @@ export function Header() {
                 className={cn(
                   "inline-flex items-center min-h-11 font-medium transition-colors underline-offset-8 decoration-2",
                   isActive(link.href)
-                    ? "text-yerba-700 underline decoration-palm"
-                    : "text-shadow/80 hover:text-yerba-700",
+                    ? "text-white underline decoration-tierra-300"
+                    : "text-white/80 hover:text-white",
                 )}
               >
                 {link.label}
@@ -169,7 +169,7 @@ export function Header() {
                 setIsMenuOpen(false);
                 toggleCart();
               }}
-              className="relative inline-flex h-11 w-11 items-center justify-center text-shadow/80 hover:text-yerba-700 transition-colors cursor-pointer"
+              className="relative inline-flex h-11 w-11 items-center justify-center text-white/90 hover:text-white transition-colors cursor-pointer"
               aria-label={
                 itemCount > 0
                   ? `Abrir carrito (${itemCount} producto${itemCount !== 1 ? "s" : ""})`
@@ -186,7 +186,7 @@ export function Header() {
                     animate={{ scale: 1 }}
                     exit={{ scale: 0 }}
                     transition={{ type: "spring", stiffness: 500, damping: 25 }}
-                    className="absolute top-0.5 right-0.5 h-5 min-w-5 px-1 rounded-full bg-palm text-white text-xs flex items-center justify-center font-bold"
+                    className="absolute top-0.5 right-0.5 h-5 min-w-5 px-1 rounded-full bg-tierra-300 text-ink text-xs flex items-center justify-center font-bold"
                     aria-hidden="true"
                   >
                     {itemCount > 9 ? "9+" : itemCount}
@@ -196,7 +196,7 @@ export function Header() {
             </motion.button>
 
             <button
-              className="lg:hidden inline-flex h-11 w-11 items-center justify-center text-shadow/80 cursor-pointer"
+              className="lg:hidden inline-flex h-11 w-11 items-center justify-center text-white/90 cursor-pointer"
               onClick={() => setIsMenuOpen((open) => !open)}
               aria-label={isMenuOpen ? "Cerrar menú" : "Abrir menú"}
               aria-expanded={isMenuOpen}

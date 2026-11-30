@@ -400,7 +400,7 @@ export function CartDrawer() {
                     <Link
                       href="/checkout"
                       onClick={closeCart}
-                      className="w-full min-h-12 bg-terra text-shadow py-4 rounded-full font-semibold text-lg flex items-center justify-center gap-2 hover:bg-terra/90 transition-colors"
+                      className="w-full min-h-12 bg-monte-800 text-white py-4 rounded-full font-semibold text-lg flex items-center justify-center gap-2 hover:bg-terra/90 transition-colors"
                     >
                       Finalizar compra
                       <ArrowRight className="h-5 w-5" />

@@ -764,7 +764,7 @@ export function CheckoutForm() {
                       <button
                         type="button"
                         onClick={() => void quote.refetch()}
-                        className="inline-flex min-h-11 items-center justify-center px-6 py-3 bg-terra text-shadow rounded-full hover:bg-terra/90"
+                        className="inline-flex min-h-11 items-center justify-center px-6 py-3 bg-monte-800 text-white rounded-full hover:bg-terra/90"
                       >
                         Reintentar
                       </button>
@@ -883,7 +883,7 @@ export function CheckoutForm() {
               <button
                 onClick={handleNext}
                 disabled={isValidatingStock || quote.isFetching}
-                className="inline-flex min-h-11 items-center justify-center gap-2 px-8 py-3 bg-terra text-shadow rounded-full hover:bg-terra/90 disabled:opacity-50"
+                className="inline-flex min-h-11 items-center justify-center gap-2 px-8 py-3 bg-monte-800 text-white rounded-full hover:bg-terra/90 disabled:opacity-50"
               >
                 {isValidatingStock || quote.isFetching ? (
                   <>

@@ -362,7 +362,7 @@ export function PaymentMethodSelector({
             type="button"
             onClick={() => void submitOffline("TRANSFER")}
             disabled={submitting}
-            className="inline-flex min-h-11 w-full items-center justify-center gap-2 px-6 py-3 bg-terra text-shadow rounded-full font-semibold hover:bg-terra/90 disabled:opacity-50"
+            className="inline-flex min-h-11 w-full items-center justify-center gap-2 px-6 py-3 bg-monte-800 text-white rounded-full font-semibold hover:bg-terra/90 disabled:opacity-50"
           >
             {submitting ? (
               <>
@@ -396,7 +396,7 @@ export function PaymentMethodSelector({
             type="button"
             onClick={() => void submitOffline("CASH")}
             disabled={submitting}
-            className="inline-flex min-h-11 w-full items-center justify-center gap-2 px-6 py-3 bg-terra text-shadow rounded-full font-semibold hover:bg-terra/90 disabled:opacity-50"
+            className="inline-flex min-h-11 w-full items-center justify-center gap-2 px-6 py-3 bg-monte-800 text-white rounded-full font-semibold hover:bg-terra/90 disabled:opacity-50"
           >
             {submitting ? (
               <>
@@ -447,7 +447,7 @@ export function PaymentMethodSelector({
                       method: "transfer",
                     })
                   }
-                  className="inline-flex min-h-11 w-full items-center justify-center px-6 py-3 bg-terra text-shadow rounded-full font-semibold hover:bg-terra/90"
+                  className="inline-flex min-h-11 w-full items-center justify-center px-6 py-3 bg-monte-800 text-white rounded-full font-semibold hover:bg-terra/90"
                 >
                   Ya transferí
                 </button>

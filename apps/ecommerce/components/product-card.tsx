@@ -13,8 +13,8 @@ import {
   useReducedMotion,
 } from "motion/react";
 import { useCartStore } from "@/stores/cart-store";
-import { sortVariantsBySize } from "@/lib/variant-order";
 import { formatARS } from "@/lib/format-ars";
+import { pricePerKg } from "@/lib/price-per-kg";
 import Image from "next/image";
 
 interface ProductCardProps {
@@ -65,6 +65,11 @@ export function ProductCard({ product, index = 0 }: ProductCardProps) {
         )[0]
       : undefined;
   const minPrice = cheapestVariant?.price || 0;
+  const perKgValues = (product.variants ?? [])
+    .filter((v) => v.stock > 0)
+    .map((v) => pricePerKg({ name: v.name, price: Number(v.price) }))
+    .filter((n): n is number => n !== null);
+  const minPerKg = perKgValues.length > 0 ? Math.min(...perKgValues) : null;
 
   const handleAddToCart = (e: React.MouseEvent) => {
     e.preventDefault();
@@ -123,12 +128,12 @@ export function ProductCard({ product, index = 0 }: ProductCardProps) {
       ref={cardRef}
       style={{ y }}
       whileHover={reduceMotion ? undefined : { y: -3 }}
-      className="group relative bg-card rounded-2xl border border-border hover:shadow-xl transition-shadow duration-300"
+      className="group relative flex h-full flex-col bg-card rounded-xl border border-stone-200 hover:border-monte-600 hover:shadow-[0_14px_30px_-18px_rgba(8,20,12,0.45)] transition-[box-shadow,border-color] duration-300"
       data-product-id={product.id}
       data-category={product.category?.name}
     >
-      <Link href={`/productos/${product.slug}`} className="block rounded-2xl">
-        <div className="aspect-square bg-muted relative overflow-hidden rounded-t-2xl">
+      <Link href={`/productos/${product.slug}`} className="flex h-full flex-col rounded-xl">
+        <div className="aspect-square bg-monte-50 relative overflow-hidden rounded-t-xl">
           <div className="absolute inset-0 flex items-center justify-center transition-transform duration-500 ease-out group-hover:scale-105 motion-reduce:transition-none motion-reduce:group-hover:scale-100">
             {product.images?.[0] ? (
               <>
@@ -168,68 +173,27 @@ export function ProductCard({ product, index = 0 }: ProductCardProps) {
           )}
         </div>
 
-        <div className="p-5">
-          <span className="text-xs font-medium text-yerba-700 uppercase tracking-wider">
-            {product.category?.name || "Producto"}
-          </span>
-
-          <h3 className="font-serif text-lg font-semibold text-shadow mt-1 mb-2 line-clamp-2">
+        <div className="flex flex-1 flex-col p-3 sm:p-4">
+          <h3 className="font-serif text-lg font-bold leading-snug text-ink line-clamp-2 sm:text-xl">
             {product.name}
           </h3>
-
-          {product.description ? (
-            <p className="text-sm text-muted-foreground line-clamp-2 mb-4">
-              {product.description}
-            </p>
-          ) : (
-            <div className="mb-4" />
+          {product.category && (
+            <p className="mt-0.5 text-sm text-stone-600">{product.category.name}</p>
           )}
 
-          <div className="flex items-end justify-between">
-            <div>
-              <span className="text-xs text-muted-foreground">Desde</span>
-              <div className="flex items-baseline gap-1">
-                <span className="font-serif text-2xl font-bold text-palm">
-                  {formatARS(minPrice)}
-                </span>
-              </div>
-            </div>
-
-            {hasStock && (
-              <div className="flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-palm" aria-hidden="true" />
-                <span className="text-xs text-muted-foreground">
-                  {totalStock} disponibles
-                </span>
-              </div>
+          <div className="mt-auto pt-3">
+            <p className="text-sm text-stone-600">
+              {product.variants && product.variants.length > 1 ? "Desde" : "\u00a0"}
+            </p>
+            <p className="font-serif text-2xl font-bold tabular-nums text-ink">
+              {formatARS(minPrice)}
+            </p>
+            {minPerKg !== null && (
+              <p className="mt-0.5 text-sm font-semibold tabular-nums text-tierra-700">
+                Kilo desde {formatARS(minPerKg)}
+              </p>
             )}
           </div>
-
-          {product.variants && product.variants.length > 1 && (
-            <div className="mt-4 pt-4 border-t border-border">
-              <div className="flex flex-wrap gap-2">
-                {sortVariantsBySize(product.variants)
-                  .slice(0, 3)
-                  .map((variant) => (
-                    <span
-                      key={variant.id}
-                      className={`text-xs px-2 py-1 rounded-md ${
-                        variant.stock && variant.stock > 0
-                          ? "bg-muted text-shadow"
-                          : "bg-muted/60 text-muted-foreground line-through"
-                      }`}
-                    >
-                      {variant.name}
-                    </span>
-                  ))}
-                {product.variants.length > 3 && (
-                  <span className="text-xs px-2 py-1 text-muted-foreground">
-                    +{product.variants.length - 3} más
-                  </span>
-                )}
-              </div>
-            </div>
-          )}
         </div>
       </Link>
 
@@ -244,7 +208,7 @@ export function ProductCard({ product, index = 0 }: ProductCardProps) {
           // llena el hueco del offset y siempre uno de los dos contrasta.
           className={`pointer-events-auto absolute bottom-4 right-4 inline-flex h-11 w-11 items-center justify-center rounded-full shadow-lg transition-all duration-200 focus-visible:ring-2 focus-visible:ring-cream ${
             hasStock
-              ? "bg-terra text-shadow hover:bg-terra/90"
+              ? "bg-monte-800 text-white hover:bg-monte-700"
               : "bg-muted text-muted-foreground cursor-not-allowed"
           }`}
         >

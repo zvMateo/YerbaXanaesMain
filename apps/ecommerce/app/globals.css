@@ -11,8 +11,111 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --font-sans: var(--font-source-sans);
-  --font-serif: var(--font-playfair);
+  --font-sans: var(--font-archivo);
+  /* Headings keep the `font-serif` utility name across the codebase; the
+     storefront world sets them in Archivo, semi-condensed (see below). */
+  --font-serif: var(--font-archivo);
+
+  /* Storefront world: the yerbal under the Misiones forest. Monte green owns
+     whole regions, tierra colorada marks origin facts and savings, canchada
+     tints information panels. These override the shared tokens for the
+     storefront only; the backoffice keeps packages/ui/tokens.css as is. */
+  --color-ink: #14231a;
+  --color-ground: #f6f7f1;
+
+  --color-monte-50: #f2f6ee;
+  --color-monte-100: #e6eedf;
+  --color-monte-200: #cfdec5;
+  --color-monte-300: #a6c29a;
+  --color-monte-400: #78a173;
+  --color-monte-500: #4f8459;
+  --color-monte-600: #3a6a49;
+  --color-monte-700: #2a5039;
+  --color-monte-800: #1d3b2a;
+  --color-monte-900: #163020;
+  --color-monte-950: #0f2219;
+
+  --color-tierra-50: #fcf4f0;
+  --color-tierra-100: #f9e8e0;
+  --color-tierra-200: #f3d3c4;
+  --color-tierra-300: #e9ad93;
+  --color-tierra-400: #db8261;
+  --color-tierra-500: #c95f3c;
+  --color-tierra-600: #b4472b;
+  --color-tierra-700: #9a3a1f;
+  --color-tierra-800: #7a2d18;
+  --color-tierra-900: #5a2112;
+
+  --color-canchada-50: #f8f7ea;
+  --color-canchada-100: #f1efd6;
+  --color-canchada-200: #e4e0b4;
+  --color-canchada-300: #d6d18f;
+  --color-canchada-500: #b3ab5a;
+  --color-canchada-700: #6e6930;
+
+  /* Legacy brand names, remapped so every existing screen joins the world. */
+  --color-palm: #3a6a49;
+  --color-leaf: #78a173;
+  --color-shadow: #14231a;
+  --color-terra: #b4472b;
+  --color-cream: #f6f7f1;
+
+  --color-yerba-50: #f2f6ee;
+  --color-yerba-100: #e6eedf;
+  --color-yerba-200: #cfdec5;
+  --color-yerba-300: #a6c29a;
+  --color-yerba-400: #78a173;
+  --color-yerba-500: #4f8459;
+  --color-yerba-600: #3a6a49;
+  --color-yerba-700: #2a5039;
+  --color-yerba-800: #1d3b2a;
+  --color-yerba-900: #163020;
+  --color-yerba-950: #0f2219;
+
+  --color-earth-50: #fcf4f0;
+  --color-earth-100: #f9e8e0;
+  --color-earth-200: #f3d3c4;
+  --color-earth-300: #e9ad93;
+  --color-earth-400: #db8261;
+  --color-earth-500: #c95f3c;
+  --color-earth-600: #b4472b;
+  --color-earth-700: #9a3a1f;
+  --color-earth-800: #7a2d18;
+  --color-earth-900: #5a2112;
+  --color-earth-950: #3d160c;
+
+  /* Neutrals tinted toward the leaf, replacing Tailwind's warm stone. */
+  --color-stone-50: #f7f8f4;
+  --color-stone-100: #eef1ea;
+  --color-stone-200: #dde3d8;
+  --color-stone-300: #c3ccbf;
+  --color-stone-400: #949f93;
+  --color-stone-500: #626d64;
+  --color-stone-600: #4c564e;
+  --color-stone-700: #3a443c;
+  --color-stone-800: #263029;
+  --color-stone-900: #18211b;
+  --color-stone-950: #0e150f;
+}
+
+:root {
+  --background: #f6f7f1;
+  --foreground: #14231a;
+  --card: #ffffff;
+  --card-foreground: #14231a;
+  --popover: #ffffff;
+  --popover-foreground: #14231a;
+  --primary: #1d3b2a;
+  --primary-foreground: #ffffff;
+  --secondary: #e6eedf;
+  --secondary-foreground: #14231a;
+  --muted: #eef1ea;
+  --muted-foreground: #4c564e;
+  --accent: #b4472b;
+  --accent-foreground: #ffffff;
+  --border: #dde3d8;
+  --input: #c3ccbf;
+  --ring: #2a5039;
 }
 
 @layer base {
@@ -42,9 +145,49 @@
   }
 
   ::selection {
-    background-color: --theme(--color-yerba-800);
-    color: --theme(--color-cream);
+    background-color: --theme(--color-monte-800);
+    color: --theme(--color-ground);
   }
+
+  html {
+    scrollbar-color: --theme(--color-monte-600) --theme(--color-ground);
+    caret-color: --theme(--color-monte-700);
+  }
+
+  /* Display voice: Archivo semi-condensed, tight but above the -0.04em floor. */
+  .font-serif {
+    font-stretch: 87.5%;
+    letter-spacing: -0.015em;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+}
+
+/* Toasts in the storefront palette (the shared tokens keep the old greens). */
+[data-sonner-toast][data-type="success"] {
+  background: #1d3b2a !important;
+  border-color: #1d3b2a !important;
+}
+[data-sonner-toast][data-type="info"] {
+  background: #14231a !important;
+  color: #f6f7f1 !important;
+  border-color: #14231a !important;
+}
+[data-sonner-toast][data-type="warning"] {
+  background: #f6f7f1 !important;
+  color: #14231a !important;
+  border-color: #b4472b !important;
+}
+[data-sonner-toast][data-type="warning"] [data-button] {
+  background: #b4472b !important;
+  color: #ffffff !important;
+}
+[data-sonner-toast][data-type="info"] [data-button] {
+  background: #f6f7f1 !important;
+  color: #14231a !important;
 }
 
 /* Visible by default; motion/react enhances after hydration. */
