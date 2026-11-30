@@ -149,6 +149,25 @@ describe('NotificationsService', () => {
     expect(global.fetch).not.toHaveBeenCalled();
   });
 
+  it('corta un SMTP colgado antes de que la tienda deje de esperar (30 s)', () => {
+    configGet.mockImplementation((key: string) => {
+      const map: Record<string, string> = {
+        SMTP_HOST: 'smtp.gmail.com',
+        SMTP_PORT: '465',
+        SMTP_USER: 'tienda@gmail.com',
+        SMTP_PASS: 'app-password-16',
+      };
+      return map[key];
+    });
+
+    const { options } = (service as any).getSmtpTransport().transporter;
+
+    // Dos mails seguidos (dueña y comprador) tienen que entrar en 30 s.
+    expect(options.connectionTimeout).toBeLessThanOrEqual(10_000);
+    expect(options.greetingTimeout).toBeLessThanOrEqual(10_000);
+    expect(options.socketTimeout).toBeLessThanOrEqual(10_000);
+  });
+
   it('sin Resend ni SMTP no llama fetch (log only)', async () => {
     prisma.order.updateMany.mockResolvedValue({ count: 1 });
     prisma.order.findUnique.mockResolvedValue({

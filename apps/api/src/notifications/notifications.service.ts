@@ -405,6 +405,12 @@ export class NotificationsService {
       port,
       secure,
       auth: { user, pass },
+      // nodemailer espera hasta 2 min para conectar y 10 para el socket. El
+      // botón de arrepentimiento manda dos mails y la tienda espera 30 s:
+      // un SMTP colgado tiene que fallar rápido para responder 503 a tiempo.
+      connectionTimeout: 8_000,
+      greetingTimeout: 8_000,
+      socketTimeout: 10_000,
     });
 
     return this.smtpTransport;
