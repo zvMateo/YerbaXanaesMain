@@ -87,6 +87,76 @@ interface BrickSdkError {
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001";
 
+type PaymentProps = React.ComponentProps<typeof Payment>;
+
+/** Estático: si cambiara de identidad, el SDK recrearía el Brick. */
+const BRICK_CUSTOMIZATION: PaymentProps["customization"] = {
+  visual: {
+    style: {
+      theme: "default",
+      customVariables: {
+        baseColor: "#657F38",
+        textPrimaryColor: "#212C1B",
+        textSecondaryColor: "#57534e",
+        buttonTextColor: "#ffffff",
+        borderRadiusMedium: "0.75rem",
+        formBackgroundColor: "#FFF6EA",
+        outlinePrimaryColor: "#657F38",
+      },
+    },
+    defaultPaymentOption: {
+      creditCardForm: true,
+    },
+    texts: {
+      payerFirstName: {
+        label: "Nombre",
+        placeholder: "Tu nombre",
+      },
+      payerLastName: {
+        label: "Apellido",
+        placeholder: "Tu apellido",
+      },
+      zipCode: {
+        label: "Código postal",
+        placeholder: "Ej: 1000",
+      },
+      addressState: {
+        label: "Provincia",
+      },
+      addressCity: {
+        label: "Ciudad",
+      },
+      addressStreet: {
+        label: "Calle",
+      },
+      addressNumber: {
+        label: "Altura",
+      },
+      // reviewConfirm: soportado en runtime pero aún no tipado en el SDK
+      reviewConfirm: {
+        componentTitle: "Revisá tu compra",
+        paymentMethodDetailsTitle: "Medio de pago",
+        shippingDetailsTitle: "Datos de entrega",
+        summaryItemsTitle: "Productos",
+        summaryShippingTitle: "Envío",
+        summaryDiscountTitle: "Descuento",
+        summaryYouPayTitle: "Total a pagar",
+      },
+    } as Record<string, unknown>,
+  },
+  enableReviewStep: true,
+  reviewCardsOrder: ["payment_method", "shipping"],
+  paymentMethods: {
+    creditCard: "all",
+    debitCard: "all",
+    prepaidCard: "all",
+    ticket: "all",
+    mercadoPago: "all",
+    minInstallments: 1,
+    maxInstallments: 12,
+  },
+};
+
 function splitFullName(fullName: string): {
   firstName?: string;
   lastName?: string;
@@ -196,7 +266,13 @@ export function PaymentBrick({
     notes,
   } = getValues();
 
-  const hasAddress = !!(streetName || streetNumber || city || zipCode || shippingProvinceCode);
+  const hasAddress = !!(
+    streetName ||
+    streetNumber ||
+    city ||
+    zipCode ||
+    shippingProvinceCode
+  );
 
   const payerInitialization: BrickInitialization["payer"] = {
     email: customerEmail,
@@ -250,7 +326,16 @@ export function PaymentBrick({
             },
           }
         : undefined,
-    [deliveryType, streetName, streetNumber, city, zipCode, shippingCost, shippingProvider, shippingProvinceCode],
+    [
+      deliveryType,
+      streetName,
+      streetNumber,
+      city,
+      zipCode,
+      shippingCost,
+      shippingProvider,
+      shippingProvinceCode,
+    ],
   );
 
   // Descuentos para el review step — también estabilizado con useMemo
@@ -359,6 +444,67 @@ export function PaymentBrick({
       ...(brickShipping ? { shipping: brickShipping } : {}),
     });
   }, [amount, brickDiscounts, brickShipping, isBrickReady, update]);
+
+  // El SDK recrea el Brick entero cada vez que initialization, customization o
+  // un callback cambian de identidad (su efecto depende de ellos) y, al hacerlo,
+  // desmonta el controlador global anterior. Con props en línea, cada render del
+  // checkout destruía el Brick, y un segundo desmontaje del controlador viejo
+  // tiraba "Field 'cardNumber' already unmounted". Se inicializa una vez por
+  // preferenceId; monto, descuentos y envío siguen por update() (efecto de arriba).
+  const brickInitialization = useMemo<PaymentProps["initialization"]>(
+    () => ({
+      amount,
+      preferenceId: preferenceId ?? undefined,
+      payer: payerInitialization,
+      items: brickItems,
+      ...(brickShipping ? { shipping: brickShipping } : {}),
+      ...(brickDiscounts ? { discounts: brickDiscounts } : {}),
+    }),
+    // Solo por preferenceId: lo demás lo aplica update() sin recrear el Brick.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [preferenceId],
+  );
+
+  // Los callbacks del Brick son estables y leen los handlers vigentes de acá.
+  const handlersRef = useRef<{
+    handleSubmit: typeof handleSubmit;
+    onError: typeof onError;
+    onGoToDelivery: typeof onGoToDelivery;
+  } | null>(null);
+
+  const brickCallbacks = useMemo(
+    () => ({
+      onReady: () => setIsBrickReady(true),
+      onSubmit: async ({
+        selectedPaymentMethod,
+        formData,
+      }: {
+        selectedPaymentMethod: unknown;
+        formData: unknown;
+      }) => {
+        await handlersRef.current?.handleSubmit(
+          selectedPaymentMethod as BrickSelectedPaymentMethod,
+          formData as BrickFormData,
+        );
+      },
+      onBinChange: (bin: unknown) => {
+        const cleanedBin =
+          typeof bin === "string" ? bin.replace(/\D/g, "") : "";
+        currentBinRef.current =
+          cleanedBin.length >= 6 ? cleanedBin.slice(0, 6) : null;
+      },
+      onError: (error: unknown) => {
+        const raw = normalizeMpErrorMessage(error);
+        const detail = mapMpErrorToSpanish(raw);
+        toast.error("Error en el pago", { description: detail });
+        handlersRef.current?.onError?.(new Error(detail));
+      },
+      onClickEditShippingData: () => handlersRef.current?.onGoToDelivery?.(),
+      // El usuario avanzó al review step: scroll al top del Brick.
+      onRenderNextStep: () => window.scrollTo({ top: 0, behavior: "smooth" }),
+    }),
+    [],
+  );
 
   const handleSubmit = async (
     selectedPaymentMethod: BrickSelectedPaymentMethod,
@@ -537,6 +683,11 @@ export function PaymentBrick({
     }
   };
 
+  // Después de declarar handleSubmit y antes de cualquier return temprano.
+  useEffect(() => {
+    handlersRef.current = { handleSubmit, onError, onGoToDelivery };
+  });
+
   if (amount <= 0) {
     return (
       <div className="p-4 bg-amber-50 border border-amber-200 rounded-lg">
@@ -609,112 +760,17 @@ export function PaymentBrick({
 
       {/* El Brick solo se monta una vez que brick-init devuelve el preferenceId */}
       {!isInitializing && preferenceId && (
-      <Payment
-        initialization={{
-          amount,
-          preferenceId,
-          payer: payerInitialization,
-          items: brickItems,
-          ...(brickShipping ? { shipping: brickShipping } : {}),
-          ...(brickDiscounts ? { discounts: brickDiscounts } : {}),
-        }}
-        customization={{
-          visual: {
-            style: {
-              theme: "default",
-              customVariables: {
-                baseColor: "#657F38",
-                textPrimaryColor: "#212C1B",
-                textSecondaryColor: "#57534e",
-                buttonTextColor: "#ffffff",
-                borderRadiusMedium: "0.75rem",
-                formBackgroundColor: "#FFF6EA",
-                outlinePrimaryColor: "#657F38",
-              },
-            },
-            defaultPaymentOption: {
-              creditCardForm: true,
-            },
-            texts: {
-              payerFirstName: {
-                label: "Nombre",
-                placeholder: "Tu nombre",
-              },
-              payerLastName: {
-                label: "Apellido",
-                placeholder: "Tu apellido",
-              },
-              zipCode: {
-                label: "Código postal",
-                placeholder: "Ej: 1000",
-              },
-              addressState: {
-                label: "Provincia",
-              },
-              addressCity: {
-                label: "Ciudad",
-              },
-              addressStreet: {
-                label: "Calle",
-              },
-              addressNumber: {
-                label: "Altura",
-              },
-              // reviewConfirm: soportado en runtime pero aún no tipado en el SDK
-              reviewConfirm: {
-                componentTitle: "Revisá tu compra",
-                paymentMethodDetailsTitle: "Medio de pago",
-                shippingDetailsTitle: "Datos de entrega",
-                summaryItemsTitle: "Productos",
-                summaryShippingTitle: "Envío",
-                summaryDiscountTitle: "Descuento",
-                summaryYouPayTitle: "Total a pagar",
-              },
-            } as Record<string, unknown>,
-          },
-          enableReviewStep: true,
-          reviewCardsOrder: ["payment_method", "shipping"],
-          paymentMethods: {
-            creditCard: "all",
-            debitCard: "all",
-            prepaidCard: "all",
-            ticket: "all",
-            mercadoPago: "all",
-            minInstallments: 1,
-            maxInstallments: 12,
-          },
-        }}
-        locale="es-AR"
-        onReady={() => setIsBrickReady(true)}
-        onSubmit={async ({ selectedPaymentMethod, formData }) => {
-          await handleSubmit(
-            selectedPaymentMethod as BrickSelectedPaymentMethod,
-            formData as BrickFormData,
-          );
-        }}
-        onBinChange={(bin) => {
-          const cleanedBin =
-            typeof bin === "string" ? bin.replace(/\D/g, "") : "";
-          currentBinRef.current =
-            cleanedBin.length >= 6 ? cleanedBin.slice(0, 6) : null;
-        }}
-        onError={(error) => {
-          const raw = normalizeMpErrorMessage(error);
-          const detail = mapMpErrorToSpanish(raw);
-          toast.error("Error en el pago", { description: detail });
-          if (onError) {
-            onError(new Error(detail));
-          }
-        }}
-        onClickEditShippingData={onGoToDelivery}
-        onRenderNextStep={() => {
-          // El usuario avanzó al review step — scroll al top del brick
-          window.scrollTo({ top: 0, behavior: "smooth" });
-        }}
-        onRenderPreviousStep={() => {
-          // El usuario volvió al formulario de pago desde el review
-        }}
-      />
+        <Payment
+          initialization={brickInitialization}
+          customization={BRICK_CUSTOMIZATION}
+          locale="es-AR"
+          onReady={brickCallbacks.onReady}
+          onSubmit={brickCallbacks.onSubmit}
+          onBinChange={brickCallbacks.onBinChange}
+          onError={brickCallbacks.onError}
+          onClickEditShippingData={brickCallbacks.onClickEditShippingData}
+          onRenderNextStep={brickCallbacks.onRenderNextStep}
+        />
       )}
     </div>
   );
