@@ -72,8 +72,10 @@ export function ProductFilters({
 
   const hasActiveFilters = search || selectedCategory;
 
+  // Sticky solo en desktop: en el celular, header + barra se comían casi un
+  // tercio de la pantalla al scrollear; ahí la barra queda arriba del listado.
   return (
-    <div className="bg-cream/95 backdrop-blur-md border-b border-border sticky top-16 z-40">
+    <div className="bg-cream/95 backdrop-blur-md border-b border-border lg:sticky lg:top-16 z-40">
       <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-4">
         {/* Main Filter Bar */}
         <div className="flex flex-col lg:flex-row gap-4 lg:items-center lg:justify-between">

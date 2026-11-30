@@ -16,7 +16,7 @@ interface BrandBrickProps {
 export function BrandBrick({ variant = "full" }: BrandBrickProps) {
   if (variant === "compact") {
     return (
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-stone-500">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-shadow/75">
         <span>Pagá con</span>
         <span className="flex items-center gap-2">
           <MercadoPagoLogo

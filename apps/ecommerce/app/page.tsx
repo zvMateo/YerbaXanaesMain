@@ -138,7 +138,9 @@ function FeaturedProducts({ products }: { products: Product[] }) {
           </Link>
         </SectionReveal>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
+        {/* Dos columnas también en el celular: una card por fila eran ~540px
+            cada una y cuatro productos ocupaban más de dos pantallas. */}
+        <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-6">
           {products.map((product, index) => {
             const firstVariant = product.variants?.[0];
             const price = firstVariant ? Number(firstVariant.price) : 0;
@@ -156,7 +158,7 @@ function FeaturedProducts({ products }: { products: Product[] }) {
               >
                 <Link
                   href={`/productos/${product.slug}`}
-                  className="group bg-card rounded-2xl border border-border overflow-hidden hover:shadow-xl hover:border-palm/40 transition-all duration-300 cursor-pointer h-full block"
+                  className="group bg-card rounded-2xl border border-border overflow-hidden hover:shadow-xl hover:border-palm/40 transition-all duration-300 cursor-pointer h-full flex flex-col"
                 >
                   <div className="aspect-square bg-muted relative overflow-hidden">
                     {shouldRenderImage ? (
@@ -164,7 +166,7 @@ function FeaturedProducts({ products }: { products: Product[] }) {
                         src={imageUrl}
                         alt={`${product.name} — YerbaXanaes`}
                         fill
-                        sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
+                        sizes="(max-width: 1279px) 50vw, 25vw"
                         className="object-cover group-hover:scale-105 transition-transform duration-500 motion-reduce:transition-none motion-reduce:group-hover:scale-100"
                         priority={isPriority}
                         unoptimized={isUnsplashImage(imageUrl)}
@@ -176,30 +178,30 @@ function FeaturedProducts({ products }: { products: Product[] }) {
                     )}
                   </div>
 
-                  <div className="p-4 sm:p-5">
+                  <div className="flex flex-1 flex-col p-3 sm:p-5">
                     {product.category && (
-                      <p className="text-xs text-yerba-700 font-semibold uppercase tracking-wider mb-1">
+                      <p className="text-xs text-yerba-700 font-semibold uppercase tracking-wider mb-1 truncate">
                         {product.category.name}
                       </p>
                     )}
-                    <h3 className="font-semibold text-shadow mb-1 line-clamp-1">
+                    <h3 className="font-semibold text-shadow mb-1 line-clamp-2 sm:line-clamp-1">
                       {product.name}
                     </h3>
-                    <p className="text-sm text-shadow/75 mb-4 line-clamp-2">
+                    <p className="hidden text-sm text-shadow/75 mb-4 sm:line-clamp-2">
                       {product.description}
                     </p>
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <span className="font-serif text-2xl font-bold text-palm">
+                    <div className="mt-auto flex items-end justify-between gap-2 pt-2 sm:items-center sm:pt-0">
+                      <div className="min-w-0">
+                        <span className="block font-serif text-xl font-bold text-palm sm:inline sm:text-2xl">
                           {formatARS(price)}
                         </span>
                         {firstVariant && (
-                          <span className="text-sm text-shadow/75 ml-1">
+                          <span className="block text-sm text-shadow/75 sm:inline sm:ml-1">
                             /{firstVariant.name}
                           </span>
                         )}
                       </div>
-                      <span className="inline-flex h-11 w-11 items-center justify-center bg-terra text-shadow rounded-full transition-colors duration-200 group-hover:bg-terra/90">
+                      <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center bg-terra text-shadow rounded-full transition-colors duration-200 group-hover:bg-terra/90">
                         <ArrowRight className="h-5 w-5" />
                       </span>
                     </div>

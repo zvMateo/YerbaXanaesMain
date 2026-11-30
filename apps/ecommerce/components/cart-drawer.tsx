@@ -86,11 +86,11 @@ function CartItem({ item, index }: CartItemProps) {
         <h3 className="font-medium text-stone-900 truncate">
           {item.productName}
         </h3>
-        <p className="text-sm text-stone-500">{item.variantName}</p>
+        <p className="text-sm text-shadow/75">{item.variantName}</p>
 
         {/* Stock warning - Generative UI */}
         {item.stock > 0 && item.stock < 5 && (
-          <p className="text-xs text-shadow/60 mt-1">
+          <p className="text-xs text-shadow/75 mt-1">
             {item.stock} disponibles
           </p>
         )}
@@ -136,7 +136,7 @@ function CartItem({ item, index }: CartItemProps) {
         whileHover={{ scale: 1.1, color: "#dc2626" }}
         whileTap={{ scale: 0.9 }}
         onClick={handleRemove}
-        className="inline-flex h-11 w-11 items-center justify-center text-stone-400 hover:text-red-600 transition-colors"
+        className="inline-flex h-11 w-11 items-center justify-center text-shadow/70 hover:text-red-600 transition-colors"
         aria-label={`Eliminar ${itemName} del carrito`}
       >
         <Trash2 className="h-4 w-4" />
@@ -219,7 +219,7 @@ function FreeShippingProgress({
           </div>
           <div>
             <p className="font-medium">¡Tenés envío gratis!</p>
-            <p className="text-sm opacity-80">Tu compra llega sin costo</p>
+            <p className="text-sm">Tu compra llega sin costo</p>
           </div>
         </motion.div>
       ) : (
@@ -230,7 +230,7 @@ function FreeShippingProgress({
               {formatARS(remaining)}
             </span>
           </div>
-          <p className="text-xs text-stone-500 mb-3">
+          <p className="text-xs text-shadow/75 mb-3">
             para obtener envío gratis
           </p>
 
@@ -329,7 +329,7 @@ export function CartDrawer() {
                   <div className="flex items-center gap-3">
                     <ShoppingBag className="h-6 w-6 text-yerba-600" />
                     <Dialog.Title className="font-serif text-xl font-semibold text-stone-900">
-                      Tu Carrito
+                      Tu carrito
                     </Dialog.Title>
                     {itemCount > 0 && (
                       <span className="bg-yerba-600 text-white text-xs font-bold px-2 py-1 rounded-full">
@@ -392,7 +392,7 @@ export function CartDrawer() {
                     {/* Brand Brick compacto */}
                     <BrandBrick variant="compact" />
 
-                    <p className="text-xs text-stone-500">
+                    <p className="text-xs text-shadow/75">
                       Envío y descuentos calculados en el checkout
                     </p>
 
