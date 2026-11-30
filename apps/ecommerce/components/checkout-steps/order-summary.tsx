@@ -93,13 +93,13 @@ export function OrderSummary({
                   {formatARS(finalTotal)}
                 </span>
               </p>
-              <p className="text-xs text-yerba-100 truncate">
+              <p className="text-xs text-white truncate">
                 {productCountLabel} · {deliveryLabel}
               </p>
             </div>
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            <span className="text-xs text-yerba-100 hidden sm:inline">
+            <span className="text-xs text-white hidden sm:inline">
               {expanded ? "Ocultar detalle" : "Ver detalle"}
             </span>
             <ChevronDown
@@ -310,17 +310,17 @@ export function OrderSummary({
         <h3 className="font-semibold mb-4">Totales</h3>
         <div className="space-y-2 text-sm">
           <div className="flex justify-between">
-            <span className="text-yerba-100">Subtotal</span>
+            <span className="text-white">Subtotal</span>
             <span>{formatARS(itemsSubtotal)}</span>
           </div>
           <div className="flex justify-between">
-            <span className="text-yerba-100">Envío</span>
+            <span className="text-white">Envío</span>
             <span>
               {shippingCost > 0 ? formatARS(shippingCost) : "Sin cargo"}
             </span>
           </div>
           {couponDiscount > 0 && (
-            <div className="flex justify-between text-green-300">
+            <div className="flex justify-between">
               <span>Cupón ({quote.couponCode})</span>
               <span>−{formatARS(couponDiscount)}</span>
             </div>

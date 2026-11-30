@@ -154,7 +154,7 @@ export function DeliveryMethodStep() {
               <p className="text-sm text-stone-600 mt-1">
                 {brand.locationLabel}
               </p>
-              <p className="text-xs text-palm font-semibold mt-2">
+              <p className="text-xs text-yerba-800 font-semibold mt-2">
                 Gratis
               </p>
             </div>
@@ -209,7 +209,7 @@ export function DeliveryMethodStep() {
                     <p className="text-sm font-semibold text-stone-900">
                       Envío a domicilio
                     </p>
-                    <p className="text-xs text-stone-500 mt-0.5">
+                    <p className="text-xs text-stone-600 mt-0.5">
                       Te lo llevan a la puerta de tu casa
                     </p>
                   </div>
@@ -246,7 +246,7 @@ export function DeliveryMethodStep() {
                     <p className="text-sm font-semibold text-stone-900">
                       Retiro en sucursal
                     </p>
-                    <p className="text-xs text-stone-500 mt-0.5">
+                    <p className="text-xs text-stone-600 mt-0.5">
                       Más barato — lo retirás vos en una sucursal
                     </p>
                   </div>

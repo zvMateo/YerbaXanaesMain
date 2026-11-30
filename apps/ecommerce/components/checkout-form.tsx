@@ -31,6 +31,7 @@ import {
   Check,
   X,
   FileText,
+  ChevronDown,
 } from "lucide-react";
 import dynamic from "next/dynamic";
 
@@ -39,6 +40,7 @@ import { PersonalInfoStep } from "./checkout-steps/personal-info-step";
 import { DeliveryMethodStep } from "./checkout-steps/delivery-method-step";
 import { DeliveryDetailsStep } from "./checkout-steps/delivery-details-step";
 import { OrderSummary } from "./checkout-steps/order-summary";
+import { FIELD_SKIN } from "./checkout-steps/field-classes";
 import { PaymentMethodSelector } from "@/components/checkout/payment-method-selector";
 
 const PaymentBrick = dynamic(
@@ -98,35 +100,36 @@ function CouponInput({ total }: { total: number }) {
 
   if (appliedCode) {
     return (
-      <div className="flex items-center justify-between bg-yerba-50 border border-yerba-200 rounded-xl px-4 py-3 mb-4">
+      <div className="flex items-center justify-between bg-yerba-50 border border-yerba-200 rounded-xl px-4 py-1">
         <div className="flex items-center gap-2">
           <Tag className="h-4 w-4 text-yerba-600" />
           <span className="text-sm font-semibold text-yerba-700 font-mono">
             {appliedCode}
           </span>
-          <span className="text-sm text-yerba-600">
+          <span className="text-sm text-yerba-800">
             — {formatARS(discount)} de descuento
           </span>
         </div>
         <button
           type="button"
           onClick={remove}
-          className="p-1 text-stone-400 hover:text-red-500 transition-colors"
+          aria-label={`Quitar cupón ${appliedCode}`}
+          className="inline-flex min-h-11 min-w-11 items-center justify-center text-shadow/70 hover:text-red-700 transition-colors"
         >
-          <X className="h-4 w-4" />
+          <X className="h-4 w-4" aria-hidden="true" />
         </button>
       </div>
     );
   }
 
   return (
-    <div className="mb-4">
+    <div>
       <div className="flex gap-2">
         <div className="relative flex-1">
           <label htmlFor={couponInputId} className="sr-only">
             Código de cupón
           </label>
-          <Tag className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-stone-400" />
+          <Tag className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-shadow/70" aria-hidden="true" />
           <input
             id={couponInputId}
             type="text"
@@ -137,7 +140,7 @@ function CouponInput({ total }: { total: number }) {
             }}
             onKeyDown={(e) => e.key === "Enter" && apply()}
             placeholder="¿Tenés un cupón?"
-            className="w-full min-h-11 pl-9 pr-4 py-2.5 border border-stone-200 rounded-xl focus:ring-2 focus:ring-palm focus:outline-none text-base"
+            className={`w-full min-h-11 pl-9 pr-4 py-2.5 rounded-xl text-base ${FIELD_SKIN}`}
           />
         </div>
         <button
@@ -156,6 +159,60 @@ function CouponInput({ total }: { total: number }) {
       </div>
       {error && <p className="text-red-600 text-xs mt-1.5 ml-1">{error}</p>}
     </div>
+  );
+}
+
+/**
+ * Nota y cupón, plegados: en el teléfono quedaban antes del pago y había que
+ * pasarlos para llegar al Brick. Van antes del medio de pago porque el cupón
+ * cambia el total. `<details>` deja todo montado, así que lo escrito no se
+ * pierde al plegar; arranca abierto si ya hay una nota o un cupón cargados.
+ */
+function OrderExtras({ total, isPickup }: { total: number; isPickup: boolean }) {
+  const notesId = useId();
+  const { register, getValues } = useFormContext<CheckoutFormData>();
+  const [open, setOpen] = useState(() =>
+    Boolean(getValues("notes")?.trim() || getValues("couponCode")),
+  );
+
+  return (
+    <details
+      open={open}
+      onToggle={(e) => setOpen(e.currentTarget.open)}
+      className="group border-b border-stone-200"
+    >
+      <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 text-sm font-semibold text-yerba-800 [&::-webkit-details-marker]:hidden">
+        Agregar nota o cupón
+        <ChevronDown
+          className="h-4 w-4 transition-transform group-open:rotate-180 motion-reduce:transition-none"
+          aria-hidden="true"
+        />
+      </summary>
+      <div className="space-y-4 pt-2 pb-5">
+        <div>
+          <label
+            htmlFor={notesId}
+            className="flex items-center gap-2 text-sm font-medium text-stone-700 mb-2"
+          >
+            <FileText className="h-4 w-4 text-stone-500" aria-hidden="true" />
+            <span>Notas adicionales (opcional)</span>
+          </label>
+          <textarea
+            id={notesId}
+            {...register("notes")}
+            rows={2}
+            // Timbre y portería no aplican a quien retira en el local.
+            placeholder={
+              isPickup
+                ? "¿Alguna instrucción especial? Ej: Lo retira otra persona, es para regalo…"
+                : "¿Alguna instrucción especial? Ej: Tocar timbre, dejar en portería…"
+            }
+            className={`w-full min-h-11 px-3 py-2 text-base rounded-lg resize-none ${FIELD_SKIN}`}
+          />
+        </div>
+        <CouponInput total={total} />
+      </div>
+    </details>
   );
 }
 
@@ -233,7 +290,6 @@ export function CheckoutForm() {
       // Error no crítico — continúa sin persistir
     }
   };
-  const notesId = useId();
   const [isValidatingStock, setIsValidatingStock] = useState(false);
   // El Brick avisa mientras crea la orden. Volver atrás en ese hueco dispara
   // un segundo brick-init cuando el comprador vuelve a entrar.
@@ -277,7 +333,7 @@ export function CheckoutForm() {
     },
   });
 
-  const { trigger, watch, reset, getValues, register, setValue } = methods;
+  const { trigger, watch, reset, getValues, setValue } = methods;
 
   // Cotización autoritativa. El server decide envío, descuento y total; acá
   // solo se muestran. Los campos vacíos van como undefined porque el DTO
@@ -652,7 +708,7 @@ export function CheckoutForm() {
                 <div
                   className={`h-10 w-10 sm:h-11 sm:w-11 rounded-full flex items-center justify-center font-bold transition-colors ${
                     isSkipped
-                      ? "bg-stone-100 text-stone-400 border border-dashed border-stone-300"
+                      ? "bg-stone-100 text-stone-600 border border-dashed border-stone-400"
                       : isActive || isCompleted
                         ? "bg-yerba-600 text-white"
                         : "bg-stone-200 text-stone-600"
@@ -663,7 +719,7 @@ export function CheckoutForm() {
                 <span
                   className={`mt-2 max-w-full truncate text-[11px] sm:text-xs ${
                     isSkipped
-                      ? "text-stone-400 line-through decoration-stone-300"
+                      ? "text-stone-600 line-through decoration-stone-400"
                       : "text-stone-700"
                   }`}
                 >
@@ -733,28 +789,12 @@ export function CheckoutForm() {
                     />
                   </div>
 
-                  {/* COLUMNA IZQUIERDA: notas + cupón + brick (2/3 en desktop) */}
+                  {/* COLUMNA IZQUIERDA: nota y cupón plegados + medio de pago + brick (2/3 en desktop) */}
                   <div className="lg:col-span-2 space-y-6">
-                    {/* Notas + Cupón en una sola card compacta */}
-                    <div className="space-y-4 border border-stone-200 rounded-xl p-4 bg-stone-50/50">
-                      <div>
-                        <label
-                          htmlFor={notesId}
-                          className="flex items-center gap-2 text-sm font-medium text-stone-700 mb-2"
-                        >
-                          <FileText className="h-4 w-4 text-stone-500" aria-hidden="true" />
-                          <span>Notas adicionales (opcional)</span>
-                        </label>
-                        <textarea
-                          id={notesId}
-                          {...register("notes")}
-                          rows={2}
-                          placeholder="¿Alguna instrucción especial? Ej: Tocar timbre, dejar en portería…"
-                          className="w-full min-h-11 px-3 py-2 text-base border border-stone-200 rounded-lg focus:ring-2 focus:ring-palm focus:border-transparent transition-all resize-none bg-white"
-                        />
-                      </div>
-                      <CouponInput total={quote.data.itemsSubtotal} />
-                    </div>
+                    <OrderExtras
+                      total={quote.data.itemsSubtotal}
+                      isPickup={isPickup}
+                    />
 
                     <PaymentMethodSelector
                       amount={brickAmount}

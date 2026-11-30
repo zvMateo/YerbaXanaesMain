@@ -4,6 +4,7 @@ import { useId } from "react";
 import { useFormContext } from "react-hook-form";
 import { CheckoutFormData } from "@/schemas/checkout-schema";
 import { User, Mail, Phone } from "lucide-react";
+import { FIELD_SKIN } from "./field-classes";
 
 /** Ata el campo a su mensaje de error para los lectores de pantalla. */
 function errorProps(fieldId: string, hasError: boolean) {
@@ -51,7 +52,7 @@ export function PersonalInfoStep() {
               autoComplete="name"
               placeholder="Ej: María González"
               {...errorProps(nameId, !!errors.customerName)}
-              className="w-full min-h-11 pl-10 pr-4 py-3 border border-stone-200 rounded-lg text-base focus:ring-2 focus:ring-palm focus:border-transparent transition-all"
+              className={`w-full min-h-11 pl-10 pr-4 py-3 rounded-lg text-base ${FIELD_SKIN}`}
             />
           </div>
           {errors.customerName && (
@@ -78,7 +79,7 @@ export function PersonalInfoStep() {
               autoComplete="email"
               placeholder="Ej: maria@email.com"
               {...errorProps(emailId, !!errors.customerEmail)}
-              className="w-full min-h-11 pl-10 pr-4 py-3 border border-stone-200 rounded-lg text-base focus:ring-2 focus:ring-palm focus:border-transparent transition-all"
+              className={`w-full min-h-11 pl-10 pr-4 py-3 rounded-lg text-base ${FIELD_SKIN}`}
             />
           </div>
           {errors.customerEmail && (
@@ -106,7 +107,7 @@ export function PersonalInfoStep() {
               autoComplete="tel"
               placeholder="Ej: 11 1234-5678"
               {...errorProps(phoneId, !!errors.customerPhone)}
-              className="w-full min-h-11 pl-10 pr-4 py-3 border border-stone-200 rounded-lg text-base focus:ring-2 focus:ring-palm focus:border-transparent transition-all"
+              className={`w-full min-h-11 pl-10 pr-4 py-3 rounded-lg text-base ${FIELD_SKIN}`}
             />
           </div>
           {errors.customerPhone && (

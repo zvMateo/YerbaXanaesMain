@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useFormContext } from "react-hook-form";
 import { toast } from "sonner";
+import { Dialog } from "radix-ui";
 import {
   Banknote,
   Building2,
@@ -19,7 +20,11 @@ import { useStoreSettings } from "@/hooks/use-store-settings";
 import { brand, shippingWhatsappUrl } from "@/lib/brand";
 import { formatARS } from "@/lib/format-ars";
 import { buildPublicCheckoutPayload } from "@/lib/checkout-payload";
-import { ApiEnvelope, OfflineCheckoutResult, TransferInstructions } from "@repo/types";
+import {
+  ApiEnvelope,
+  OfflineCheckoutResult,
+  TransferInstructions,
+} from "@repo/types";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001";
 
@@ -44,7 +49,8 @@ async function copyText(value: string, label: string) {
 
 function isTestTransferData(instructions: TransferInstructions) {
   if (instructions.test) return true;
-  const blob = `${instructions.holder ?? ""} ${instructions.alias ?? ""}`.toLowerCase();
+  const blob =
+    `${instructions.holder ?? ""} ${instructions.alias ?? ""}`.toLowerCase();
   return blob.includes("prueba");
 }
 
@@ -76,31 +82,31 @@ function TransferFields({
           Datos de prueba
         </span>
       ) : null}
-    <ul className="space-y-2">
-      {rows.map((row) => (
-        <li
-          key={row.label}
-          className="flex items-center justify-between gap-3 rounded-xl border border-stone-200 bg-cream/60 px-3 py-2.5"
-        >
-          <div className="min-w-0">
-            <p className="text-xs text-shadow/60">{row.label}</p>
-            <p className="font-mono text-sm font-semibold text-shadow truncate">
-              {row.value}
-            </p>
-          </div>
-          {row.copy ? (
-            <button
-              type="button"
-              onClick={() => copyText(row.value, row.label)}
-              className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-shadow/70 hover:bg-stone-100"
-              aria-label={`Copiar ${row.label}`}
-            >
-              <Copy className="h-4 w-4" />
-            </button>
-          ) : null}
-        </li>
-      ))}
-    </ul>
+      <ul className="space-y-2">
+        {rows.map((row) => (
+          <li
+            key={row.label}
+            className="flex items-center justify-between gap-3 rounded-xl border border-stone-200 bg-cream/60 px-3 py-2.5"
+          >
+            <div className="min-w-0">
+              <p className="text-xs text-shadow/70">{row.label}</p>
+              <p className="font-mono text-sm font-semibold text-shadow truncate">
+                {row.value}
+              </p>
+            </div>
+            {row.copy ? (
+              <button
+                type="button"
+                onClick={() => copyText(row.value, row.label)}
+                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-shadow/70 hover:bg-stone-100"
+                aria-label={`Copiar ${row.label}`}
+              >
+                <Copy className="h-4 w-4" />
+              </button>
+            ) : null}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
@@ -287,9 +293,9 @@ export function PaymentMethodSelector({
   return (
     <div className="space-y-4">
       <div>
-        <h3 className="text-base font-semibold text-shadow mb-1">
+        <h2 className="text-base font-semibold text-shadow mb-1">
           Elegí cómo pagar
-        </h3>
+        </h2>
         <p className="text-sm text-shadow/70">
           {transferEnabled
             ? "Mercado Pago es inmediato. Transferencia y efectivo los confirma Luz."
@@ -307,6 +313,7 @@ export function PaymentMethodSelector({
             <button
               key={method.id}
               type="button"
+              aria-pressed={selected}
               onClick={() => setValue("paymentMethod", method.id)}
               className={`text-left p-4 border-2 rounded-xl transition-all ${
                 selected
@@ -349,7 +356,7 @@ export function PaymentMethodSelector({
           ) : transferInfoLoaded ? (
             <WhatsAppFallback />
           ) : (
-            <p className="text-sm text-shadow/60">Cargando datos…</p>
+            <p className="text-sm text-shadow/70">Cargando datos…</p>
           )}
           <button
             type="button"
@@ -403,41 +410,52 @@ export function PaymentMethodSelector({
         </div>
       )}
 
-      {transferResult && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-shadow/50" />
-          <div className="relative w-full max-w-md rounded-2xl bg-cream p-6 shadow-xl space-y-4">
-            <h3 className="text-lg font-semibold text-shadow">
-              Transferí el importe
-            </h3>
-            <p className="text-sm text-shadow/80">
-              Monto:{" "}
-              <span className="font-semibold">
-                {formatARS(transferResult.total)}
-              </span>
-            </p>
-            {transferResult.transferInstructions ? (
-              <TransferFields
-                instructions={transferResult.transferInstructions}
-              />
-            ) : (
-              <WhatsAppFallback />
+      {/* El pedido ya está creado: el modal no se cierra hasta "Ya transferí",
+          así el comprador no pierde los datos. Radix lo pone en un portal por
+          encima del header (z-[90]), atrapa el foco y bloquea la página. */}
+      <Dialog.Root open={transferResult !== null}>
+        <Dialog.Portal>
+          <Dialog.Overlay className="fixed inset-0 z-[100] bg-shadow/50" />
+          <Dialog.Content
+            onEscapeKeyDown={(event) => event.preventDefault()}
+            onPointerDownOutside={(event) => event.preventDefault()}
+            className="fixed left-1/2 top-1/2 z-[100] max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl bg-cream p-6 shadow-xl space-y-4"
+          >
+            {transferResult && (
+              <>
+                <Dialog.Title className="text-lg font-semibold text-shadow">
+                  Transferí el importe
+                </Dialog.Title>
+                <Dialog.Description className="text-sm text-shadow/80">
+                  Monto:{" "}
+                  <span className="font-semibold">
+                    {formatARS(transferResult.total)}
+                  </span>
+                </Dialog.Description>
+                {transferResult.transferInstructions ? (
+                  <TransferFields
+                    instructions={transferResult.transferInstructions}
+                  />
+                ) : (
+                  <WhatsAppFallback />
+                )}
+                <button
+                  type="button"
+                  onClick={() =>
+                    onOfflineSuccess({
+                      orderId: transferResult.orderId,
+                      method: "transfer",
+                    })
+                  }
+                  className="inline-flex min-h-11 w-full items-center justify-center px-6 py-3 bg-terra text-shadow rounded-full font-semibold hover:bg-terra/90"
+                >
+                  Ya transferí
+                </button>
+              </>
             )}
-            <button
-              type="button"
-              onClick={() =>
-                onOfflineSuccess({
-                  orderId: transferResult.orderId,
-                  method: "transfer",
-                })
-              }
-              className="inline-flex min-h-11 w-full items-center justify-center px-6 py-3 bg-terra text-shadow rounded-full font-semibold hover:bg-terra/90"
-            >
-              Ya transferí
-            </button>
-          </div>
-        </div>
-      )}
+          </Dialog.Content>
+        </Dialog.Portal>
+      </Dialog.Root>
     </div>
   );
 }

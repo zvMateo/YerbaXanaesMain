@@ -147,10 +147,13 @@ export default async function CheckoutSuccessPage({
   // El pedido puede existir y estar pago: no se afirma nada ni se toca el
   // carrito. Al actualizar, la página vuelve a consultar.
   if (lookup?.state === "unavailable") {
+    // Primer valor de cada parámetro, como param(): filtrar solo los strings
+    // perdía un orderId repetido y el reintento quedaba sin referencia.
     const retryHref = `/checkout/success?${new URLSearchParams(
-      Object.entries(rawParams).filter(
-        (entry): entry is [string, string] => typeof entry[1] === "string",
-      ),
+      Object.keys(rawParams).flatMap((name): [string, string][] => {
+        const value = param(name);
+        return value === undefined ? [] : [[name, value]];
+      }),
     )}`;
     return (
       <PageShell showHelp={false}>

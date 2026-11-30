@@ -24,6 +24,7 @@ import { brand, shippingWhatsappUrl } from "@/lib/brand";
 import { formatARS } from "@/lib/format-ars";
 import { useStoreSettings } from "@/hooks/use-store-settings";
 import { clearShippingForPickup } from "./delivery-method-step";
+import { FIELD_SKIN } from "./field-classes";
 
 // ============================================================
 // TIPOS
@@ -435,7 +436,7 @@ export function DeliveryDetailsStep({
                   autoComplete="address-line1"
                   placeholder="Ej: Av. Corrientes"
                   {...errorProps(streetId, !!errors.streetName)}
-                  className="w-full min-h-11 pl-10 pr-4 py-3 border border-stone-200 rounded-lg text-base focus:ring-2 focus:ring-palm focus:border-transparent transition-all"
+                  className={`w-full min-h-11 pl-10 pr-4 py-3 rounded-lg text-base ${FIELD_SKIN}`}
                 />
               </div>
               {errors.streetName && (
@@ -458,7 +459,7 @@ export function DeliveryDetailsStep({
                 inputMode="numeric"
                 placeholder="1234"
                 {...errorProps(streetNumberId, !!errors.streetNumber)}
-                className="w-full min-h-11 px-4 py-3 border border-stone-200 rounded-lg text-base focus:ring-2 focus:ring-palm focus:border-transparent transition-all"
+                className={`w-full min-h-11 px-4 py-3 rounded-lg text-base ${FIELD_SKIN}`}
               />
               {errors.streetNumber && (
                 <p
@@ -478,14 +479,14 @@ export function DeliveryDetailsStep({
                 htmlFor={floorId}
                 className="block text-sm font-medium text-stone-700 mb-2"
               >
-                Piso <span className="text-stone-400">(opcional)</span>
+                Piso <span className="text-stone-600">(opcional)</span>
               </label>
               <input
                 {...register("floor")}
                 id={floorId}
                 type="text"
                 placeholder="Ej: 2"
-                className="w-full min-h-11 px-4 py-3 border border-stone-200 rounded-lg text-base focus:ring-2 focus:ring-palm focus:border-transparent transition-all"
+                className={`w-full min-h-11 px-4 py-3 rounded-lg text-base ${FIELD_SKIN}`}
               />
             </div>
             <div>
@@ -493,14 +494,14 @@ export function DeliveryDetailsStep({
                 htmlFor={apartmentId}
                 className="block text-sm font-medium text-stone-700 mb-2"
               >
-                Depto <span className="text-stone-400">(opcional)</span>
+                Depto <span className="text-stone-600">(opcional)</span>
               </label>
               <input
                 {...register("apartment")}
                 id={apartmentId}
                 type="text"
                 placeholder="Ej: B"
-                className="w-full min-h-11 px-4 py-3 border border-stone-200 rounded-lg text-base focus:ring-2 focus:ring-palm focus:border-transparent transition-all"
+                className={`w-full min-h-11 px-4 py-3 rounded-lg text-base ${FIELD_SKIN}`}
               />
             </div>
           </div>
@@ -523,7 +524,7 @@ export function DeliveryDetailsStep({
                   autoComplete="address-level2"
                   {...errorProps(cityId, !!errors.city)}
                   placeholder="Ej: Villa del Rosario"
-                  className="w-full min-h-11 pl-10 pr-4 py-3 border border-stone-200 rounded-lg text-base focus:ring-2 focus:ring-palm focus:border-transparent transition-all"
+                  className={`w-full min-h-11 pl-10 pr-4 py-3 rounded-lg text-base ${FIELD_SKIN}`}
                 />
               </div>
               {errors.city && (
@@ -549,7 +550,7 @@ export function DeliveryDetailsStep({
                   autoComplete="postal-code"
                   placeholder="Ej: 5963"
                   {...errorProps(zipId, !!errors.zipCode)}
-                  className="w-full min-h-11 pl-10 pr-4 py-3 border border-stone-200 rounded-lg text-base focus:ring-2 focus:ring-palm focus:border-transparent transition-all"
+                  className={`w-full min-h-11 pl-10 pr-4 py-3 rounded-lg text-base ${FIELD_SKIN}`}
                 />
               </div>
               {errors.zipCode && (
@@ -573,7 +574,7 @@ export function DeliveryDetailsStep({
               id={provinceId}
               autoComplete="address-level1"
               {...errorProps(provinceId, !!errors.shippingProvinceCode)}
-              className="w-full min-h-11 px-4 py-3 border border-stone-200 rounded-lg text-base focus:ring-2 focus:ring-palm focus:border-transparent transition-all bg-white"
+              className={`w-full min-h-11 px-4 py-3 rounded-lg text-base ${FIELD_SKIN}`}
             >
               <option value="">Seleccioná una provincia...</option>
               {PROVINCES.map((p) => (
@@ -608,7 +609,7 @@ export function DeliveryDetailsStep({
                 id={provinceId}
                 autoComplete="address-level1"
                 {...errorProps(provinceId, !!errors.shippingProvinceCode)}
-                className="w-full min-h-11 px-4 py-3 border border-stone-200 rounded-lg text-base focus:ring-2 focus:ring-palm focus:border-transparent transition-all bg-white"
+                className={`w-full min-h-11 px-4 py-3 rounded-lg text-base ${FIELD_SKIN}`}
               >
                 <option value="">Seleccioná una provincia...</option>
                 {PROVINCES.map((p) => (
@@ -632,7 +633,7 @@ export function DeliveryDetailsStep({
                 className="block text-sm font-medium text-stone-700 mb-2"
               >
                 Tu Código Postal{" "}
-                <span className="text-stone-400 text-xs">(para cotizar)</span>
+                <span className="text-stone-600 text-xs">(para cotizar)</span>
               </label>
               <div className="relative">
                 <Home className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-stone-400" />
@@ -644,7 +645,7 @@ export function DeliveryDetailsStep({
                   autoComplete="postal-code"
                   placeholder="Ej: 5963"
                   {...errorProps(zipId, !!errors.zipCode)}
-                  className="w-full min-h-11 pl-10 pr-4 py-3 border border-stone-200 rounded-lg text-base focus:ring-2 focus:ring-palm focus:border-transparent transition-all"
+                  className={`w-full min-h-11 pl-10 pr-4 py-3 rounded-lg text-base ${FIELD_SKIN}`}
                 />
               </div>
               {errors.zipCode && (
@@ -702,7 +703,7 @@ export function DeliveryDetailsStep({
                         value={agencyFilter}
                         onChange={(e) => setAgencyFilter(e.target.value)}
                         placeholder="Buscar por nombre, ciudad o dirección…"
-                        className="w-full min-h-11 pl-9 pr-4 py-2 text-base border border-stone-200 rounded-lg focus:ring-2 focus:ring-palm focus:outline-none"
+                        className={`w-full min-h-11 pl-9 pr-4 py-2 text-base rounded-lg ${FIELD_SKIN}`}
                       />
                     </div>
 
@@ -718,7 +719,7 @@ export function DeliveryDetailsStep({
                       className="max-h-72 overflow-y-auto space-y-2 border border-stone-200 rounded-lg p-2"
                     >
                       {filteredAgencies.length === 0 ? (
-                        <p className="text-xs text-stone-400 text-center py-4">
+                        <p className="text-xs text-stone-600 text-center py-4">
                           No encontramos sucursales que coincidan con &ldquo;{agencyFilter}&rdquo;.
                         </p>
                       ) : (
@@ -748,7 +749,7 @@ export function DeliveryDetailsStep({
                               <p className="text-sm font-medium text-stone-900">
                                 {agency.name}
                               </p>
-                              <p className="text-xs text-stone-500 truncate">
+                              <p className="text-xs text-stone-600 truncate">
                                 {agency.address}
                                 {agency.address && agency.city && " — "}
                                 {agency.city}
@@ -761,7 +762,7 @@ export function DeliveryDetailsStep({
                     </div>
 
                     {agencyFilter.trim() && filteredAgencies.length > 0 && (
-                      <p className="text-[10px] text-stone-400 text-right">
+                      <p className="text-xs text-stone-600 text-right">
                         Mostrando {filteredAgencies.length} de {agencies.length} sucursales
                       </p>
                     )}
@@ -772,7 +773,7 @@ export function DeliveryDetailsStep({
                   !agenciesError &&
                   agencies.length === 0 &&
                   provinceCode && (
-                    <p className="text-xs text-stone-400 text-center py-2">
+                    <p className="text-xs text-stone-600 text-center py-2">
                       No hay sucursales disponibles para esta provincia.
                     </p>
                   )}
@@ -787,7 +788,7 @@ export function DeliveryDetailsStep({
           </AnimatePresence>
 
           {!provinceCode && (
-            <p className="text-xs text-stone-400 text-center py-2">
+            <p className="text-xs text-stone-600 text-center py-2">
               Seleccioná tu provincia para ver las sucursales disponibles.
             </p>
           )}
@@ -838,7 +839,7 @@ export function DeliveryDetailsStep({
               {isDomicilio
                 ? "Tarifas de envío a domicilio"
                 : "Tarifas de envío a sucursal"}
-              <span className="text-xs text-yerba-600 bg-yerba-50 px-2 py-0.5 rounded-full">
+              <span className="text-xs text-yerba-800 bg-yerba-50 px-2 py-0.5 rounded-full">
                 Correo Argentino
               </span>
             </p>
@@ -865,13 +866,13 @@ export function DeliveryDetailsStep({
                     {isSelected ? (
                       <CheckCircle2 className="h-5 w-5 text-yerba-600" />
                     ) : (
-                      <div className="w-5 h-5 border-2 border-stone-300 rounded-full" />
+                      <div className="w-5 h-5 border-2 border-shadow/60 rounded-full" />
                     )}
                     <div>
                       <p className="text-sm font-medium text-stone-900">
                         {rate.productName}
                       </p>
-                      <p className="text-xs text-stone-500">
+                      <p className="text-xs text-stone-600">
                         {rate.deliveryTimeMin} a {rate.deliveryTimeMax} días
                         hábiles
                       </p>
@@ -887,7 +888,7 @@ export function DeliveryDetailsStep({
         )}
 
         {!ratesLoading && !zipCode && (
-          <p className="text-xs text-stone-400 text-center py-2">
+          <p className="text-xs text-stone-600 text-center py-2">
             Ingresá tu código postal para ver las tarifas disponibles
           </p>
         )}
