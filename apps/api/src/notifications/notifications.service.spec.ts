@@ -184,6 +184,78 @@ describe('NotificationsService', () => {
     expect(global.fetch).not.toHaveBeenCalled();
   });
 
+  describe('pedido por transferencia', () => {
+    const transferOrder = {
+      orderId: 'a1b2c3d4-0000-0000-0000-000000000000',
+      total: 18400,
+      customerName: '<b>Ana</b>',
+      customerEmail: 'ana@test.com',
+      customerPhone: '351 555-1234',
+      deliveryType: 'pickup',
+      instructions: {
+        alias: 'YERBA.XANAES',
+        cbu: '0000003100000000000000',
+        holder: 'Titular',
+        bank: 'Banco',
+      },
+    };
+
+    const withResend = () =>
+      configGet.mockImplementation((key: string) => {
+        const map: Record<string, string> = {
+          ORDER_NOTIFY_EMAIL: 'duena@test.com',
+          RESEND_API_KEY: 're_test',
+          EMAIL_FROM: 'YerbaXanaes <hola@test.com>',
+        };
+        return map[key];
+      });
+
+    const sentBodies = () =>
+      (global.fetch as jest.Mock).mock.calls.map((c) =>
+        JSON.parse(c[1].body as string),
+      );
+
+    it('le manda al comprador los datos para transferir y a la dueña el aviso', async () => {
+      withResend();
+      (global.fetch as jest.Mock).mockResolvedValue({
+        ok: true,
+        status: 200,
+        text: () => Promise.resolve(''),
+      });
+
+      await service.notifyTransferOrderCreated(transferOrder);
+
+      const bodies = sentBodies();
+      const buyer = bodies.find((b) => b.to[0] === 'ana@test.com');
+      const owner = bodies.find((b) => b.to[0] === 'duena@test.com');
+      expect(buyer).toBeDefined();
+      expect(owner).toBeDefined();
+      for (const value of [
+        'YERBA.XANAES',
+        '0000003100000000000000',
+        'A1B2C3D4',
+        '$18.400',
+      ]) {
+        expect(buyer.text).toContain(value);
+        expect(buyer.html).toContain(value);
+      }
+      expect(buyer.text).toContain('comprobante');
+      expect(owner.subject).toContain('A1B2C3D4');
+      expect(owner.text).toContain('$18.400');
+      expect(owner.html).toContain('&lt;b&gt;Ana&lt;/b&gt;');
+      expect(owner.html).not.toContain('<b>Ana</b>');
+    });
+
+    it('no lanza si el mail no sale: el pedido ya está creado', async () => {
+      withResend();
+      (global.fetch as jest.Mock).mockRejectedValue(new Error('smtp down'));
+
+      await expect(
+        service.notifyTransferOrderCreated(transferOrder),
+      ).resolves.toBeUndefined();
+    });
+  });
+
   describe('solicitud de arrepentimiento', () => {
     const notice = {
       code: 'ARR-7K2Q9Z',

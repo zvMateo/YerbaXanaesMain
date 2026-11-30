@@ -43,7 +43,10 @@ describe('PaymentsService - Integration Tests', () => {
   let paymentsSyncService: PaymentsSyncService;
   let pricingService: { quote: jest.Mock; quoteExistingOrder: jest.Mock };
   let settingsService: { get: jest.Mock };
-  let notificationsService: { notifyOrderPaidIfNeeded: jest.Mock };
+  let notificationsService: {
+    notifyOrderPaidIfNeeded: jest.Mock;
+    notifyTransferOrderCreated: jest.Mock;
+  };
 
   beforeAll(async () => {
     const module: TestingModule = await Test.createTestingModule({
@@ -138,6 +141,7 @@ describe('PaymentsService - Integration Tests', () => {
           provide: NotificationsService,
           useValue: {
             notifyOrderPaidIfNeeded: jest.fn().mockResolvedValue(undefined),
+            notifyTransferOrderCreated: jest.fn().mockResolvedValue(undefined),
           },
         },
       ],
@@ -1474,6 +1478,108 @@ describe('PaymentsService - Integration Tests', () => {
       expect(pricingService.quote).not.toHaveBeenCalled();
       const update = (prismaService.order.update as jest.Mock).mock.calls[0][0];
       expect(update.data.total).toBe(109000);
+    });
+
+    describe('avisos de transferencia', () => {
+      const reusableOrder = {
+        id: 'order-1',
+        total: 18400,
+        status: OrderStatus.PENDING,
+        deletedAt: null,
+        customerEmail: 'cliente@yerba.com',
+        shippingCost: 0,
+        items: [{ variantId: 'var-1', quantity: 2, price: 9200 }],
+      };
+      const body = {
+        existingOrderId: 'order-1',
+        customerEmail: 'cliente@yerba.com',
+        customerName: 'Cliente',
+        orderItems: [{ variantId: 'var-1', quantity: 2 }],
+        deliveryType: 'pickup',
+      };
+
+      // El módulo se arma una vez (beforeAll): sumar TRANSFER_* sin pisar el
+      // resto de la config y devolverla como estaba al terminar.
+      const configGet = () => (service as any).config.get as jest.Mock;
+      let originalGet: (key: string) => unknown;
+      const transferEnv: Record<string, string> = {
+        TRANSFER_ALIAS: 'YERBA.XANAES',
+        TRANSFER_CBU: '0000003100000000000000',
+        TRANSFER_HOLDER: 'Titular',
+        TRANSFER_BANK: 'Banco',
+      };
+
+      afterEach(() => {
+        configGet().mockImplementation(originalGet);
+      });
+
+      beforeEach(() => {
+        originalGet = configGet().getMockImplementation()!;
+        configGet().mockImplementation(
+          (key: string) => transferEnv[key] ?? originalGet(key),
+        );
+        (prismaService.order.count as jest.Mock).mockResolvedValue(0);
+        (prismaService.order.findUnique as jest.Mock).mockResolvedValue(
+          reusableOrder,
+        );
+        (prismaService.order.update as jest.Mock).mockResolvedValue({
+          id: 'order-1',
+          total: 18400,
+        });
+        pricingService.quoteExistingOrder.mockResolvedValue({
+          itemsSubtotal: 18400,
+          shippingCost: 0,
+          couponId: null,
+          couponDiscount: 0,
+          couponError: null,
+          total: 18400,
+        });
+      });
+
+      it('una transferencia avisa al comprador y a la dueña con los datos bancarios', async () => {
+        await service.offlineCheckout({
+          ...body,
+          paymentProvider: 'TRANSFER',
+        } as any);
+
+        expect(
+          notificationsService.notifyTransferOrderCreated,
+        ).toHaveBeenCalledWith(
+          expect.objectContaining({
+            orderId: 'order-1',
+            total: 18400,
+            customerEmail: 'cliente@yerba.com',
+            instructions: expect.objectContaining({
+              alias: 'YERBA.XANAES',
+              cbu: '0000003100000000000000',
+            }),
+          }),
+        );
+      });
+
+      it('no espera los mails para responder el checkout', async () => {
+        notificationsService.notifyTransferOrderCreated.mockReturnValue(
+          new Promise(() => {}),
+        );
+
+        await expect(
+          service.offlineCheckout({
+            ...body,
+            paymentProvider: 'TRANSFER',
+          } as any),
+        ).resolves.toMatchObject({ orderId: 'order-1' });
+      });
+
+      it('el efectivo no manda datos de transferencia', async () => {
+        await service.offlineCheckout({
+          ...body,
+          paymentProvider: 'CASH',
+        } as any);
+
+        expect(
+          notificationsService.notifyTransferOrderCreated,
+        ).not.toHaveBeenCalled();
+      });
     });
 
     it('getTransferInfo sin env devuelve transferInstructions null', () => {

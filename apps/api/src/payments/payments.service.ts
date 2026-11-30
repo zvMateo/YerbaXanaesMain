@@ -2702,14 +2702,30 @@ export class PaymentsService implements OnModuleInit, OnModuleDestroy {
       );
     }
 
+    const transferInstructions =
+      dto.paymentProvider === PaymentProvider.TRANSFER
+        ? this.getTransferInstructions()
+        : null;
+
+    // La orden ya está persistida y fuera de cualquier $transaction. Sin await:
+    // un SMTP lento o caído no puede demorar ni cambiar la respuesta.
+    if (transferInstructions && !transferInstructions.test) {
+      void this.notifications.notifyTransferOrderCreated({
+        orderId: order.id,
+        total: Number(order.total),
+        customerName: dto.customerName,
+        customerEmail: dto.customerEmail,
+        customerPhone: dto.customerPhone,
+        deliveryType: dto.deliveryType,
+        instructions: transferInstructions,
+      });
+    }
+
     return {
       orderId: order.id,
       total: Number(order.total),
       paymentProvider: dto.paymentProvider,
-      transferInstructions:
-        dto.paymentProvider === PaymentProvider.TRANSFER
-          ? this.getTransferInstructions()
-          : null,
+      transferInstructions,
     };
   }
 

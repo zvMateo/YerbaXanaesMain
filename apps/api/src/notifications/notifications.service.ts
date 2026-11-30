@@ -31,6 +31,21 @@ const PAYMENT_AT_RISK_COPY: Partial<
 };
 
 /** Lo que el comprador cargó en el botón de arrepentimiento, más el código. */
+export interface TransferOrderNotice {
+  orderId: string;
+  total: number;
+  customerName?: string | null;
+  customerEmail: string;
+  customerPhone?: string | null;
+  deliveryType?: string | null;
+  instructions: {
+    alias: string | null;
+    cbu: string | null;
+    holder: string | null;
+    bank: string | null;
+  };
+}
+
 export interface WithdrawalRequestNotice {
   code: string;
   fullName: string;
@@ -313,6 +328,152 @@ export class NotificationsService {
     });
   }
 
+  /**
+   * Pedido por transferencia recién creado: al comprador le manda los datos
+   * para transferir (si cierra el navegador no los pierde) y a la dueña el
+   * aviso de que tiene que esperar esa transferencia. Fail-open como
+   * notifyOrderPaidIfNeeded: el pedido ya existe, un mail caído no lo cambia.
+   * El mail de "pedido pagado" sale aparte cuando la dueña lo marca pagado.
+   */
+  async notifyTransferOrderCreated(order: TransferOrderNotice): Promise<void> {
+    try {
+      const reference = order.orderId.slice(0, 8).toUpperCase();
+      const amount = formatArs(order.total);
+      const days = this.offlinePendingDays();
+      const bankRows = (
+        [
+          ['Alias', order.instructions.alias],
+          ['CBU', order.instructions.cbu],
+          ['Titular', order.instructions.holder],
+          ['Banco', order.instructions.bank],
+        ] as Array<[string, string | null]>
+      ).filter((row): row is [string, string] => Boolean(row[1]));
+      const storePhone = await this.resolveStorePhone();
+      const receipt = storePhone
+        ? `Después mandanos el comprobante respondiendo este mail o por WhatsApp al ${storePhone}.`
+        : 'Después mandanos el comprobante respondiendo este mail.';
+      const reserve = `Te reservamos el pedido ${days} días. Cuando se acredite la transferencia te avisamos por mail.`;
+      const delivery =
+        order.deliveryType === 'shipping' ? 'Envío' : 'Retiro en el local';
+
+      const sends: Promise<void>[] = [];
+      const customerEmail = order.customerEmail?.trim();
+      if (customerEmail && customerEmail.includes('@')) {
+        sends.push(
+          this.sendEmail({
+            to: customerEmail,
+            subject: `Datos para transferir — pedido #${reference} — YerbaXanaes`,
+            text: [
+              `¡Hola${order.customerName ? ` ${order.customerName}` : ''}!`,
+              '',
+              `Registramos tu pedido #${reference}. Para confirmarlo, transferí ${amount} a:`,
+              '',
+              ...bankRows.map(([label, value]) => `${label}: ${value}`),
+              '',
+              receipt,
+              reserve,
+              '',
+              'YerbaXanaes',
+            ].join('\n'),
+            html: `
+      <div style="font-family:system-ui,sans-serif;max-width:560px;margin:0 auto;color:#1c1917">
+        <h1 style="color:#4a7c3d;font-size:22px">Datos para transferir</h1>
+        <p>Hola ${order.customerName ? escapeHtml(order.customerName) : 'mate'},</p>
+        <p>Registramos tu pedido <strong>#${reference}</strong>. Para confirmarlo, transferí <strong>${amount}</strong> a:</p>
+        <p>${bankRows
+          .map(
+            ([label, value]) =>
+              `<strong>${label}:</strong> ${escapeHtml(value)}`,
+          )
+          .join('<br/>')}</p>
+        <p>${escapeHtml(receipt)}</p>
+        <p>${escapeHtml(reserve)}</p>
+        <p style="color:#57534e;font-size:14px">YerbaXanaes</p>
+      </div>`,
+          }),
+        );
+      }
+
+      const ownerEmail = await this.resolveOwnerEmail();
+      if (ownerEmail) {
+        const fields: Array<[string, string]> = [
+          ['Pedido', order.orderId],
+          ['Total a recibir', amount],
+          ['Cliente', order.customerName || '—'],
+          ['Email', order.customerEmail || '—'],
+          ['Teléfono', order.customerPhone || '—'],
+          ['Entrega', delivery],
+        ];
+        const nextStep = `Cuando veas la transferencia, abrí el pedido en el backoffice y marcalo como pagado. Si en ${days} días no llega, se cancela solo y el stock vuelve.`;
+        sends.push(
+          this.sendEmail({
+            to: ownerEmail,
+            subject: `[YerbaXanaes] Pedido por transferencia #${reference} — esperá ${amount}`,
+            text: [
+              'Nuevo pedido por transferencia',
+              '',
+              ...fields.map(([label, value]) => `${label}: ${value}`),
+              '',
+              nextStep,
+            ].join('\n'),
+            html: `
+      <div style="font-family:system-ui,sans-serif;max-width:560px;margin:0 auto;color:#1c1917">
+        <h1 style="color:#4a7c3d;font-size:20px">Nuevo pedido por transferencia</h1>
+        <p>${fields
+          .map(
+            ([label, value]) =>
+              `<strong>${label}:</strong> ${escapeHtml(value)}`,
+          )
+          .join('<br/>')}</p>
+        <p style="font-weight:600">${escapeHtml(nextStep)}</p>
+      </div>`,
+          }),
+        );
+      } else {
+        this.logger.warn(
+          'ORDER_NOTIFY_EMAIL / notificationEmail no configurado — no se avisa a la dueña',
+        );
+      }
+
+      const results = await Promise.allSettled(sends);
+      for (const result of results) {
+        if (result.status === 'rejected') {
+          this.logger.error(
+            `Mail de transferencia no enviado (orden ${order.orderId})`,
+            result.reason instanceof Error
+              ? result.reason.stack
+              : result.reason,
+          );
+        }
+      }
+    } catch (error) {
+      this.logger.error(
+        `Error avisando la transferencia de la orden ${order.orderId} (fail-open)`,
+        error instanceof Error ? error.stack : error,
+      );
+    }
+  }
+
+  /** Mismo plazo que usa la limpieza de pedidos offline (payments.service). */
+  private offlinePendingDays(): number {
+    const minutes = Number(
+      this.config.get('OFFLINE_PENDING_TTL_MINUTES') ?? 10080,
+    );
+    return Math.max(1, Math.round(minutes / 1440));
+  }
+
+  private async resolveStorePhone(): Promise<string | null> {
+    try {
+      const settings = await this.prisma.storeSettings.findUnique({
+        where: { id: 'singleton' },
+        select: { phone: true },
+      });
+      return settings?.phone?.trim() || null;
+    } catch {
+      return null;
+    }
+  }
+
   private async resolveOwnerEmail(): Promise<string | null> {
     const fromEnv = this.config.get<string>('ORDER_NOTIFY_EMAIL')?.trim();
     if (fromEnv) return fromEnv;
@@ -566,6 +727,16 @@ export class NotificationsService {
         <p style="color:#57534e;font-size:14px">YerbaXanaes · Villa del Rosario, Córdoba</p>
       </div>`;
   }
+}
+
+/** "$18.400" / "$18.400,50", como lo muestra la tienda. */
+function formatArs(value: number): string {
+  const amount = Number(value);
+  const digits = Number.isInteger(amount) ? 0 : 2;
+  return `$${amount.toLocaleString('es-AR', {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  })}`;
 }
 
 function escapeHtml(value: string): string {
