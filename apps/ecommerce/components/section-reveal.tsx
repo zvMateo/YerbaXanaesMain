@@ -1,7 +1,13 @@
 "use client";
 
-import { useRef, type ReactNode } from "react";
-import { motion, useInView, useReducedMotion } from "motion/react";
+import { useEffect, useRef, type ReactNode } from "react";
+import {
+  animate,
+  inView,
+  motion,
+  useMotionValue,
+  useReducedMotion,
+} from "motion/react";
 
 const revealEase = [0.22, 1, 0.36, 1] as const;
 
@@ -10,13 +16,13 @@ export type RevealVariant = "rise" | "fade" | "slide" | "soft";
 function offsetFor(variant: RevealVariant) {
   switch (variant) {
     case "rise":
-      return { y: 28 };
+      return { x: 0, y: 28 };
     case "fade":
-      return { y: 16 };
+      return { x: 0, y: 16 };
     case "slide":
-      return { x: 36 };
+      return { x: 36, y: 0 };
     case "soft":
-      return { y: 10 };
+      return { x: 0, y: 10 };
   }
 }
 
@@ -33,12 +39,35 @@ function transitionFor(variant: RevealVariant, index: number) {
   }
 }
 
-function useRevealMotion(amount: number) {
+// Llega quieto desde el server y la primera render del cliente es idéntica
+// (nada depende de la preferencia de movimiento ni del viewport). Después de
+// hidratar, solo lo que todavía está debajo del viewport se corre y entra al
+// verse; lo que ya se ve queda quieto. Con "reducir movimiento" no se mueve.
+function useReveal(variant: RevealVariant, index: number, amount: number) {
   const ref = useRef<HTMLDivElement>(null);
-  const inView = useInView(ref, { once: true, amount });
-  const allowMotion = useReducedMotion() === false;
-  const visible = !allowMotion || inView;
-  return { ref, allowMotion, visible };
+  const reduceMotion = useReducedMotion() === true;
+  const x = useMotionValue(0);
+  const y = useMotionValue(0);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || reduceMotion) return;
+    if (el.getBoundingClientRect().top < window.innerHeight) return;
+    const offset = offsetFor(variant);
+    x.set(offset.x);
+    y.set(offset.y);
+    return inView(
+      el,
+      () => {
+        const transition = transitionFor(variant, index);
+        animate(x, 0, transition);
+        animate(y, 0, transition);
+      },
+      { amount },
+    );
+  }, [variant, index, amount, reduceMotion, x, y]);
+
+  return { ref, style: { x, y } };
 }
 
 export function SectionReveal({
@@ -50,17 +79,14 @@ export function SectionReveal({
   className?: string;
   variant?: RevealVariant;
 }) {
-  const { ref, allowMotion, visible } = useRevealMotion(0.15);
-  const offset = offsetFor(variant);
+  const { ref, style } = useReveal(variant, 0, 0.15);
 
   return (
     <motion.div
       ref={ref}
       data-home-reveal
       className={`home-reveal ${className ?? ""}`.trim()}
-      initial={false}
-      animate={visible ? { x: 0, y: 0 } : offset}
-      transition={allowMotion ? transitionFor(variant, 0) : { duration: 0 }}
+      style={style}
     >
       {children}
     </motion.div>
@@ -78,17 +104,14 @@ export function RevealItem({
   index?: number;
   variant?: RevealVariant;
 }) {
-  const { ref, allowMotion, visible } = useRevealMotion(0.12);
-  const offset = offsetFor(variant);
+  const { ref, style } = useReveal(variant, index, 0.12);
 
   return (
     <motion.div
       ref={ref}
       data-home-reveal
       className={`home-reveal ${className ?? ""}`.trim()}
-      initial={false}
-      animate={visible ? { x: 0, y: 0 } : offset}
-      transition={allowMotion ? transitionFor(variant, index) : { duration: 0 }}
+      style={style}
     >
       {children}
     </motion.div>

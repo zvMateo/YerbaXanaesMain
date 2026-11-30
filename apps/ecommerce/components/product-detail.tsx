@@ -75,7 +75,7 @@ function ImageGallery({
       {/* Main Image - Human-Core: Zoom suave */}
       <div
         ref={frameRef}
-        className="relative aspect-square bg-muted rounded-2xl overflow-hidden cursor-zoom-in group"
+        className="relative aspect-square bg-muted rounded-2xl overflow-hidden cursor-zoom-in motion-reduce:cursor-default group"
         onMouseEnter={() => {
           if (!reduceMotion) setIsZoomed(true);
         }}
@@ -83,20 +83,17 @@ function ImageGallery({
         onMouseMove={handleMouseMove}
       >
         {displayImages[selectedImage] ? (
+          // Parallax y zoom van siempre en el style para que server y cliente
+          // rendericen lo mismo; con "reducir movimiento" el CSS anula el
+          // transform y el zoom ni se activa.
           <motion.div
-            className="relative w-full h-full"
-            animate={{
-              scale: !reduceMotion && isZoomed ? 1.5 : 1,
+            className="relative w-full h-full motion-reduce:transform-none!"
+            animate={{ scale: isZoomed ? 1.5 : 1 }}
+            transition={{ duration: 0.3, ease: "easeOut" }}
+            style={{
+              y: imageY,
+              transformOrigin: `${mousePosition.x}% ${mousePosition.y}%`,
             }}
-            transition={{ duration: reduceMotion ? 0 : 0.3, ease: "easeOut" }}
-            style={
-              reduceMotion
-                ? { transformOrigin: `${mousePosition.x}% ${mousePosition.y}%` }
-                : {
-                    y: imageY,
-                    transformOrigin: `${mousePosition.x}% ${mousePosition.y}%`,
-                  }
-            }
           >
             <Image
               src={displayImages[selectedImage]}
@@ -219,12 +216,9 @@ function VariantSelector({
                   <div className="text-xs">{formatARS(variant.price)}</div>
 
                   {/* Stock Indicator - Human-Core: Estado vivo */}
+                  {/* El pulso es CSS: motion-safe lo apaga con "reducir movimiento" */}
                   {hasStock && isLowStock && (
-                    <motion.span
-                      animate={{ opacity: [1, 0.6, 1] }}
-                      transition={{ duration: 2, repeat: Infinity }}
-                      className="absolute -top-1 -right-1 w-3 h-3 bg-earth-500 rounded-full"
-                    />
+                    <span className="absolute -top-1 -right-1 w-3 h-3 bg-earth-500 rounded-full motion-safe:animate-pulse" />
                   )}
 
                   {!hasStock && (
@@ -255,15 +249,11 @@ function VariantSelector({
           animate={{ opacity: 1, y: 0 }}
           className="flex items-center gap-2 text-sm"
         >
-          <motion.span
-            animate={
-              selectedVariant.stock < 5
-                ? { scale: [1, 1.2, 1], opacity: [1, 0.6, 1] }
-                : {}
-            }
-            transition={{ duration: 2, repeat: Infinity }}
+          <span
             className={`w-2 h-2 rounded-full ${
-              selectedVariant.stock < 5 ? "bg-earth-500" : "bg-yerba-500"
+              selectedVariant.stock < 5
+                ? "bg-earth-500 motion-safe:animate-pulse"
+                : "bg-yerba-500"
             }`}
           />
           <span className="text-shadow/70">

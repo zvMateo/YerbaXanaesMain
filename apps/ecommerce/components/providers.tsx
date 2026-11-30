@@ -1,6 +1,7 @@
 "use client";
 
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MotionConfig } from "motion/react";
 import { ReactNode, useEffect, useState } from "react";
 import { Toaster, type ToasterProps } from "sonner";
 import { CartDrawer } from "./cart-drawer";
@@ -30,11 +31,18 @@ export function Providers({ children }: { children: ReactNode }) {
     return () => mq.removeEventListener("change", apply);
   }, []);
 
+  // reducedMotion="user": con "reducir movimiento" activado, toda animación de
+  // motion/react sobre transform y layout (deslizamientos, resortes, escala)
+  // salta directo al final; los fundidos de opacidad quedan. Los estilos atados
+  // al scroll y los loops no son animaciones: cada uno respeta la preferencia
+  // donde se declara.
   return (
-    <QueryClientProvider client={queryClient}>
-      {children}
-      <CartDrawer />
-      <Toaster position={position} richColors={false} />
-    </QueryClientProvider>
+    <MotionConfig reducedMotion="user">
+      <QueryClientProvider client={queryClient}>
+        {children}
+        <CartDrawer />
+        <Toaster position={position} richColors={false} />
+      </QueryClientProvider>
+    </MotionConfig>
   );
 }

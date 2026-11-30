@@ -3,18 +3,12 @@
 import { createContext, useContext, useRef, type ReactNode } from "react";
 import {
   motion,
-  useReducedMotion,
   useScroll,
   useTransform,
   type MotionValue,
 } from "motion/react";
 
-type HeroMotionContextValue = {
-  imageY: MotionValue<number>;
-  reduceMotion: boolean;
-};
-
-const HeroMotionContext = createContext<HeroMotionContextValue | null>(null);
+const HeroMotionContext = createContext<MotionValue<number> | null>(null);
 
 export function HeroAnimations({
   children,
@@ -24,7 +18,6 @@ export function HeroAnimations({
   className?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  const reduceMotion = useReducedMotion() === true;
   const { scrollYProgress } = useScroll({
     target: ref,
     offset: ["start start", "end start"],
@@ -32,7 +25,7 @@ export function HeroAnimations({
   const imageY = useTransform(scrollYProgress, [0, 1], [0, 110]);
 
   return (
-    <HeroMotionContext.Provider value={{ imageY, reduceMotion }}>
+    <HeroMotionContext.Provider value={imageY}>
       <div ref={ref} className={className}>
         {children}
       </div>
@@ -40,14 +33,15 @@ export function HeroAnimations({
   );
 }
 
+// El parallax va siempre en el style (server y cliente renderizan lo mismo);
+// con "reducir movimiento" lo anula el CSS, que pisa el transform en línea.
 export function HeroParallaxMedia({ children }: { children: ReactNode }) {
-  const ctx = useContext(HeroMotionContext);
-  const reduceMotion = ctx?.reduceMotion ?? false;
+  const imageY = useContext(HeroMotionContext);
 
   return (
     <motion.div
-      className="absolute inset-x-0 -top-[18%] -bottom-[18%]"
-      style={reduceMotion ? undefined : { y: ctx?.imageY }}
+      className="absolute inset-x-0 -top-[18%] -bottom-[18%] motion-reduce:transform-none!"
+      style={imageY ? { y: imageY } : undefined}
     >
       {children}
     </motion.div>

@@ -3,14 +3,13 @@
 import { useRef } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { motion, useReducedMotion, useScroll, useTransform } from "motion/react";
+import { motion, useScroll, useTransform } from "motion/react";
 import { brand } from "@/lib/brand";
 
 const street = brand.locationLabel.split(",")[0];
 
 export function OriginStrip() {
   const ref = useRef<HTMLElement>(null);
-  const reduceMotion = useReducedMotion() === true;
   const { scrollYProgress } = useScroll({
     target: ref,
     offset: ["start end", "end start"],
@@ -60,10 +59,12 @@ export function OriginStrip() {
           </div>
         </div>
 
+        {/* Mismo markup en server y cliente (useReducedMotion es null en el
+            server): el movimiento reducido lo cancela el CSS. */}
         <motion.div
           aria-hidden="true"
-          style={reduceMotion ? undefined : { y: packY }}
-          className="relative hidden h-44 w-36 overflow-hidden lg:block"
+          style={{ y: packY }}
+          className="relative hidden h-44 w-36 overflow-hidden lg:block motion-reduce:transform-none!"
         >
           <Image
             src="/brand/hero.jpg"
@@ -79,7 +80,7 @@ export function OriginStrip() {
           texto: así nunca se superpone, a ningún ancho. Decorativo. */}
       <div aria-hidden="true" className="pointer-events-none overflow-hidden">
         <motion.p
-          style={reduceMotion ? undefined : { x: wordX }}
+          style={{ x: wordX }}
           className="home-reveal mx-auto -mb-[0.08em] max-w-7xl select-none whitespace-nowrap px-4 font-serif font-bold leading-none text-cream/15 text-[clamp(3.25rem,16vw,14rem)] sm:px-6 lg:px-8"
         >
           {brand.region}
