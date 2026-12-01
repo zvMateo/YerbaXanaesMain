@@ -95,13 +95,14 @@ const BRICK_CUSTOMIZATION: PaymentProps["customization"] = {
     style: {
       theme: "default",
       customVariables: {
-        baseColor: "#657F38",
-        textPrimaryColor: "#212C1B",
-        textSecondaryColor: "#57534e",
-        buttonTextColor: "#ffffff",
-        borderRadiusMedium: "0.75rem",
-        formBackgroundColor: "#FFF6EA",
-        outlinePrimaryColor: "#657F38",
+        // The storefront world (globals.css): ink button, label-cream form.
+        baseColor: "#1C2A1C",
+        textPrimaryColor: "#1C2A1C",
+        textSecondaryColor: "#594D3F",
+        buttonTextColor: "#FDF6EE",
+        borderRadiusMedium: "0.375rem",
+        formBackgroundColor: "#FDF6EE",
+        outlinePrimaryColor: "#1C2A1C",
       },
     },
     defaultPaymentOption: {

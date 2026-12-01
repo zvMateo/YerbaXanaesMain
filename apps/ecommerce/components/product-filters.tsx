@@ -75,7 +75,7 @@ export function ProductFilters({
   // Sticky solo en desktop: en el celular, header + barra se comían casi un
   // tercio de la pantalla al scrollear; ahí la barra queda arriba del listado.
   return (
-    <div className="bg-cream/95 backdrop-blur-md border-b border-border lg:sticky lg:top-16 z-40">
+    <div className="bg-ground border-b border-ink/15 lg:sticky lg:top-[5.25rem] z-40">
       <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-4">
         {/* Main Filter Bar */}
         <div className="flex flex-col lg:flex-row gap-4 lg:items-center lg:justify-between">
@@ -161,7 +161,7 @@ export function ProductFilters({
               aria-label="Filtrar por categoría"
               aria-expanded={showFilters}
               aria-controls="mobile-category-filters"
-              className="lg:hidden inline-flex h-11 w-11 items-center justify-center bg-muted rounded-full text-shadow/80 hover:bg-border transition-colors"
+              className="lg:hidden inline-flex h-11 w-11 items-center justify-center rounded-md border border-ink/40 bg-label text-ink hover:border-ink transition-colors"
             >
               <SlidersHorizontal className="h-5 w-5" aria-hidden="true" />
             </button>
@@ -259,11 +259,11 @@ export function ProductFilters({
 // Search and sort share one field style: card fill and a palm border that
 // keeps 3:1 against the cream bar, so the controls read as fields.
 const FIELD_CLASS =
-  "min-h-11 py-2.5 bg-card border border-palm rounded-full text-base text-shadow placeholder:text-shadow/70 focus:outline-none focus:ring-2 focus:ring-yerba-800 focus:border-transparent transition-colors";
+  "min-h-11 py-2.5 bg-label border border-ink/40 rounded-md text-base text-ink placeholder:text-stone-600 focus:outline-none focus:ring-2 focus:ring-ink focus:border-transparent transition-colors";
 
 function pillClass(active: boolean): string {
-  return `inline-flex min-h-11 items-center px-4 py-2 rounded-full text-sm font-medium transition-colors ${
-    active ? "bg-palm text-white" : "bg-muted text-shadow/80 hover:bg-border"
+  return `inline-flex min-h-11 items-center px-4 py-2 rounded-full font-bold transition-colors ${
+    active ? "bg-ink text-label" : "border border-ink/40 text-ink hover:border-ink hover:bg-label"
   }`;
 }
 

@@ -86,7 +86,7 @@ export function TransferFields({
         {rows.map((row) => (
           <li
             key={row.label}
-            className="flex items-center justify-between gap-3 rounded-xl border border-stone-200 bg-cream/60 px-3 py-2.5"
+            className="flex items-center justify-between gap-3 rounded-md border border-ink/15 bg-label px-3 py-2.5"
           >
             <div className="min-w-0">
               <p className="text-xs text-shadow/70">{row.label}</p>
@@ -315,7 +315,7 @@ export function PaymentMethodSelector({
               type="button"
               aria-pressed={selected}
               onClick={() => setValue("paymentMethod", method.id)}
-              className={`text-left p-4 border-2 rounded-xl transition-all ${
+              className={`text-left p-4 border-2 rounded-md transition-all ${
                 selected
                   ? "border-palm bg-cream"
                   : "border-stone-200 hover:border-palm/40 bg-white"
@@ -347,7 +347,7 @@ export function PaymentMethodSelector({
       </div>
 
       {paymentMethod === "transfer" && (
-        <div className="space-y-4 border border-stone-200 rounded-xl p-4 bg-cream/40">
+        <div className="space-y-4 border border-ink/15 rounded-md p-4 bg-label">
           <p className="text-sm font-medium text-shadow">
             Total a transferir: {formatARS(amount)}
           </p>
@@ -362,7 +362,7 @@ export function PaymentMethodSelector({
             type="button"
             onClick={() => void submitOffline("TRANSFER")}
             disabled={submitting}
-            className="inline-flex min-h-11 w-full items-center justify-center gap-2 px-6 py-3 bg-monte-800 text-white rounded-full font-semibold hover:bg-terra/90 disabled:opacity-50"
+            className="inline-flex min-h-11 w-full items-center justify-center gap-2 px-6 py-3 bg-ink text-label rounded-md font-bold hover:bg-monte-800 disabled:opacity-50"
           >
             {submitting ? (
               <>
@@ -377,7 +377,7 @@ export function PaymentMethodSelector({
       )}
 
       {paymentMethod === "cash" && isPickup && (
-        <div className="space-y-4 border border-stone-200 rounded-xl p-4 bg-cream/40">
+        <div className="space-y-4 border border-ink/15 rounded-md p-4 bg-label">
           <div className="flex items-start gap-3">
             <Store className="h-5 w-5 text-palm mt-0.5 shrink-0" />
             <div>
@@ -396,7 +396,7 @@ export function PaymentMethodSelector({
             type="button"
             onClick={() => void submitOffline("CASH")}
             disabled={submitting}
-            className="inline-flex min-h-11 w-full items-center justify-center gap-2 px-6 py-3 bg-monte-800 text-white rounded-full font-semibold hover:bg-terra/90 disabled:opacity-50"
+            className="inline-flex min-h-11 w-full items-center justify-center gap-2 px-6 py-3 bg-ink text-label rounded-md font-bold hover:bg-monte-800 disabled:opacity-50"
           >
             {submitting ? (
               <>
@@ -419,7 +419,7 @@ export function PaymentMethodSelector({
           <Dialog.Content
             onEscapeKeyDown={(event) => event.preventDefault()}
             onPointerDownOutside={(event) => event.preventDefault()}
-            className="fixed left-1/2 top-1/2 z-[100] max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl bg-cream p-6 shadow-xl space-y-4"
+            className="fixed left-1/2 top-1/2 z-[100] max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-md bg-label p-6 shadow-xl space-y-4"
           >
             {transferResult && (
               <>
@@ -447,7 +447,7 @@ export function PaymentMethodSelector({
                       method: "transfer",
                     })
                   }
-                  className="inline-flex min-h-11 w-full items-center justify-center px-6 py-3 bg-monte-800 text-white rounded-full font-semibold hover:bg-terra/90"
+                  className="inline-flex min-h-11 w-full items-center justify-center px-6 py-3 bg-ink text-label rounded-md font-bold hover:bg-monte-800"
                 >
                   Ya transferí
                 </button>

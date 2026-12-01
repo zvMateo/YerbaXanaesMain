@@ -19,6 +19,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { BrandBrick } from "@/components/checkout/brand-brick";
 import { formatARS } from "@/lib/format-ars";
+import { PackGlyph } from "@/components/home/pack-glyph";
 
 // Human-Core: Item del carrito con micro-interacciones
 interface CartItemProps {
@@ -63,10 +64,10 @@ function CartItem({ item, index }: CartItemProps) {
         delay: index * 0.05,
         ease: [0.25, 0.46, 0.45, 0.94],
       }}
-      className="flex gap-4 p-4 bg-white rounded-xl border border-stone-100"
+      className="flex gap-4 p-4 bg-label rounded-md border border-ink/15"
     >
       {/* Image */}
-      <div className="relative w-20 h-20 bg-stone-100 rounded-lg overflow-hidden flex-shrink-0">
+      <div className="relative w-20 h-20 bg-canchada-100 rounded-md overflow-hidden flex-shrink-0">
         {item.image ? (
           <Image
             src={item.image}
@@ -76,14 +77,14 @@ function CartItem({ item, index }: CartItemProps) {
           />
         ) : (
           <div className="w-full h-full flex items-center justify-center">
-            <span className="text-2xl">🧉</span>
+            <PackGlyph grams={null} filled maxHeight={48} />
           </div>
         )}
       </div>
 
       {/* Info */}
       <div className="flex-1 min-w-0">
-        <h3 className="font-medium text-stone-900 truncate">
+        <h3 className="font-bold text-ink truncate">
           {item.productName}
         </h3>
         <p className="text-sm text-shadow/75">{item.variantName}</p>
@@ -97,7 +98,7 @@ function CartItem({ item, index }: CartItemProps) {
 
         <div className="flex items-center justify-between mt-2">
           {/* Quantity Controls - Human-Core: Feedback táctil */}
-          <div className="flex items-center border border-stone-200 rounded-full">
+          <div className="flex items-center border border-ink/30 rounded-md">
             <motion.button
               whileTap={{ scale: 0.9 }}
               onClick={() => updateQuantity(item.id, item.quantity - 1)}
@@ -125,7 +126,7 @@ function CartItem({ item, index }: CartItemProps) {
           </div>
 
           {/* Price */}
-          <span className="font-semibold text-stone-900">
+          <span className="font-serif text-lg tabular-nums text-ink">
             {formatARS(Number(item.price) * item.quantity)}
           </span>
         </div>
@@ -153,16 +154,16 @@ function EmptyCart({ onClose }: { onClose: () => void }) {
         initial={{ scale: 0.8, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         transition={{ duration: 0.5, ease: "easeOut" }}
-        className="w-32 h-32 bg-yerba-100 rounded-full flex items-center justify-center mb-6"
+        className="mb-6 flex h-32 items-end justify-center"
       >
-        <ShoppingBag className="h-14 w-14 text-yerba-600" />
+        <PackGlyph grams={3000} filled={false} maxHeight={120} />
       </motion.div>
 
       <motion.h3
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.1 }}
-        className="font-serif text-xl font-semibold text-stone-900 mb-2"
+        className="font-serif text-3xl text-ink mb-2"
       >
         Tu carrito está vacío
       </motion.h3>
@@ -171,9 +172,9 @@ function EmptyCart({ onClose }: { onClose: () => void }) {
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ delay: 0.2 }}
-        className="text-stone-600 mb-8"
+        className="text-stone-700 mb-8 max-w-xs"
       >
-        Descubrí nuestra selección de yerba mate premium y encontrá tu favorita
+        Mirá las yerbas y elegí la tuya: cuanto más grande el paquete, menos pagás el kilo.
       </motion.p>
 
       <motion.div
@@ -184,7 +185,7 @@ function EmptyCart({ onClose }: { onClose: () => void }) {
         <Link
           href="/productos"
           onClick={onClose}
-          className="inline-flex min-h-11 items-center gap-2 bg-palm text-white px-6 py-3 rounded-full font-semibold hover:bg-palm/90 transition-colors"
+          className="inline-flex min-h-12 items-center gap-2 bg-ink text-label px-6 py-3 rounded-md font-bold hover:bg-monte-800 transition-colors"
         >
           Ver productos
           <ArrowRight className="h-4 w-4" />
@@ -207,15 +208,15 @@ function FreeShippingProgress({
   const isReached = current >= threshold;
 
   return (
-    <div className="bg-yerba-50 rounded-xl p-4">
+    <div className="rounded-md border border-ink/15 bg-label p-4">
       {isReached ? (
         <motion.div
           initial={{ scale: 0.9 }}
           animate={{ scale: 1 }}
           className="flex items-center gap-3 text-yerba-700"
         >
-          <div className="w-10 h-10 bg-yerba-100 rounded-full flex items-center justify-center">
-            <Package className="h-5 w-5 text-yerba-600" />
+          <div className="w-10 h-10 bg-monte-100 rounded-full flex items-center justify-center">
+            <Package className="h-5 w-5 text-monte-700" />
           </div>
           <div>
             <p className="font-medium">¡Tenés envío gratis!</p>
@@ -225,7 +226,7 @@ function FreeShippingProgress({
       ) : (
         <>
           <div className="flex justify-between text-sm mb-2">
-            <span className="text-stone-600">Te faltan</span>
+            <span className="text-stone-700">Te faltan</span>
             <span className="font-semibold text-yerba-700">
               {formatARS(remaining)}
             </span>
@@ -235,12 +236,12 @@ function FreeShippingProgress({
           </p>
 
           {/* Progress Bar - Human-Core: Animación fluida */}
-          <div className="h-2 bg-yerba-200 rounded-full overflow-hidden">
+          <div className="h-2 bg-canchada-300 rounded-full overflow-hidden">
             <motion.div
               initial={{ width: 0 }}
               animate={{ width: `${percentage}%` }}
               transition={{ duration: 0.8, ease: "easeOut" }}
-              className="h-full bg-yerba-600 rounded-full"
+              className="h-full bg-monte-600 rounded-full"
             />
           </div>
         </>
@@ -321,18 +322,19 @@ export function CartDrawer() {
                   stiffness: 300,
                   mass: 0.8,
                 }}
-                className="fixed inset-y-0 right-0 h-full w-full max-w-none bg-cream shadow-2xl z-[100] flex flex-col sm:max-w-md"
+                className="fixed inset-y-0 right-0 h-full w-full max-w-none bg-ground shadow-[-20px_0_40px_-20px_rgba(28,42,28,0.5)] z-[100] flex flex-col sm:max-w-md"
                 aria-modal="true"
               >
                 {/* Header */}
-                <div className="flex items-center justify-between p-6 bg-white border-b border-stone-200">
+                <div className="relative flex items-center justify-between bg-label p-6 pb-7">
+                  <span aria-hidden="true" className="greca absolute inset-x-0 bottom-0 h-4 text-ink" />
                   <div className="flex items-center gap-3">
-                    <ShoppingBag className="h-6 w-6 text-yerba-600" />
-                    <Dialog.Title className="font-serif text-xl font-semibold text-stone-900">
+                    <ShoppingBag className="h-6 w-6 text-ink" />
+                    <Dialog.Title className="font-serif text-2xl text-ink">
                       Tu carrito
                     </Dialog.Title>
                     {itemCount > 0 && (
-                      <span className="bg-yerba-600 text-white text-xs font-bold px-2 py-1 rounded-full">
+                      <span className="bg-tierra-600 text-label text-xs font-bold px-2 py-1 rounded-full">
                         {itemCount}
                       </span>
                     )}
@@ -379,12 +381,12 @@ export function CartDrawer() {
                     initial={{ y: 20, opacity: 0 }}
                     animate={{ y: 0, opacity: 1 }}
                     transition={{ delay: 0.2 }}
-                    className="bg-card border-t border-border p-4 sm:p-6 space-y-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]"
+                    className="bg-label border-t border-ink/15 p-4 sm:p-6 space-y-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]"
                   >
                     {/* Subtotal */}
                     <div className="flex justify-between items-center">
-                      <span className="text-stone-600">Subtotal</span>
-                      <span className="font-serif text-2xl font-bold text-stone-900">
+                      <span className="text-stone-700">Subtotal</span>
+                      <span className="font-serif text-3xl tabular-nums text-ink">
                         {formatARS(total)}
                       </span>
                     </div>
@@ -400,7 +402,7 @@ export function CartDrawer() {
                     <Link
                       href="/checkout"
                       onClick={closeCart}
-                      className="w-full min-h-12 bg-monte-800 text-white py-4 rounded-full font-semibold text-lg flex items-center justify-center gap-2 hover:bg-terra/90 transition-colors"
+                      className="w-full min-h-12 bg-ink text-label py-4 rounded-md font-bold text-lg flex items-center justify-center gap-2 hover:bg-monte-800 transition-colors"
                     >
                       Finalizar compra
                       <ArrowRight className="h-5 w-5" />
@@ -409,7 +411,7 @@ export function CartDrawer() {
                     {/* Continue Shopping */}
                     <button
                       onClick={closeCart}
-                      className="w-full min-h-11 text-shadow/70 hover:text-palm font-medium transition-colors"
+                      className="w-full min-h-11 text-stone-700 hover:text-ink font-bold underline-offset-4 hover:underline transition-colors"
                     >
                       Seguir comprando
                     </button>

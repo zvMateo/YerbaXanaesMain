@@ -34,15 +34,16 @@ const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://yerbaxanaes.com";
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: {
-    default: "YerbaXanaes | Yerba Mate Premium Argentina",
+    default: "YerbaXanaes | Yerba agroecológica de Misiones",
     template: "%s | YerbaXanaes",
   },
   description:
-    "Yerba mate premium, mates artesanales y accesorios. Seleccionamos las mejores yerbas de Argentina y las llevamos directo a tu puerta. Envío a todo el país.",
+    "Yerba mate agroecológica de Misiones, directo del productor y fraccionada en Villa del Rosario, Córdoba. Mates, bombillas y accesorios. Envíos a todo el país.",
   keywords: [
     "yerba mate",
-    "yerba mate premium",
-    "mates artesanales",
+    "yerba agroecológica",
+    "yerba de Misiones",
+    "mates",
     "bombillas",
     "yerba argentina",
     "tereré",
@@ -58,15 +59,15 @@ export const metadata: Metadata = {
     locale: "es_AR",
     url: siteUrl,
     siteName: "YerbaXanaes",
-    title: "YerbaXanaes | Yerba Mate Premium Argentina",
+    title: "YerbaXanaes | Yerba agroecológica de Misiones",
     description:
-      "Yerba mate premium desde Villa del Rosario, Córdoba. Envíos a todo el país.",
+      "Yerba agroecológica de Misiones, fraccionada en Villa del Rosario, Córdoba. Envíos a todo el país.",
   },
   twitter: {
     card: "summary_large_image",
-    title: "YerbaXanaes | Yerba Mate Premium Argentina",
+    title: "YerbaXanaes | Yerba agroecológica de Misiones",
     description:
-      "Yerba mate premium desde Villa del Rosario, Córdoba. Envíos a todo el país.",
+      "Yerba agroecológica de Misiones, fraccionada en Villa del Rosario, Córdoba. Envíos a todo el país.",
   },
   robots: {
     index: true,

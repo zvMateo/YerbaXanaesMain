@@ -1,5 +1,6 @@
 "use client";
 
+import { useId } from "react";
 import { motion } from "motion/react";
 
 const MAX_GRAMS = 3000;
@@ -21,7 +22,8 @@ export function PackGlyph({
   const scale = 0.45 + 0.55 * Math.pow(ratio, 0.6);
   const height = Math.round(maxHeight * scale);
   const width = Math.round(height * (40 / 56));
-  const clipId = `pack-${grams ?? "x"}-${filled ? 1 : 0}`;
+  // useId's format changes across React versions; keep only url()-safe chars.
+  const clipId = `pack-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
 
   return (
     <svg

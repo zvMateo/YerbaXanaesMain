@@ -3,7 +3,7 @@
 - **Objective:** a full visual redesign of the storefront (`apps/ecommerce`) using the Impeccable plugin end to end: product truth, a direction round, the build, the finish review and DESIGN.md.
 - **Branch:** `feat/storefront-redesign` (worktree `YerbaXanaesMain-worktrees/storefront-redesign`, branched from `feat/go-live` at 6f1bf00).
 - **Delivery:** ask-on-risk.
-- **Runners:** `bun run test` (ecommerce vitest), `bun run check-types`, `bun run lint`, and `next build` with NODE_ENV unset.
+- **Runners:** `bun test lib/` (ecommerce unit), `bun run check-types`, `bun run lint`, and `next build` with NODE_ENV unset. The ecommerce package has no unit `test` script; e2e (`test:e2e`) needs the docker test stack.
 
 ## Specs
 
@@ -78,4 +78,15 @@
   - the buy box is the pack label, with sizes drawn as bags that grow and the chosen bag filling.
 
   The direction contract was rewritten in the surface brief. Product images in the QA catalog are placehold.co, so the cards there look garish; real photos are still pending from the owner.
+- L9 (2026-12-01, user): "si me gusta mucho mas queda cosas para pulir pero me gusta". Direction approved. The world was carried to the other screens:
+  - PDP: greca-framed gallery, sizes as PackGlyph cards with per-kilo price and saving, ink buttons, label panels.
+  - Catalog: filters and pills in ink; "premium" copy replaced with the confirmed positioning.
+  - Cart drawer: label items, the 🧉 placeholder replaced by PackGlyph, an empty pack in the empty state.
+  - Checkout: label card with a greca band, ink and leaf stepper, the ✓ glyph replaced by a lucide Check, ink buttons.
+  - Payment Brick customization recolored; the module-level constant keeps the props stable.
+  - BrandBrick emoji replaced by lucide icons.
+  - SEO metadata and OG text: "premium" replaced with "Yerba agroecológica de Misiones".
+  - monte-600 darkened to #4f672b so it passes 4.5:1 on paper.
+
+  Next: nosotros (unverified "familiar" copy, eyebrows, icon cards), static pages, success/pending/failure, then the finish review.
 

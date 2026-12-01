@@ -1,6 +1,6 @@
 import { ImageResponse } from "next/og";
 
-export const alt = "YerbaXanaes — Yerba Mate Premium Argentina";
+export const alt = "YerbaXanaes — Yerba agroecológica de Misiones";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -61,7 +61,7 @@ export default function OpenGraphImage() {
             marginBottom: 24,
           }}
         >
-          Yerba mate premium de Córdoba
+          Yerba agroecológica de Misiones
         </div>
         <div style={{ fontSize: 28, color: "#3D4A32", maxWidth: 800 }}>
           Tradición argentina, fraccionada con cuidado · Envíos a todo el país
