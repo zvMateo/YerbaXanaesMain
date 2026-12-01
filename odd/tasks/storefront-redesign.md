@@ -112,3 +112,10 @@
   - Verified: tsc 0, eslint 0 on touched files, captures at 390 and 1440 of every place it renders.
   - Polish noted, not done: the hero size cards are wide and the bag sits small in them; the add button already touches the 900px fold, so a bigger bag needs a horizontal card layout.
   - The folder also holds owner photos, a shovel shot per yerba and an illustrated portrait; not used yet.
+- L15 (2026-12-01, user, verbatim): "si", answering whether to use the owner's photos with the bags on Nosotros.
+- L16: Nosotros now shows the owner.
+  - Hero: IMG_7760 (mate in one hand, bag in the other) replaces nosotros.jpg in the greca frame, caption "Bolsa en mano, mate listo". nosotros.jpg stays in the home hero print.
+  - "Retirala o te la mandamos": IMG_7757 (laughing, one bag raised) as a loose print on the left from md up, caption "Así te llega"; text and CTAs on the right, one column on phones.
+  - Assets: public/brand/nosotros-mate.jpg (1200x1500) and nosotros-bolsas.jpg (1200x1600), cropped, metadata stripped (no GPS in the sources). IMG_7756 was skipped because a wall calendar cannot be cropped out without cutting a bag.
+  - No name or role is given for her: the alt text describes what she holds.
+  - Verified: tsc 0, eslint 0, full-page captures at 390 and 1440, no horizontal overflow.

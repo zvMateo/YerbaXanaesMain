@@ -61,16 +61,16 @@ export default function NosotrosPage() {
             <figure className="lg:col-span-5">
               <GrecaFrame className="aspect-[4/5] sm:aspect-[4/3] lg:aspect-[4/5]">
                 <Image
-                  src="/brand/nosotros.jpg"
-                  alt="Mate con bombilla y termo, al aire libre"
+                  src="/brand/nosotros-mate.jpg"
+                  alt="Con un mate en una mano y una bolsa de YerbaXanaes en la otra"
                   fill
                   sizes="(min-width: 1024px) 36vw, 92vw"
-                  className="object-cover"
+                  className="object-cover object-[50%_32%]"
                   priority
                 />
               </GrecaFrame>
               <figcaption className="mt-2 text-right font-hand text-xl text-tierra-700">
-                Lista para la ronda
+                Bolsa en mano, mate listo
               </figcaption>
             </figure>
           </div>
@@ -104,8 +104,8 @@ export default function NosotrosPage() {
         </section>
 
         <section className="bg-label py-16 sm:py-24" aria-labelledby="visit-title">
-          <div className={`${CONTAINER} grid gap-10 md:grid-cols-2`}>
-            <div>
+          <div className={`${CONTAINER} grid items-center gap-10 md:grid-cols-12 lg:gap-16`}>
+            <div className="md:col-span-7 md:col-start-6 md:row-start-1">
               <h2 id="visit-title" className="font-serif text-4xl text-ink sm:text-5xl">
                 Retirala o te la mandamos
               </h2>
@@ -114,22 +114,37 @@ export default function NosotrosPage() {
                 o te la mandamos por Correo Argentino a tu casa o a una
                 sucursal, en cualquier punto del país.
               </p>
+              <div className="mt-8 flex flex-col items-start gap-3">
+                <Link
+                  href="/productos"
+                  className="inline-flex min-h-12 items-center gap-2 rounded-md bg-ink px-6 font-bold text-label hover:bg-monte-800"
+                >
+                  Ver las yerbas
+                  <ArrowRight className="h-5 w-5" aria-hidden="true" />
+                </Link>
+                <Link
+                  href="/envios"
+                  className="inline-flex min-h-11 items-center gap-2 font-bold text-ink underline decoration-tierra-600 decoration-2 underline-offset-8 hover:text-tierra-700"
+                >
+                  Todo sobre envíos y retiro
+                </Link>
+              </div>
             </div>
-            <div className="flex flex-col items-start justify-end gap-3">
-              <Link
-                href="/productos"
-                className="inline-flex min-h-12 items-center gap-2 rounded-md bg-ink px-6 font-bold text-label hover:bg-monte-800"
-              >
-                Ver las yerbas
-                <ArrowRight className="h-5 w-5" aria-hidden="true" />
-              </Link>
-              <Link
-                href="/envios"
-                className="inline-flex min-h-11 items-center gap-2 font-bold text-ink underline decoration-tierra-600 decoration-2 underline-offset-8 hover:text-tierra-700"
-              >
-                Todo sobre envíos y retiro
-              </Link>
-            </div>
+            {/* A loose print, like the mate print in the home hero. */}
+            <figure className="mx-auto w-full max-w-sm bg-ground p-2.5 pb-3 shadow-[0_18px_34px_-16px_rgba(28,42,28,0.55)] md:col-span-5 md:col-start-1 md:row-start-1">
+              <div className="relative aspect-[3/4] overflow-hidden">
+                <Image
+                  src="/brand/nosotros-bolsas.jpg"
+                  alt="Con una bolsa de YerbaXanaes en alto y otra en la mano"
+                  fill
+                  sizes="(min-width: 768px) 24rem, 92vw"
+                  className="object-cover object-[50%_30%]"
+                />
+              </div>
+              <figcaption className="mt-2 text-center font-hand text-xl text-ink">
+                Así te llega
+              </figcaption>
+            </figure>
           </div>
         </section>
       </main>
