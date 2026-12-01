@@ -97,4 +97,10 @@
   The shop's origin story waits for the owner's own words. The static and post-order pages (contacto, envíos, FAQ, success, failure, arrepentimiento, 404) were swept: paper ground, label cards, ink buttons, no gradient blobs or chips.
 
   Next: T5, the finish (detector, batched 390/1440 captures, finish reviewer, documenter).
+- L11 (2026-12-01, user, verbatim): "una cosa seria reemplazar eso por una bolsa de yerba real y de calida en formato png de mi clienta , Otro cambio que haría sería por ejemplo en todas las yerbas que tienen más de un formato [...] lo mostraría algo parecido a esta tienda de ropa [...] que cuando un jean tiene más de un taller disponible muestra esto. para poder agregar el carrito en distintos tamaños de una misma variedad desde el producto en sí, sin tener que entrar al detalle." The reference was a Cenitho Jeans card with a size panel: size chips, per-size quantity rows, "Agregar al carrito".
+- L12: Built QuickAddPanel (components/quick-add-panel.tsx).
+  - Behaviour: a product card with more than one variant now opens the panel from its cart button (aria-expanded/controls). The panel covers the card: size chips (aria-pressed), a row per chosen size with price, per-kilo price and a stepper capped by stock minus what is already in the cart, and an "Agregar" button with the subtotal. It adds every chosen size, with one undo toast. Escape and close return focus to the toggle. Single-variant cards still add directly. The card lists its sizes.
+  - Layout: container queries stack rows and shorten labels on two-up phone cards.
+  - Verified in Playwright: 500g×2 + 1kg×1 gives 3 items in the cart and focus goes back to the toggle, at 390 and 1440.
+  - Pending: the real bag PNG needs the owner's photo; PackGlyph is the drawn stand-in until then.
 

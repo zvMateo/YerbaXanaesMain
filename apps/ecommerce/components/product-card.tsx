@@ -3,9 +3,10 @@
 import Link from "next/link";
 import { ShoppingCart, Check, Leaf } from "lucide-react";
 import { Product } from "@repo/types";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
+  AnimatePresence,
   animate,
   inView,
   motion,
@@ -15,6 +16,8 @@ import {
 import { useCartStore } from "@/stores/cart-store";
 import { formatARS } from "@/lib/format-ars";
 import { pricePerKg } from "@/lib/price-per-kg";
+import { sortVariantsBySize } from "@/lib/variant-order";
+import { QuickAddPanel } from "@/components/quick-add-panel";
 import Image from "next/image";
 
 interface ProductCardProps {
@@ -24,6 +27,17 @@ interface ProductCardProps {
 
 export function ProductCard({ product, index = 0 }: ProductCardProps) {
   const [isAdding, setIsAdding] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const panelId = useId();
+  const sortedVariants = sortVariantsBySize(product.variants ?? []);
+  // With more than one size or option, the card's button opens the picker
+  // instead of adding the cheapest one blindly.
+  const hasChoices = sortedVariants.length > 1;
+  const closePicker = useCallback(() => {
+    setPickerOpen(false);
+    requestAnimationFrame(() => toggleRef.current?.focus());
+  }, []);
   const { addItem, removeItem, updateQuantity } = useCartStore();
   const reduceMotion = useReducedMotion() === true;
   const cardRef = useRef<HTMLElement>(null);
@@ -182,6 +196,11 @@ export function ProductCard({ product, index = 0 }: ProductCardProps) {
           {product.category && (
             <p className="mt-0.5 text-sm text-stone-600">{product.category.name}</p>
           )}
+          {hasChoices && (
+            <p className="mt-1.5 text-sm tabular-nums text-stone-700">
+              {sortedVariants.map((v) => v.name).join(" · ")}
+            </p>
+          )}
 
           <div className="mt-auto pt-3">
             <p className="text-sm text-stone-600">
@@ -202,10 +221,21 @@ export function ProductCard({ product, index = 0 }: ProductCardProps) {
       {/* Capa del tamaño de la imagen para ubicar el botón sobre su esquina. */}
       <div className="pointer-events-none absolute inset-x-0 top-0 aspect-square">
         <button
+          ref={toggleRef}
           type="button"
-          onClick={handleAddToCart}
+          onClick={(e) => {
+            if (!hasChoices) return handleAddToCart(e);
+            e.preventDefault();
+            setPickerOpen((open) => !open);
+          }}
           disabled={!hasStock || isAdding}
-          aria-label={`Agregar ${product.name} al carrito`}
+          aria-label={
+            hasChoices
+              ? `Elegir tamaños de ${product.name}`
+              : `Agregar ${product.name} al carrito`
+          }
+          aria-expanded={hasChoices ? pickerOpen : undefined}
+          aria-controls={hasChoices && pickerOpen ? panelId : undefined}
           // Sobre una foto el anillo oscuro solo no alcanza: el ring cream
           // llena el hueco del offset y siempre uno de los dos contrasta.
           className={`pointer-events-auto absolute bottom-4 right-4 inline-flex h-11 w-11 items-center justify-center rounded-full shadow-lg transition-all duration-200 focus-visible:ring-2 focus-visible:ring-cream ${
@@ -221,6 +251,17 @@ export function ProductCard({ product, index = 0 }: ProductCardProps) {
           )}
         </button>
       </div>
+
+      <AnimatePresence>
+        {pickerOpen && (
+          <QuickAddPanel
+            id={panelId}
+            product={product}
+            variants={sortedVariants}
+            onClose={closePicker}
+          />
+        )}
+      </AnimatePresence>
     </motion.article>
   );
 }
