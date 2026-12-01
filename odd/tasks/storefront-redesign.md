@@ -104,3 +104,11 @@
   - Verified in Playwright: 500g×2 + 1kg×1 gives 3 items in the cart and focus goes back to the toggle, at 390 and 1440.
   - Pending: the real bag PNG needs the owner's photo; PackGlyph is the drawn stand-in until then.
 
+- L13 (2026-12-01, user, verbatim): "https://drive.google.com/drive/folders/1POu9pn2RNpAeAMIlnA-qbd2d-BF3R4Qh?usp=sharing fijate ahi" (the owner's photo folder, opened to anyone with the link after the first private link redirected to sign-in).
+- L14: Replaced the drawn bag with the real one.
+  - Asset: the wide kraft bag (green string, yellow tag) from IMG_6590, cut by a saturation matte (white brick and grey granite against kraft brown), largest blob, stamp ink filled, string regrown above the bag only. Exported 623x720 to public/brand/pack.png with every metadata chunk stripped (the source carried no GPS).
+  - Single shape on purpose: the folder shows a narrow and a wide bag, but which size each one holds is not confirmed, so the wide bag is scaled by weight as before.
+  - PackGlyph became PackImage (components/home/pack-image.tsx, next/image with a static import). `filled` became `raised`: the picked size lifts off its drop shadow. Used in the hero label, PDP sizes, Nosotros packs (maxHeight 104 so four bags fit at 390), the cart placeholder and the empty cart.
+  - Verified: tsc 0, eslint 0 on touched files, captures at 390 and 1440 of every place it renders.
+  - Polish noted, not done: the hero size cards are wide and the bag sits small in them; the add button already touches the 900px fold, so a bigger bag needs a horizontal card layout.
+  - The folder also holds owner photos, a shovel shot per yerba and an illustrated portrait; not used yet.

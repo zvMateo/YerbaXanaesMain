@@ -5,7 +5,7 @@ import { ArrowRight } from "lucide-react";
 import { Header } from "@/components/header";
 import { Footer } from "@/components/footer";
 import { GrecaFrame } from "@/components/home/greca-frame";
-import { PackGlyph } from "@/components/home/pack-glyph";
+import { PackImage } from "@/components/home/pack-image";
 import { AgroSection, OriginRoute } from "@/components/home/sections";
 import { brand } from "@/lib/brand";
 
@@ -95,7 +95,7 @@ export default function NosotrosPage() {
             <ul className="flex items-end justify-between gap-4 border-b-2 border-ink pb-4 sm:justify-start sm:gap-10 lg:col-span-7">
               {PACKS.map((pack) => (
                 <li key={pack.label} className="flex flex-col items-center gap-2">
-                  <PackGlyph grams={pack.grams} filled maxHeight={120} />
+                  <PackImage grams={pack.grams} maxHeight={104} />
                   <span className="font-hand text-xl text-ink">{pack.label}</span>
                 </li>
               ))}

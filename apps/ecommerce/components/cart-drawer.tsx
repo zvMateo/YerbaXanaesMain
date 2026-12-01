@@ -19,7 +19,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { BrandBrick } from "@/components/checkout/brand-brick";
 import { formatARS } from "@/lib/format-ars";
-import { PackGlyph } from "@/components/home/pack-glyph";
+import { PackImage } from "@/components/home/pack-image";
 
 // Human-Core: Item del carrito con micro-interacciones
 interface CartItemProps {
@@ -77,7 +77,7 @@ function CartItem({ item, index }: CartItemProps) {
           />
         ) : (
           <div className="w-full h-full flex items-center justify-center">
-            <PackGlyph grams={null} filled maxHeight={48} />
+            <PackImage grams={null} maxHeight={64} />
           </div>
         )}
       </div>
@@ -156,7 +156,7 @@ function EmptyCart({ onClose }: { onClose: () => void }) {
         transition={{ duration: 0.5, ease: "easeOut" }}
         className="mb-6 flex h-32 items-end justify-center"
       >
-        <PackGlyph grams={3000} filled={false} maxHeight={120} />
+        <PackImage grams={3000} maxHeight={120} />
       </motion.div>
 
       <motion.h3

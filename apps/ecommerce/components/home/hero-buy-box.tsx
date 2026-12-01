@@ -10,7 +10,7 @@ import { useCartStore } from "@/stores/cart-store";
 import { parseWeightGrams, sortVariantsBySize } from "@/lib/variant-order";
 import { perKgSaving, pricePerKg } from "@/lib/price-per-kg";
 import { formatARS } from "@/lib/format-ars";
-import { PackGlyph } from "@/components/home/pack-glyph";
+import { PackImage } from "@/components/home/pack-image";
 
 /**
  * The featured yerba's pack label, working as a buy box on the first screen:
@@ -127,7 +127,7 @@ export function HeroBuyBox({ product }: { product: Product }) {
                     className="sr-only"
                   />
                   <span className="flex h-14 items-end">
-                    <PackGlyph grams={parseWeightGrams(v.name)} filled={checked} />
+                    <PackImage grams={parseWeightGrams(v.name)} raised={checked} />
                   </span>
                   <span className="mt-2 font-bold">{v.name}</span>
                   <span className="text-sm tabular-nums text-stone-600">

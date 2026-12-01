@@ -11,7 +11,7 @@ import {
 import { Product, ProductVariant } from "@repo/types";
 import { parseWeightGrams, sortVariantsBySize } from "@/lib/variant-order";
 import { perKgSaving, pricePerKg } from "@/lib/price-per-kg";
-import { PackGlyph } from "@/components/home/pack-glyph";
+import { PackImage } from "@/components/home/pack-image";
 import { GrecaFrame } from "@/components/home/greca-frame";
 import {
   ShoppingCart,
@@ -225,7 +225,7 @@ function VariantSelector({
                 >
                   {isSizes && (
                     <span className="flex h-14 items-end">
-                      <PackGlyph grams={parseWeightGrams(variant.name)} filled={isSelected} />
+                      <PackImage grams={parseWeightGrams(variant.name)} raised={isSelected} />
                     </span>
                   )}
                   <span className={`font-bold text-ink ${isSizes ? "mt-2" : ""}`}>
