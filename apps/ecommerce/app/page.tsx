@@ -96,15 +96,15 @@ function pickHeroProduct(products: Product[]): Product | null {
 function FeaturedProducts({ products }: { products: Product[] }) {
   if (products.length === 0) return null;
   return (
-    <section className="bg-ground py-14 sm:py-20" aria-labelledby="featured-title">
+    <section className="bg-ground py-16 sm:py-24" aria-labelledby="featured-title">
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="mb-8 flex items-end justify-between gap-4">
-          <h2 id="featured-title" className="font-serif text-3xl font-bold text-ink sm:text-4xl">
+          <h2 id="featured-title" className="font-serif text-4xl text-ink sm:text-5xl">
             Lo más elegido
           </h2>
           <Link
             href="/productos"
-            className="inline-flex min-h-11 shrink-0 items-center gap-2 font-semibold text-monte-700 hover:text-ink"
+            className="inline-flex min-h-11 shrink-0 items-center gap-2 font-bold text-ink underline decoration-tierra-600 decoration-2 underline-offset-8 hover:text-tierra-700"
           >
             Ver todo
             <ArrowRight className="h-5 w-5" aria-hidden="true" />

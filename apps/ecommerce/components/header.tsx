@@ -61,7 +61,7 @@ export function Header() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              className="fixed inset-0 top-16 z-[70] bg-shadow/40 lg:hidden"
+              className="fixed inset-0 top-[5.25rem] z-[70] bg-shadow/40 lg:hidden"
               onClick={() => setIsMenuOpen(false)}
               aria-hidden="true"
             />
@@ -72,7 +72,7 @@ export function Header() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -12 }}
               transition={{ duration: 0.2 }}
-              className="fixed inset-x-0 top-16 bottom-0 z-[80] overflow-y-auto bg-cream lg:hidden"
+              className="fixed inset-x-0 top-[5.25rem] bottom-0 z-[80] overflow-y-auto bg-cream lg:hidden"
               role="dialog"
               aria-modal="true"
               aria-label="Menú"
@@ -126,16 +126,19 @@ export function Header() {
     );
 
   return (
-    <header className="sticky top-0 z-[90] w-full bg-monte-800 text-white" data-surface="dark">
+    <header className="sticky top-0 z-[90] w-full bg-ground text-ink">
       <div className="container mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16">
           <Link
             href="/"
-            className="flex items-center gap-2 min-h-11"
+            className="flex items-center gap-2.5 min-h-11"
             onClick={() => setIsMenuOpen(false)}
           >
-            <BrandSeal size={40} className="h-10 w-10 rounded-full" />
-            <span className="font-serif text-xl font-bold text-white">
+            {/* Crop to the logo's greca ring so its square ground never shows. */}
+            <span className="relative h-11 w-11 shrink-0 overflow-hidden rounded-full">
+              <BrandSeal size={68} className="absolute left-1/2 top-1/2 h-[68px] w-[68px] max-w-none -translate-x-1/2 -translate-y-1/2" />
+            </span>
+            <span className="font-serif text-2xl leading-none text-ink">
               YerbaXanaes
             </span>
           </Link>
@@ -150,10 +153,10 @@ export function Header() {
                 href={link.href}
                 aria-current={isActive(link.href) ? "page" : undefined}
                 className={cn(
-                  "inline-flex items-center min-h-11 font-medium transition-colors underline-offset-8 decoration-2",
+                  "inline-flex items-center min-h-11 text-[1.05rem] font-medium transition-colors underline-offset-8 decoration-2",
                   isActive(link.href)
-                    ? "text-white underline decoration-tierra-300"
-                    : "text-white/80 hover:text-white",
+                    ? "text-ink underline decoration-tierra-600"
+                    : "text-stone-700 hover:text-ink hover:underline hover:decoration-ink/30",
                 )}
               >
                 {link.label}
@@ -169,7 +172,7 @@ export function Header() {
                 setIsMenuOpen(false);
                 toggleCart();
               }}
-              className="relative inline-flex h-11 w-11 items-center justify-center text-white/90 hover:text-white transition-colors cursor-pointer"
+              className="relative inline-flex h-11 w-11 items-center justify-center text-ink hover:text-tierra-700 transition-colors cursor-pointer"
               aria-label={
                 itemCount > 0
                   ? `Abrir carrito (${itemCount} producto${itemCount !== 1 ? "s" : ""})`
@@ -186,7 +189,7 @@ export function Header() {
                     animate={{ scale: 1 }}
                     exit={{ scale: 0 }}
                     transition={{ type: "spring", stiffness: 500, damping: 25 }}
-                    className="absolute top-0.5 right-0.5 h-5 min-w-5 px-1 rounded-full bg-tierra-300 text-ink text-xs flex items-center justify-center font-bold"
+                    className="absolute top-0.5 right-0.5 h-5 min-w-5 px-1 rounded-full bg-tierra-600 text-label text-xs flex items-center justify-center font-bold"
                     aria-hidden="true"
                   >
                     {itemCount > 9 ? "9+" : itemCount}
@@ -196,7 +199,7 @@ export function Header() {
             </motion.button>
 
             <button
-              className="lg:hidden inline-flex h-11 w-11 items-center justify-center text-white/90 cursor-pointer"
+              className="lg:hidden inline-flex h-11 w-11 items-center justify-center text-ink cursor-pointer"
               onClick={() => setIsMenuOpen((open) => !open)}
               aria-label={isMenuOpen ? "Cerrar menú" : "Abrir menú"}
               aria-expanded={isMenuOpen}
@@ -211,6 +214,7 @@ export function Header() {
           </div>
         </div>
       </div>
+      <div aria-hidden="true" className="greca h-5 text-ink" />
       {mobileMenu}
     </header>
   );

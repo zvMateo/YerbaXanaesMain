@@ -6,13 +6,16 @@ import { BrandSeal } from "@/components/brand-seal";
 
 export function Footer() {
   return (
-    <footer className="bg-shadow text-cream/80">
-      <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-12 sm:py-16">
+    <footer className="relative bg-shadow text-cream/80">
+      <span aria-hidden="true" className="greca absolute inset-x-0 top-0 h-5 text-ground" />
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 pb-12 pt-16 sm:pb-16 sm:pt-20">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-10 md:gap-12">
           <div>
             <Link href="/" className="flex items-center gap-2 mb-6">
-              <BrandSeal size={32} className="h-8 w-8" />
-              <span className="font-serif text-xl font-bold text-cream">
+              <span className="relative h-11 w-11 shrink-0 overflow-hidden rounded-full">
+                <BrandSeal size={68} className="absolute left-1/2 top-1/2 h-[68px] w-[68px] max-w-none -translate-x-1/2 -translate-y-1/2" />
+              </span>
+              <span className="font-serif text-2xl text-cream">
                 {brand.businessName}
               </span>
             </Link>
@@ -46,7 +49,7 @@ export function Footer() {
           </div>
 
           <div>
-            <h3 className="text-cream font-semibold mb-6">Productos</h3>
+            <h3 className="font-hand text-xl text-cream mb-4">Productos</h3>
             <ul className="space-y-1">
               <li>
                 <Link
@@ -60,7 +63,7 @@ export function Footer() {
           </div>
 
           <div>
-            <h3 className="text-cream font-semibold mb-6">Empresa</h3>
+            <h3 className="font-hand text-xl text-cream mb-4">Empresa</h3>
             <ul className="space-y-1">
               <li>
                 <Link
@@ -98,7 +101,7 @@ export function Footer() {
           </div>
 
           <div>
-            <h3 className="text-cream font-semibold mb-6">Contacto</h3>
+            <h3 className="font-hand text-xl text-cream mb-4">Contacto</h3>
             <ul className="space-y-1">
               <li className="flex items-center gap-3 text-cream/60">
                 <MapPin className="h-5 w-5 text-leaf shrink-0" />

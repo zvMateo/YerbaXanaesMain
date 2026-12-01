@@ -1,6 +1,5 @@
-import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight, Leaf } from "lucide-react";
 import type { Category } from "@repo/types";
 import { brand } from "@/lib/brand";
 import { formatARS } from "@/lib/format-ars";
@@ -11,11 +10,11 @@ const CONTAINER = "mx-auto max-w-7xl px-4 sm:px-6 lg:px-8";
 export function CategoryStrip({ categories }: { categories: Category[] }) {
   if (categories.length === 0) return null;
   return (
-    <nav aria-label="Categorías" className="border-b border-stone-200 bg-card">
+    <nav aria-label="Categorías" className="border-y border-ink/15 bg-ground">
       <div className={`${CONTAINER} flex gap-2 overflow-x-auto py-3 [scrollbar-width:none]`}>
         <Link
           href="/productos"
-          className="inline-flex min-h-11 shrink-0 items-center rounded-full bg-monte-800 px-4 text-sm font-semibold text-white hover:bg-monte-700"
+          className="inline-flex min-h-11 shrink-0 items-center rounded-full bg-ink px-4 font-bold text-label hover:bg-monte-800"
         >
           Toda la tienda
         </Link>
@@ -23,7 +22,7 @@ export function CategoryStrip({ categories }: { categories: Category[] }) {
           <Link
             key={c.id}
             href={`/productos?category=${c.slug}`}
-            className="inline-flex min-h-11 shrink-0 items-center rounded-full border border-stone-300 px-4 text-sm font-semibold text-ink hover:border-monte-700 hover:text-monte-700"
+            className="inline-flex min-h-11 shrink-0 items-center rounded-full border border-ink/40 px-4 font-bold text-ink hover:border-ink hover:bg-label"
           >
             {c.name}
           </Link>
@@ -50,11 +49,11 @@ export function OriginRoute() {
     },
   ];
   return (
-    <section className="bg-ground py-14 sm:py-20" aria-labelledby="origin-route-title">
+    <section className="bg-canchada-100 py-16 sm:py-24" aria-labelledby="origin-route-title">
       <div className={CONTAINER}>
         <h2
           id="origin-route-title"
-          className="font-serif text-3xl font-bold text-ink sm:text-4xl"
+          className="font-serif text-4xl text-ink sm:text-5xl"
         >
           Del yerbal a tu mate
         </h2>
@@ -62,15 +61,15 @@ export function OriginRoute() {
           {/* The route line: vertical on phones, horizontal from md up. */}
           <span
             aria-hidden="true"
-            className="absolute bottom-2 left-[7px] top-2 w-0.5 bg-tierra-300 md:left-0 md:right-0 md:top-[7px] md:h-0.5 md:w-auto"
+            className="absolute bottom-2 left-[7px] top-2 border-l-2 border-dashed border-ink/50 md:left-0 md:right-0 md:top-[7px] md:border-l-0 md:border-t-2"
           />
           {stops.map((stop) => (
             <li key={stop.place} className="relative pl-9 md:pl-0 md:pt-10">
               <span
                 aria-hidden="true"
-                className="absolute left-0 top-1 h-4 w-4 rounded-full border-[3px] border-tierra-600 bg-ground md:top-0"
+                className="absolute left-0 top-1 h-4 w-4 rounded-full border-[3px] border-ink bg-tierra-500 md:top-0"
               />
-              <p className="font-serif text-2xl font-bold text-tierra-700 sm:text-3xl">
+              <p className="font-serif text-3xl text-tierra-600 sm:text-4xl">
                 {stop.place}
               </p>
               <p className="mt-2 max-w-sm leading-relaxed text-stone-700">
@@ -84,43 +83,76 @@ export function OriginRoute() {
   );
 }
 
+/** The logo gourd's wavy strata, drawn as furrows across a dark band. */
+function Furrows({ className = "" }: { className?: string }) {
+  const rows = [0, 1, 2, 3, 4, 5];
+  return (
+    <svg
+      viewBox="0 0 1200 120"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+      className={className}
+    >
+      {rows.map((i) => {
+        const y = 14 + i * 18;
+        const lift = i % 2 === 0 ? 10 : -8;
+        return (
+          <path
+            key={i}
+            d={`M0 ${y} C 200 ${y - lift}, 400 ${y + lift}, 600 ${y} S 1000 ${y - lift}, 1200 ${y}`}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            vectorEffect="non-scaling-stroke"
+          />
+        );
+      })}
+    </svg>
+  );
+}
+
 /** What "agroecológica" means and where this yerba comes from. */
 export function AgroSection() {
+  const cares = ["Cuida el suelo", "Cuida el agua", "Cuida el monte"];
   return (
-    <section className="bg-monte-900 text-white" data-surface="dark">
-      <div className={`${CONTAINER} grid items-center gap-10 py-14 sm:py-20 lg:grid-cols-2 lg:gap-16`}>
-        <div className="relative aspect-[4/5] max-h-[34rem] w-full overflow-hidden rounded-xl lg:order-2">
-          <Image
-            src="/brand/hero.jpg"
-            alt="Yerba recién fraccionada en una pala de acero"
-            fill
-            sizes="(max-width: 1024px) 100vw, 50vw"
-            className="object-cover"
-          />
-        </div>
-        <div>
-          <h2 className="font-serif text-3xl font-bold sm:text-4xl">
-            ¿Qué quiere decir agroecológica?
+    <section className="relative bg-ink text-label" data-surface="dark">
+      <span aria-hidden="true" className="greca absolute inset-x-0 top-0 h-5 text-ground" />
+      <div className={`${CONTAINER} grid gap-10 pb-10 pt-20 sm:pt-24 lg:grid-cols-12 lg:gap-16`}>
+        <div className="lg:col-span-7">
+          <h2 className="font-serif text-4xl leading-[1.05] sm:text-6xl">
+            ¿Qué quiere decir <span className="text-tierra-300">agroecológica</span>?
           </h2>
-          <p className="mt-5 max-w-prose text-lg leading-relaxed text-monte-100">
+          <p className="mt-6 max-w-prose text-lg leading-relaxed text-canchada-200 sm:text-xl">
             Es una forma de cultivar que trabaja con la naturaleza y no contra
             ella: cuida el suelo, el agua y el monte, y no usa agroquímicos de
             síntesis.
           </p>
-          <p className="mt-4 max-w-prose leading-relaxed text-monte-100">
+        </div>
+        <div className="lg:col-span-5 lg:pt-3">
+          <ul className="flex flex-col gap-2 font-hand text-2xl text-monte-200">
+            {cares.map((care) => (
+              <li key={care} className="inline-flex items-center gap-2.5">
+                <Leaf className="h-5 w-5 text-monte-300" aria-hidden="true" />
+                {care}
+              </li>
+            ))}
+          </ul>
+          <p className="mt-6 max-w-prose leading-relaxed text-canchada-200">
             Nuestra yerba la cultiva y la cosecha un productor de Misiones en
             su propio campo, de esa manera. Se la compramos directo, sin
             intermediarios, y acá la fraccionamos para que te llegue fresca.
           </p>
           <Link
             href="/nosotros"
-            className="mt-7 inline-flex min-h-11 items-center gap-2 font-semibold text-white underline decoration-tierra-300 decoration-2 underline-offset-8 hover:text-tierra-200"
+            className="mt-6 inline-flex min-h-11 items-center gap-2 font-bold text-label underline decoration-tierra-300 decoration-2 underline-offset-8 hover:text-tierra-200"
           >
             Conocé cómo trabajamos
             <ArrowRight className="h-5 w-5" aria-hidden="true" />
           </Link>
         </div>
       </div>
+      <Furrows className="block h-24 w-full text-canchada-200/25 sm:h-32" />
     </section>
   );
 }
@@ -150,10 +182,10 @@ export function YerbaGuide({ yerbaHref }: { yerbaHref: string }) {
     },
   ];
   return (
-    <section className="bg-canchada-100 py-14 sm:py-20" aria-labelledby="guide-title">
+    <section className="bg-canchada-100 py-16 sm:py-24" aria-labelledby="guide-title">
       <div className={`${CONTAINER} grid gap-10 lg:grid-cols-12`}>
         <div className="lg:col-span-4">
-          <h2 id="guide-title" className="font-serif text-3xl font-bold text-ink sm:text-4xl">
+          <h2 id="guide-title" className="font-serif text-4xl text-ink sm:text-5xl">
             ¿Qué yerba elijo?
           </h2>
           <p className="mt-4 max-w-sm leading-relaxed text-stone-700">
@@ -162,16 +194,16 @@ export function YerbaGuide({ yerbaHref }: { yerbaHref: string }) {
           </p>
           <Link
             href={yerbaHref}
-            className="mt-6 inline-flex min-h-11 items-center gap-2 rounded-lg bg-monte-800 px-5 font-semibold text-white hover:bg-monte-700"
+            className="mt-6 inline-flex min-h-11 items-center gap-2 rounded-md bg-ink px-5 font-bold text-label hover:bg-monte-800"
           >
             Ver las yerbas
             <ArrowRight className="h-5 w-5" aria-hidden="true" />
           </Link>
         </div>
-        <dl className="divide-y divide-canchada-300 border-y border-canchada-300 lg:col-span-8">
+        <dl className="divide-y divide-ink/20 border-y-2 border-ink lg:col-span-8">
           {kinds.map((k) => (
             <div key={k.name} className="grid gap-1 py-4 sm:grid-cols-[14rem_1fr] sm:gap-6">
-              <dt className="font-serif text-xl font-bold text-ink">{k.name}</dt>
+              <dt className="font-serif text-2xl text-tierra-600">{k.name}</dt>
               <dd className="leading-relaxed text-stone-700">{k.text}</dd>
             </div>
           ))}
@@ -202,15 +234,15 @@ export function MateGives() {
     },
   ];
   return (
-    <section className="bg-ground py-14 sm:py-20" aria-labelledby="gives-title">
+    <section className="bg-ground py-16 sm:py-24" aria-labelledby="gives-title">
       <div className={CONTAINER}>
-        <h2 id="gives-title" className="font-serif text-3xl font-bold text-ink sm:text-4xl">
+        <h2 id="gives-title" className="font-serif text-4xl text-ink sm:text-5xl">
           Lo que aporta el mate
         </h2>
         <dl className="mt-10 grid gap-x-10 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
           {items.map((item) => (
-            <div key={item.title} className="border-t-2 border-monte-800 pt-4">
-              <dt className="font-serif text-2xl font-bold text-monte-800">{item.title}</dt>
+            <div key={item.title} className="border-t-2 border-ink pt-4">
+              <dt className="font-serif text-2xl text-ink">{item.title}</dt>
               <dd className="mt-2 leading-relaxed text-stone-700">{item.text}</dd>
             </div>
           ))}
@@ -223,20 +255,20 @@ export function MateGives() {
 /** Pickup and nationwide shipping as two equal paths. */
 export function DeliverySection({ freeShippingFrom }: { freeShippingFrom: number | null }) {
   return (
-    <section className="border-t border-stone-200 bg-card py-14 sm:py-20" aria-labelledby="delivery-title">
+    <section className="bg-label py-16 sm:py-24" aria-labelledby="delivery-title">
       <div className={CONTAINER}>
-        <h2 id="delivery-title" className="font-serif text-3xl font-bold text-ink sm:text-4xl">
+        <h2 id="delivery-title" className="font-serif text-4xl text-ink sm:text-5xl">
           Retirala o te la mandamos
         </h2>
         <div className="mt-10 grid gap-10 md:grid-cols-2">
           <div>
-            <h3 className="font-serif text-2xl font-bold text-monte-800">Retiro en el local</h3>
+            <h3 className="font-serif text-3xl text-tierra-600">Retiro en el local</h3>
             <p className="mt-2 leading-relaxed text-stone-700">
               {brand.locationLabel}. {brand.hours}.
             </p>
           </div>
           <div>
-            <h3 className="font-serif text-2xl font-bold text-monte-800">Envíos a todo el país</h3>
+            <h3 className="font-serif text-3xl text-tierra-600">Envíos a todo el país</h3>
             <p className="mt-2 leading-relaxed text-stone-700">
               Por Correo Argentino, a domicilio o a sucursal. El costo se
               calcula en la compra con tu código postal.
@@ -247,7 +279,7 @@ export function DeliverySection({ freeShippingFrom }: { freeShippingFrom: number
         </div>
         <Link
           href="/envios"
-          className="mt-8 inline-flex min-h-11 items-center gap-2 font-semibold text-monte-700 hover:text-ink"
+          className="mt-8 inline-flex min-h-11 items-center gap-2 font-bold text-ink underline decoration-tierra-600 decoration-2 underline-offset-8 hover:text-tierra-700"
         >
           Todo sobre envíos y retiro
           <ArrowRight className="h-5 w-5" aria-hidden="true" />

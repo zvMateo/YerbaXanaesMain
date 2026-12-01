@@ -128,12 +128,12 @@ export function ProductCard({ product, index = 0 }: ProductCardProps) {
       ref={cardRef}
       style={{ y }}
       whileHover={reduceMotion ? undefined : { y: -3 }}
-      className="group relative flex h-full flex-col bg-card rounded-xl border border-stone-200 hover:border-monte-600 hover:shadow-[0_14px_30px_-18px_rgba(8,20,12,0.45)] transition-[box-shadow,border-color] duration-300"
+      className="group relative flex h-full flex-col bg-label rounded-md border border-ink/15 hover:border-ink hover:shadow-[0_16px_30px_-18px_rgba(28,42,28,0.5)] transition-[box-shadow,border-color] duration-300"
       data-product-id={product.id}
       data-category={product.category?.name}
     >
-      <Link href={`/productos/${product.slug}`} className="flex h-full flex-col rounded-xl">
-        <div className="aspect-square bg-monte-50 relative overflow-hidden rounded-t-xl">
+      <Link href={`/productos/${product.slug}`} className="flex h-full flex-col rounded-md">
+        <div className="aspect-square bg-canchada-100 relative overflow-hidden rounded-t-md">
           <div className="absolute inset-0 flex items-center justify-center transition-transform duration-500 ease-out group-hover:scale-105 motion-reduce:transition-none motion-reduce:group-hover:scale-100">
             {product.images?.[0] ? (
               <>
@@ -173,8 +173,10 @@ export function ProductCard({ product, index = 0 }: ProductCardProps) {
           )}
         </div>
 
+        {/* The pack label's greca band between the photo and the label. */}
+        <span aria-hidden="true" className="greca h-4 text-ink" />
         <div className="flex flex-1 flex-col p-3 sm:p-4">
-          <h3 className="font-serif text-lg font-bold leading-snug text-ink line-clamp-2 sm:text-xl">
+          <h3 className="font-serif text-lg leading-snug text-ink line-clamp-2 sm:text-[1.35rem]">
             {product.name}
           </h3>
           {product.category && (
@@ -185,7 +187,7 @@ export function ProductCard({ product, index = 0 }: ProductCardProps) {
             <p className="text-sm text-stone-600">
               {product.variants && product.variants.length > 1 ? "Desde" : "\u00a0"}
             </p>
-            <p className="font-serif text-2xl font-bold tabular-nums text-ink">
+            <p className="font-serif text-2xl tabular-nums text-ink">
               {formatARS(minPrice)}
             </p>
             {minPerKg !== null && (
@@ -208,7 +210,7 @@ export function ProductCard({ product, index = 0 }: ProductCardProps) {
           // llena el hueco del offset y siempre uno de los dos contrasta.
           className={`pointer-events-auto absolute bottom-4 right-4 inline-flex h-11 w-11 items-center justify-center rounded-full shadow-lg transition-all duration-200 focus-visible:ring-2 focus-visible:ring-cream ${
             hasStock
-              ? "bg-monte-800 text-white hover:bg-monte-700"
+              ? "bg-ink text-label hover:bg-monte-800"
               : "bg-muted text-muted-foreground cursor-not-allowed"
           }`}
         >

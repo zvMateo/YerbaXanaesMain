@@ -1,16 +1,31 @@
 import type { Metadata } from "next";
-import { Archivo } from "next/font/google";
+import { Alegreya_Sans, Mate, Patrick_Hand_SC } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import "./globals.css";
 import { Providers } from "@/components/providers";
 
-// Archivo, by Omnibus-Type (Buenos Aires). The width axis gives the
-// semi-condensed display voice and the normal-width body from one family.
-const archivo = Archivo({
-  variable: "--font-archivo",
+// Three voices taken from the Yerba Xana logo:
+// Mate (Eduardo Tunni, Argentina) for display, after the logo's serif caps;
+// Patrick Hand SC for short hand labels, after the logo's ring lettering;
+// Alegreya Sans (Huerta Tipográfica, Argentina) for everything read.
+const mate = Mate({
+  variable: "--font-mate",
   subsets: ["latin"],
-  axes: ["wdth"],
+  weight: "400",
+  style: ["normal", "italic"],
+  display: "swap",
+});
+const patrickHand = Patrick_Hand_SC({
+  variable: "--font-patrick-hand-sc",
+  subsets: ["latin"],
+  weight: "400",
+  display: "swap",
+});
+const alegreyaSans = Alegreya_Sans({
+  variable: "--font-alegreya-sans",
+  subsets: ["latin"],
+  weight: ["400", "500", "700", "800"],
   display: "swap",
 });
 
@@ -77,7 +92,7 @@ export default function RootLayout({
   return (
     <html lang="es" data-scroll-behavior="smooth">
       <body
-        className={`${archivo.variable} font-sans antialiased bg-background text-foreground overflow-x-clip`}
+        className={`${mate.variable} ${patrickHand.variable} ${alegreyaSans.variable} font-sans antialiased bg-background text-foreground overflow-x-clip`}
       >
         <noscript>
           <style>{`.home-reveal,[data-home-reveal]{opacity:1!important;transform:none!important}`}</style>

@@ -37,7 +37,7 @@
 | T1 | S1 | inline | done | PRODUCT.md written in the worktree |
 | T2 | S2, S3 | inline (decision page) | done | user rejected the hand (L5) and pinned the direction; page closed |
 | T3 | S2 | inline | done | `.impeccable/surfaces/app-page-tsx.md`, 6 blocks + seed |
-| T4 | S4 | inline | in progress | home v1 dfb2689 (price-per-kg RED->GREEN, lib tests 23/23, tsc 0, eslint 0) |
+| T4 | S4 | inline | in progress | home v1 dfb2689 (discarded on L7); home v2 logo world (tsc 0, eslint 0, lib tests 23/23) |
 | T5 | S5 | subagents (finish reviewer, documenter) | todo | |
 
 ## Log
@@ -70,3 +70,12 @@
   - The pick card is the yerba pack shelf.
 - L5 (2026-11-30, user, verbatim): "No, me parece demasiado rebuscado, no me gusta ningún diseño del todo, ¿sí? Lo que necesito yo es un e-commerce, pero que no tenga un diseño genérico, un e-commerce que se vea en la comunicación del diseño, de qué se trata el rubro, a qué apunta mi hermana, que es la venta de su etapa agroecológica, hacer hincapié, o sea, va, hincapié no, pero que la gente vea que es una etapa agroecológica, eh... estar acompañada de información sobre esas herbas, qué cosas aporta mi hermana no tiene ningún... por el momento no tiene ninguna aprobación real de que es agroecológica pero el proveedor es directo de emisiones y tiene su... bueno cosecha de hierba ahí en su campo de esta manera agroecológicamente eeeh... No sé, fíjate y rebuscalo No lo tengo ahora en la mente específicamente Que diseño es el ideal, pero Ármalo, anda armándolo Y te voy guiando más o menos Que me va gustando"
 - L6: PRODUCT.md corrected (no certification; producer in Misiones grows it agroecologically on own land; bought direct). Direction pinned by user: familiar e-commerce + Misiones yerbal world + yerba information. Home v1 built and committed (dfb2689). Copy needing owner review: agroecology definition ("no usa agroquímicos de síntesis"), yerba guide, "Lo que aporta el mate". Next: show user, iterate on feedback; then catalog, PDP, cart, checkout, static pages, finish review, DESIGN.md.
+- L7 (2026-12-01, user, verbatim): "me sigue pareciendo una pagina con poca personalidad no se como explicarlo , un rediseño que me gusto mucho y con personalidad y acorde al proyecto es el que hice en el proyecto de maikekai surf con impeccable tambien mira https://www.maikekaihouse.com/en , y la sesion que lo hizo esta abierta todavia" then "no igual no digo de seguir ese estilo o personalidad pero si buscar en enfoque de diseño asi no se como explicarlo".
+- L8: Read Maikekai's surface brief and live site. Approach taken, not the look: one concrete world from the brand's own material, real photos leading, a hand voice, the purchase as an object of that world, on a familiar structure. v1 came from nowhere in the brand, so it was discarded. Home v2 is drawn from the Yerba Xana logo:
+  - palette: peach paper #F6DFC6, ink #1C2A1C, terracotta #A9532D, leaf #7F9A44;
+  - an authored greca SVG frames labels and photos and divides bands;
+  - type: Mate for display, Patrick Hand SC for hand labels, Alegreya Sans for text (scale lifted one step);
+  - the buy box is the pack label, with sizes drawn as bags that grow and the chosen bag filling.
+
+  The direction contract was rewritten in the surface brief. Product images in the QA catalog are placehold.co, so the cards there look garish; real photos are still pending from the owner.
+
