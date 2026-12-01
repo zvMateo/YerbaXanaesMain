@@ -89,4 +89,12 @@
   - monte-600 darkened to #4f672b so it passes 4.5:1 on paper.
 
   Next: nosotros (unverified "familiar" copy, eyebrows, icon cards), static pages, success/pending/failure, then the finish review.
+- L10: Nosotros was rebuilt from confirmed facts only:
+  - producer in Misiones, bought direct, packed in Villa del Rosario, the four pack sizes, pickup or Correo;
+  - it reuses OriginRoute and AgroSection (link hidden);
+  - removed: "emprendimiento familiar", "selección rigurosa / solo lo mejor", "Packaging premium", "mates artesanales" and the eyebrow labels and icon cards.
+
+  The shop's origin story waits for the owner's own words. The static and post-order pages (contacto, envíos, FAQ, success, failure, arrepentimiento, 404) were swept: paper ground, label cards, ink buttons, no gradient blobs or chips.
+
+  Next: T5, the finish (detector, batched 390/1440 captures, finish reviewer, documenter).
 

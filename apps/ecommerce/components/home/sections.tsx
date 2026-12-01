@@ -113,7 +113,7 @@ function Furrows({ className = "" }: { className?: string }) {
 }
 
 /** What "agroecológica" means and where this yerba comes from. */
-export function AgroSection() {
+export function AgroSection({ showLink = true }: { showLink?: boolean }) {
   const cares = ["Cuida el suelo", "Cuida el agua", "Cuida el monte"];
   return (
     <section className="relative bg-ink text-label" data-surface="dark">
@@ -143,13 +143,15 @@ export function AgroSection() {
             su propio campo, de esa manera. Se la compramos directo, sin
             intermediarios, y acá la fraccionamos para que te llegue fresca.
           </p>
-          <Link
-            href="/nosotros"
-            className="mt-6 inline-flex min-h-11 items-center gap-2 font-bold text-label underline decoration-tierra-300 decoration-2 underline-offset-8 hover:text-tierra-200"
-          >
-            Conocé cómo trabajamos
-            <ArrowRight className="h-5 w-5" aria-hidden="true" />
-          </Link>
+          {showLink && (
+            <Link
+              href="/nosotros"
+              className="mt-6 inline-flex min-h-11 items-center gap-2 font-bold text-label underline decoration-tierra-300 decoration-2 underline-offset-8 hover:text-tierra-200"
+            >
+              Conocé cómo trabajamos
+              <ArrowRight className="h-5 w-5" aria-hidden="true" />
+            </Link>
+          )}
         </div>
       </div>
       <Furrows className="block h-24 w-full text-canchada-200/25 sm:h-32" />

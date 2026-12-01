@@ -21,7 +21,7 @@ export default async function EnviosPage() {
     >
       <div className="space-y-8 text-stone-700 leading-relaxed not-prose">
         <section>
-          <h2 className="font-serif text-2xl font-bold text-stone-900 mb-3">
+          <h2 className="font-serif text-2xl font-bold text-ink mb-3">
             Modalidades
           </h2>
           <ul className="list-disc pl-5 space-y-2">
@@ -41,7 +41,7 @@ export default async function EnviosPage() {
         </section>
 
         <section>
-          <h2 className="font-serif text-2xl font-bold text-stone-900 mb-3">
+          <h2 className="font-serif text-2xl font-bold text-ink mb-3">
             Costos y plazos
           </h2>
           <p>
@@ -59,7 +59,7 @@ export default async function EnviosPage() {
         </section>
 
         <section>
-          <h2 className="font-serif text-2xl font-bold text-stone-900 mb-3">
+          <h2 className="font-serif text-2xl font-bold text-ink mb-3">
             Si no aparece cotización
           </h2>
           <p>
@@ -78,7 +78,7 @@ export default async function EnviosPage() {
         </section>
 
         <section>
-          <h2 className="font-serif text-2xl font-bold text-stone-900 mb-3">
+          <h2 className="font-serif text-2xl font-bold text-ink mb-3">
             Seguimiento
           </h2>
           <p>
