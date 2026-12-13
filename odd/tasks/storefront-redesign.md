@@ -125,3 +125,11 @@
   - Frame: aspect-[4/3] on phones, aspect-[3/2] from sm, lg keeps 4/5. Object position 50% 40% (sm 35%, lg 45%) so the steel top rim and the mound stay in the crop.
   - The mate print now renders at every width: -left-2 bottom-5 w-[34%] max-w-[140px] on phones (inside the page gutter, no off-canvas hang), sm -left-4 bottom-8 w-[30%], lg keeps -left-[16%] bottom-12 w-[40%]. Caption steps down to text-base on phones.
   - Verified: tsc 0, eslint 0, detector [], captures at 390/768/1440, horizontal overflow 0 at all three; desktop composition unchanged.
+- L19 (2026-12-13, user, verbatim): "seamos sinceros si el primer vistazo de la pagina en mobile es asi la verdad que a nivel ux/ui y diseño lo veo flojo no me parece muy atractivo visualmente", on the L18 mobile hero.
+- L20: The mobile first viewport gets one dominating object instead of a small framed picture with a print on top of it.
+  - Read of the failure: the tucked-in mate print covered a third of the photo (the pala's left rim), the 4:3 crop still did not show the pala as an object, and the guttered frame left the photo small under a text-heavy claim: no scale contrast, nothing leads the eye.
+  - Photo goes full-bleed on phones (-mx-4 on the figure, square frame): the greca rings it edge-to-edge the way the logo rings its mate, and the square crop shows ~75% of the portrait height, so the steel pala reads whole. Object position 50% 50% on phones.
+  - The mate print is sm-and-up only again: on phones it can only cover the subject or hang off-canvas, so it stays out; tablet and desktop keep the overlap gesture.
+  - The hand caption "La yerba, de cerca" now renders at every width (max-sm:px-4 to keep the gutter alignment under a full-bleed frame).
+  - Surface brief FIRST VIEWPORT updated with the user's rejection and the new mobile order.
+  - Verified: tsc 0, eslint 0, detector [], captures at 390/768/1440, horizontal overflow 0 at all three; desktop unchanged.

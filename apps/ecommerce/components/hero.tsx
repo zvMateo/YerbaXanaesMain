@@ -13,10 +13,12 @@ import { formatARS } from "@/lib/format-ars";
  * label sits under it as a working buy box, and the real photos lead on the
  * right inside the greca.
  *
- * One grid, two orders: on phones it reads claim, framed photo with the mate
- * print, label, facts; from lg up the photo takes the right column across
- * every row. The photo is portrait, so phones get a 4:3 frame (a 2:1 strip
- * cropped the pala away) and the print stays inside the viewport edge.
+ * One grid, two orders: on phones it reads claim, a full-bleed greca-ringed
+ * photo of the pala, hand caption, label, facts; from lg up the photo takes
+ * the right column across every row. The photo is portrait, so phones get a
+ * square edge-to-edge frame (a wide strip cropped the pala away) and the
+ * mate print only returns from sm up, where it can hang off the frame
+ * without covering the subject.
  *
  * `freeShippingFrom`: the store setting, or null when there is no free
  * shipping (or it failed to load): then nothing is promised.
@@ -52,24 +54,23 @@ export function Hero({
 
         {/* The real photos, framed like the logo frames its mate. */}
         <div className="relative lg:col-span-6 lg:col-start-7 lg:row-span-3 lg:row-start-1">
-          <figure className="relative lg:ml-auto lg:w-[86%]">
-            <GrecaFrame className="aspect-[4/3] sm:aspect-[3/2] lg:aspect-[4/5]">
+          <figure className="relative -mx-4 sm:mx-0 lg:ml-auto lg:w-[86%]">
+            <GrecaFrame className="aspect-square sm:aspect-[3/2] lg:aspect-[4/5]">
               <Image
                 src="/brand/hero.jpg"
                 alt="Yerba mate de cerca, hoja y palo, en una pala de acero"
                 fill
-                sizes="(min-width: 1024px) 40vw, 92vw"
-                className="object-cover object-[50%_40%] sm:object-[50%_35%] lg:object-[50%_45%]"
+                sizes="(min-width: 1024px) 40vw, 100vw"
+                className="object-cover object-[50%_50%] sm:object-[50%_35%] lg:object-[50%_45%]"
                 priority
               />
             </GrecaFrame>
-            <figcaption className="mt-2 hidden text-right font-hand text-xl text-tierra-700 lg:block">
+            <figcaption className="mt-2 text-right font-hand text-xl text-tierra-700 max-sm:px-4">
               La yerba, de cerca
             </figcaption>
-            {/* The mate print overlaps the frame's lower-left corner. On
-                phones it tucks inside the page gutter instead of hanging
-                off-canvas, and stays small enough to leave the pala read. */}
-            <div className="absolute -left-2 bottom-5 w-[34%] max-w-[140px] bg-label p-2 pb-2.5 shadow-[0_18px_34px_-16px_rgba(28,42,28,0.55)] sm:-left-4 sm:bottom-8 sm:w-[30%] lg:-left-[16%] lg:bottom-12 lg:w-[40%] lg:max-w-none lg:p-2.5 lg:pb-3">
+            {/* The mate print overlaps the frame's lower-left corner from sm
+                up; on phones it would cover the pala, so it stays out. */}
+            <div className="absolute -left-4 bottom-8 hidden w-[30%] bg-label p-2 pb-2.5 shadow-[0_18px_34px_-16px_rgba(28,42,28,0.55)] sm:block lg:-left-[16%] lg:bottom-12 lg:w-[40%] lg:p-2.5 lg:pb-3">
               <div className="relative aspect-[3/4] overflow-hidden">
                 <Image
                   src="/brand/nosotros.jpg"
@@ -79,7 +80,7 @@ export function Hero({
                   className="object-cover"
                 />
               </div>
-              <p className="mt-1.5 text-center font-hand text-base leading-snug text-ink lg:mt-2 lg:text-lg">
+              <p className="mt-2 text-center font-hand text-lg text-ink">
                 Lista para la ronda
               </p>
             </div>

@@ -23,7 +23,7 @@ OWN-WORLD: Paper #F6DFC6 (the logo ground) owns the page; ink #1C2A1C (the logo 
 
 STORY: In one look: agroecological yerba from a Misiones producer, packed by hand in Villa del Rosario, cheaper per kilo in bigger packs. The known buyer fills the label and adds from the first screen; the curious stays for what agroecological means, how to choose and what mate gives.
 
-FIRST VIEWPORT: Paper header with the logo and a greca band under it. Desktop: left, the headline in Mate (ink with terracotta words), one line on packing and per-kilo value, then the pack label of the featured yerba (sizes drawn as bags that grow, price per kilo, Agregar). Right, the yerba photo in a greca frame with the mate photo overlapping and a hand caption. Mobile: headline, a photo strip, the label.
+FIRST VIEWPORT: Paper header with the logo and a greca band under it. Desktop: left, the headline in Mate (ink with terracotta words), one line on packing and per-kilo value, then the pack label of the featured yerba (sizes drawn as bags that grow, price per kilo, Agregar). Right, the yerba photo in a greca frame with the mate photo overlapping and a hand caption. Mobile (user rejected the framed strip and the tucked-in print as "flojo", 2026-12-13): headline, then the pala photo FULL-BLEED edge-to-edge in a square greca ring so one object dominates the first look, hand caption under it, then the label; the mate print returns only from sm up where it can hang off the frame without covering the pala.
 
 FORM: user-directed by reference (Maikekai approach, not its look), world derived from the logo; earlier seed:dfbb629f5c3983e0 kept for the record. Signature interaction: choosing a size fills the chosen bag, rolls the price and lights the per-kilo saving. Everything else is quiet.
 
