@@ -119,3 +119,9 @@
   - Assets: public/brand/nosotros-mate.jpg (1200x1500) and nosotros-bolsas.jpg (1200x1600), cropped, metadata stripped (no GPS in the sources). IMG_7756 was skipped because a wall calendar cannot be cropped out without cutting a bag.
   - No name or role is given for her: the alt text describes what she holds.
   - Verified: tsc 0, eslint 0, full-page captures at 390 and 1440, no horizontal overflow.
+- L17 (2026-12-13, user, verbatim): "me gusta esto pero en mobile mira esto no me gusta como se ve", with a desktop capture of the home hero he likes and a 390-wide capture he does not: the photo read as a letterbox strip of yerba texture.
+- L18: The mobile hero keeps the desktop gesture instead of scaling it down.
+  - Cause: hero.jpg is portrait (1600x2133) and the phone frame was aspect-[2/1], so object-cover showed only the middle 37% of the height: no pala rim, no mound, just texture. The mate print and its hand caption were lg-only, so phones lost the print gesture entirely.
+  - Frame: aspect-[4/3] on phones, aspect-[3/2] from sm, lg keeps 4/5. Object position 50% 40% (sm 35%, lg 45%) so the steel top rim and the mound stay in the crop.
+  - The mate print now renders at every width: -left-2 bottom-5 w-[34%] max-w-[140px] on phones (inside the page gutter, no off-canvas hang), sm -left-4 bottom-8 w-[30%], lg keeps -left-[16%] bottom-12 w-[40%]. Caption steps down to text-base on phones.
+  - Verified: tsc 0, eslint 0, detector [], captures at 390/768/1440, horizontal overflow 0 at all three; desktop composition unchanged.
