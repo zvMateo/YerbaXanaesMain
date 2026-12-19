@@ -128,43 +128,58 @@ export function Header() {
   return (
     <header className="sticky top-0 z-[90] w-full bg-ground text-ink">
       <div className="container mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16">
+        <div className="grid h-16 grid-cols-[1fr_auto_1fr] items-center lg:h-20">
+          <div className="flex items-center justify-start">
+            <button
+              className="lg:hidden inline-flex h-11 w-11 items-center justify-center text-ink cursor-pointer"
+              onClick={() => setIsMenuOpen((open) => !open)}
+              aria-label={isMenuOpen ? "Cerrar menú" : "Abrir menú"}
+              aria-expanded={isMenuOpen}
+              aria-controls="mobile-menu"
+            >
+              {isMenuOpen ? (
+                <X className="h-6 w-6" aria-hidden="true" />
+              ) : (
+                <Menu className="h-6 w-6" aria-hidden="true" />
+              )}
+            </button>
+
+            <nav
+              className="hidden lg:flex items-center gap-4 xl:gap-7"
+              aria-label="Navegación principal"
+            >
+              {NAV_LINKS.map((link) => (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  aria-current={isActive(link.href) ? "page" : undefined}
+                  className={cn(
+                    "inline-flex items-center min-h-11 text-base xl:text-[1.05rem] font-medium transition-colors underline-offset-8 decoration-2",
+                    isActive(link.href)
+                      ? "text-ink underline decoration-tierra-600"
+                      : "text-stone-700 hover:text-ink hover:underline hover:decoration-ink/30",
+                  )}
+                >
+                  {link.label}
+                </Link>
+              ))}
+            </nav>
+          </div>
+
           <Link
             href="/"
-            className="flex items-center gap-2.5 min-h-11"
+            aria-label="YerbaXanaes — Inicio"
+            className="inline-flex min-h-11 items-center justify-center px-2"
             onClick={() => setIsMenuOpen(false)}
           >
-            {/* Crop to the logo's greca ring so its square ground never shows. */}
-            <span className="relative h-11 w-11 shrink-0 overflow-hidden rounded-full">
-              <BrandSeal size={68} className="absolute left-1/2 top-1/2 h-[68px] w-[68px] max-w-none -translate-x-1/2 -translate-y-1/2" />
-            </span>
-            <span className="font-serif text-2xl leading-none text-ink">
-              YerbaXanaes
+            {/* Seal only, cropped to its greca ring so its square ground never shows. */}
+            <span className="relative h-12 w-12 shrink-0 overflow-hidden rounded-full lg:h-16 lg:w-16">
+              <BrandSeal size={98} className="absolute left-1/2 top-1/2 hidden h-[98px] w-[98px] max-w-none -translate-x-1/2 -translate-y-1/2 lg:block" />
+              <BrandSeal size={73} className="absolute left-1/2 top-1/2 h-[73px] w-[73px] max-w-none -translate-x-1/2 -translate-y-1/2 lg:hidden" />
             </span>
           </Link>
 
-          <nav
-            className="hidden lg:flex items-center gap-6"
-            aria-label="Navegación principal"
-          >
-            {NAV_LINKS.map((link) => (
-              <Link
-                key={link.href}
-                href={link.href}
-                aria-current={isActive(link.href) ? "page" : undefined}
-                className={cn(
-                  "inline-flex items-center min-h-11 text-[1.05rem] font-medium transition-colors underline-offset-8 decoration-2",
-                  isActive(link.href)
-                    ? "text-ink underline decoration-tierra-600"
-                    : "text-stone-700 hover:text-ink hover:underline hover:decoration-ink/30",
-                )}
-              >
-                {link.label}
-              </Link>
-            ))}
-          </nav>
-
-          <div className="flex items-center gap-1 sm:gap-2">
+          <div className="flex items-center justify-end gap-1 sm:gap-2">
             <motion.button
               whileHover={{ scale: 1.05 }}
               whileTap={{ scale: 0.95 }}
@@ -197,20 +212,6 @@ export function Header() {
                 )}
               </AnimatePresence>
             </motion.button>
-
-            <button
-              className="lg:hidden inline-flex h-11 w-11 items-center justify-center text-ink cursor-pointer"
-              onClick={() => setIsMenuOpen((open) => !open)}
-              aria-label={isMenuOpen ? "Cerrar menú" : "Abrir menú"}
-              aria-expanded={isMenuOpen}
-              aria-controls="mobile-menu"
-            >
-              {isMenuOpen ? (
-                <X className="h-6 w-6" aria-hidden="true" />
-              ) : (
-                <Menu className="h-6 w-6" aria-hidden="true" />
-              )}
-            </button>
           </div>
         </div>
       </div>
