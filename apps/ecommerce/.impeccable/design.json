@@ -1,0 +1,144 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-19T00:00:00.000Z",
+  "title": "Design System: YerbaXanaes Storefront",
+  "extensions": {
+    "colorMeta": {
+      "ink": { "role": "neutral", "displayName": "Logo Ink", "canonical": "#1c2a1c", "tonalRamp": ["#0c130c", "#151f14", "#1c2a1c", "#2a3b22", "#3c4a38", "#5a6a57", "#8a9885", "#c2ccbe"] },
+      "ground": { "role": "neutral", "displayName": "Pack Paper", "canonical": "#f6dfc6", "tonalRamp": ["#8a6440", "#a87c52", "#d9a77a", "#eecaa6", "#f6dfc6", "#faeddf", "#fdf6ee", "#fffaf4"] },
+      "label": { "role": "neutral", "displayName": "Label Cream", "canonical": "#fdf6ee", "tonalRamp": ["#d9c8b4", "#e7d7c3", "#f3e9dc", "#faeddf", "#fdf6ee", "#fffcf8", "#fffdfa", "#ffffff"] },
+      "terracotta": { "role": "primary", "displayName": "Lettering Terracotta", "canonical": "#a9532d", "tonalRamp": ["#532818", "#6e351e", "#8c4324", "#a9532d", "#c4663a", "#d6804f", "#e59f78", "#f0c2a6"] },
+      "terracotta-deep": { "role": "primary", "displayName": "Terracotta Deep", "canonical": "#8c4324", "tonalRamp": ["#3a1c10", "#532818", "#6e351e", "#8c4324", "#a9532d", "#c4663a", "#d6804f", "#e59f78"] },
+      "terracotta-light": { "role": "secondary", "displayName": "Terracotta Light", "canonical": "#e59f78", "tonalRamp": ["#8c4324", "#a9532d", "#c4663a", "#d6804f", "#e59f78", "#f0c2a6", "#f8e0d2", "#fcf1ea"] },
+      "paper-deep": { "role": "neutral", "displayName": "Paper Deep", "canonical": "#faeddf", "tonalRamp": ["#8a6440", "#d9a77a", "#eecaa6", "#f6dfc6", "#faeddf", "#fdf6ee", "#fffaf4", "#ffffff"] },
+      "leaf": { "role": "tertiary", "displayName": "Leaf Green", "canonical": "#7f9a44", "tonalRamp": ["#151f14", "#2a3b22", "#3c5229", "#4f672b", "#6f8a3e", "#8ba256", "#a9ba78", "#c9d3a4"] },
+      "leaf-deep": { "role": "tertiary", "displayName": "Leaf Deep", "canonical": "#3c5229", "tonalRamp": ["#151f14", "#1f2c1c", "#2a3b22", "#3c5229", "#4f672b", "#6f8a3e", "#8ba256", "#a9ba78"] },
+      "leaf-pale": { "role": "tertiary", "displayName": "Leaf Pale", "canonical": "#c9d3a4", "tonalRamp": ["#3c5229", "#4f672b", "#6f8a3e", "#8ba256", "#a9ba78", "#c9d3a4", "#e2e7cc", "#f1f3e6"] },
+      "green-deep": { "role": "primary", "displayName": "Green Deep", "canonical": "#2a3b22", "tonalRamp": ["#151f14", "#1f2c1c", "#2a3b22", "#3c5229", "#4f672b", "#6f8a3e", "#8ba256", "#a9ba78"] },
+      "body-muted": { "role": "neutral", "displayName": "Body Muted", "canonical": "#433a30", "tonalRamp": ["#13110d", "#1f1c17", "#2e2921", "#433a30", "#594d3f", "#6f604e", "#a8937a", "#d4bfa5"] },
+      "hairline": { "role": "neutral", "displayName": "Hairline", "canonical": "#d4bfa5", "tonalRamp": ["#433a30", "#594d3f", "#6f604e", "#a8937a", "#d4bfa5", "#e7d7c3", "#f3e9dc", "#fbf6ef"] }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Home headline in Mate, one weight, terracotta second line. Hero only." },
+      "headline": { "displayName": "Headline", "purpose": "Section titles in Mate (Lo más elegido, Del yerbal a tu mate, about band)." },
+      "title": { "displayName": "Title", "purpose": "Product names in the buy box and cards; the card title steps to 1.35rem from sm." },
+      "body": { "displayName": "Body", "purpose": "Running copy in Alegreya Sans, capped near 65 to 75 characters." },
+      "label": { "displayName": "Label", "purpose": "Short hand captions and footer titles in Patrick Hand SC. Never uppercase." }
+    },
+    "shadows": [
+      { "name": "label-lift", "value": "0 18px 38px -20px rgba(28,42,28,0.55)", "purpose": "Hero buy box cream label on the first screen." },
+      { "name": "print-lift", "value": "0 24px 44px -20px rgba(28,42,28,0.55)", "purpose": "Tilted owner photo in the about band." },
+      { "name": "card-hover", "value": "0 16px 30px -18px rgba(28,42,28,0.5)", "purpose": "Product card on hover, with a 3px lift." },
+      { "name": "bag-raised", "value": "drop-shadow(0 9px 7px rgba(28,42,28,0.32))", "purpose": "Pack bag of the size picked in the buy box." },
+      { "name": "bag-rest", "value": "drop-shadow(0 4px 3px rgba(28,42,28,0.26))", "purpose": "Pack bags that are not picked." },
+      { "name": "drawer-edge", "value": "-20px 0 40px -20px rgba(28,42,28,0.5)", "purpose": "Cart drawer edge." },
+      { "name": "sticky-bar", "value": "0 -10px 24px -16px rgba(28,42,28,0.5)", "purpose": "Sticky product buy bar on the PDP." }
+    ],
+    "motion": [
+      { "name": "duration-quick", "value": "200ms", "purpose": "Button and colour hover transitions." },
+      { "name": "duration-state", "value": "300ms", "purpose": "Radio size state, bag lift, header shrink, card border and shadow." },
+      { "name": "duration-image", "value": "500ms", "purpose": "Product photo zoom and second-photo fade on hover." },
+      { "name": "ease-out", "value": "cubic-bezier(0, 0, 0.2, 1)", "purpose": "Default easing for state transitions (Tailwind ease-out)." },
+      { "name": "ease-reveal", "value": "cubic-bezier(0.22, 1, 0.36, 1)", "purpose": "Product card reveal on scroll: 16px up over 450ms, staggered by 60ms per column; skipped under reduced motion." },
+      { "name": "ease-drawer", "value": "cubic-bezier(0.25, 0.46, 0.45, 0.94)", "purpose": "Cart drawer slide-in." }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" },
+      { "name": "xl", "value": "1280px" },
+      { "name": "card-container", "value": "13rem" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one action of a band (Ver las yerbas, Agregar, Ver catálogo). Hover steps to Green Deep.",
+      "html": "<button class=\"ds-btn-primary\">Ver las yerbas</button>",
+      "css": ".ds-btn-primary{display:inline-flex;align-items:center;gap:8px;min-height:48px;padding:0 24px;border:0;border-radius:8px;background:#1c2a1c;color:#fdf6ee;font-family:'Alegreya Sans',sans-serif;font-weight:700;font-size:17px;line-height:1;cursor:pointer;transition:background-color 200ms ease-out} .ds-btn-primary:hover{background:#2a3b22} .ds-btn-primary:focus-visible{outline:2px solid #2a3b22;outline-offset:2px}"
+    },
+    {
+      "name": "Outline Pill Button",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "Secondary action on paper (Conocé cómo trabajamos). Fills with ink on hover.",
+      "html": "<a class=\"ds-btn-outline\" href=\"#\">Conocé cómo trabajamos</a>",
+      "css": ".ds-btn-outline{display:inline-flex;align-items:center;gap:8px;min-height:48px;padding:0 28px;border:2px solid #1c2a1c;border-radius:9999px;background:transparent;color:#1c2a1c;font-family:'Alegreya Sans',sans-serif;font-weight:700;font-size:17px;text-decoration:none;transition:background-color 200ms ease-out,color 200ms ease-out} .ds-btn-outline:hover{background:#1c2a1c;color:#fdf6ee} .ds-btn-outline:focus-visible{outline:2px solid #2a3b22;outline-offset:2px}"
+    },
+    {
+      "name": "Category Chip",
+      "kind": "chip",
+      "refersTo": "chip-category",
+      "description": "Category strip pill. Active is ink; idle is a hairline ink border on paper.",
+      "html": "<div class=\"ds-chips\"><button class=\"ds-chip\" aria-pressed=\"true\">Toda la tienda</button><button class=\"ds-chip\" aria-pressed=\"false\">Mates</button></div>",
+      "css": ".ds-chips{display:flex;gap:8px;overflow-x:auto} .ds-chip{flex:none;min-height:44px;padding:0 16px;border:1px solid rgba(28,42,28,0.4);border-radius:9999px;background:transparent;color:#1c2a1c;font-family:'Alegreya Sans',sans-serif;font-weight:700;font-size:17px;cursor:pointer;transition:background-color 200ms ease-out,border-color 200ms ease-out} .ds-chip:hover{border-color:#1c2a1c;background:#fdf6ee} .ds-chip[aria-pressed=\"true\"]{background:#1c2a1c;border-color:#1c2a1c;color:#fdf6ee} .ds-chip:focus-visible{outline:2px solid #2a3b22;outline-offset:2px}"
+    },
+    {
+      "name": "Product Card",
+      "kind": "card",
+      "refersTo": "product-card",
+      "description": "Cream label card with photo, title and price, and the quick-add stepper plus add button at the foot.",
+      "html": "<article class=\"ds-card\"><div class=\"ds-card-photo\" role=\"img\" aria-label=\"Foto del producto\"></div><div class=\"ds-card-body\"><h3 class=\"ds-card-title\">Yerba Mate Suave</h3><p class=\"ds-card-price\">$4.200</p><div class=\"ds-card-actions\"><div class=\"ds-stepper\"><button aria-label=\"Quitar uno\">−</button><output>1</output><button aria-label=\"Sumar uno\">+</button></div><button class=\"ds-add\">Agregar</button></div></div></article>",
+      "css": ".ds-card{display:flex;flex-direction:column;background:#fdf6ee;color:#1c2a1c;border:1px solid rgba(28,42,28,0.15);border-radius:8px;overflow:hidden;transition:box-shadow 300ms ease-out,border-color 300ms ease-out} .ds-card:hover{border-color:#1c2a1c;box-shadow:0 16px 30px -18px rgba(28,42,28,0.5);transform:translateY(-3px)} .ds-card-photo{aspect-ratio:1/1;background:#faeddf} .ds-card-body{display:flex;flex:1;flex-direction:column;gap:8px;padding:12px 16px 8px} .ds-card-title{margin:0;font-family:Mate,serif;font-weight:400;font-size:1.35rem;line-height:1.375;letter-spacing:-0.01em} .ds-card-price{margin:0;font-weight:700;font-variant-numeric:tabular-nums} .ds-card-actions{display:flex;flex-direction:column;gap:8px;margin-top:auto} .ds-add{min-height:44px;width:100%;border:0;border-radius:9999px;background:#1c2a1c;color:#fdf6ee;font-family:'Alegreya Sans',sans-serif;font-weight:700;font-size:17px;cursor:pointer;transition:background-color 200ms ease-out} .ds-add:hover{background:#2a3b22} .ds-add:focus-visible{outline:2px solid #2a3b22;outline-offset:2px}"
+    },
+    {
+      "name": "Quantity Stepper",
+      "kind": "custom",
+      "description": "Pill stepper for quick add: 44px round targets with an ink-tinted border; disabled targets drop to 30%.",
+      "html": "<div class=\"ds-stepper\"><button aria-label=\"Quitar uno\">−</button><output>1</output><button aria-label=\"Sumar uno\">+</button></div>",
+      "css": ".ds-stepper{display:inline-flex;align-items:center;height:44px;border:1px solid rgba(28,42,28,0.4);border-radius:9999px;color:#1c2a1c} .ds-stepper button{display:inline-flex;align-items:center;justify-content:center;width:44px;height:44px;border:0;border-radius:9999px;background:transparent;color:#1c2a1c;font-size:18px;cursor:pointer;transition:background-color 200ms ease-out} .ds-stepper button:hover{background:#faeddf} .ds-stepper button:disabled{opacity:0.3;cursor:not-allowed} .ds-stepper button:disabled:hover{background:transparent} .ds-stepper output{min-width:24px;text-align:center;font-variant-numeric:tabular-nums;font-weight:700} .ds-stepper button:focus-visible{outline:2px solid #2a3b22;outline-offset:2px}"
+    },
+    {
+      "name": "Size Option",
+      "kind": "nav",
+      "refersTo": "size-option-selected",
+      "description": "Radio card in the pack label buy box. The picked size takes an ink border, Paper Deep fill and a raised bag.",
+      "html": "<div class=\"ds-size\" role=\"radio\" aria-checked=\"true\" tabindex=\"0\"><span class=\"ds-size-bag\" aria-hidden=\"true\"></span><span class=\"ds-size-text\"><span class=\"ds-size-name\">1 kg</span><span class=\"ds-size-kilo\">$9.200 el kilo</span></span></div>",
+      "css": ".ds-size{display:flex;align-items:center;gap:12px;padding:8px;border:1px solid #d4bfa5;border-radius:8px;background:transparent;color:#1c2a1c;cursor:pointer;transition:border-color 300ms ease-out,background-color 300ms ease-out} .ds-size:hover{border-color:#1c2a1c} .ds-size[aria-checked=\"true\"]{border-color:#1c2a1c;background:#faeddf;box-shadow:0 0 0 1px #1c2a1c} .ds-size-bag{display:block;width:48px;height:68px;transform:translateY(0);transition:transform 300ms ease-out} .ds-size[aria-checked=\"true\"] .ds-size-bag{transform:translateY(-4px)} .ds-size-text{display:flex;flex-direction:column} .ds-size-name{font-weight:700;line-height:1.2} .ds-size-kilo{font-size:13px;color:#594d3f;font-variant-numeric:tabular-nums} .ds-size:focus-visible{outline:2px solid #1c2a1c;outline-offset:2px}"
+    },
+    {
+      "name": "Greca Label Frame",
+      "kind": "custom",
+      "description": "Cream label framed by the greca meander on its top edge (pack label, kits frame). Uses the authored meander as a mask so it takes the ink colour.",
+      "html": "<div class=\"ds-frame\"><span class=\"ds-greca\" aria-hidden=\"true\"></span><div class=\"ds-frame-body\"><h3 class=\"ds-frame-title\">Kits y combos</h3><p class=\"ds-frame-copy\">Para empezar o para regalar.</p></div></div>",
+      "css": ".ds-frame{position:relative;background:#fdf6ee;color:#1c2a1c;padding:28px 24px 24px} .ds-greca{--ds-greca:url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-0.5 -2.25 10 14.5'%3E%3Cg fill='none' stroke='black' stroke-width='1'%3E%3Cpath d='M-0.5 -1.75H9.5M-0.5 11.75H9.5'/%3E%3Cpath d='M0 10V0H8V6H4V4H6V2H2V8H10' stroke-linecap='square'/%3E%3C/g%3E%3C/svg%3E\");position:absolute;left:0;right:0;top:0;height:16px;background-color:currentColor;-webkit-mask:var(--ds-greca) left center / auto 100% repeat-x;mask:var(--ds-greca) left center / auto 100% repeat-x} .ds-frame-body{text-align:center} .ds-frame-title{margin:0;font-family:Mate,serif;font-weight:400;font-size:2.25rem;line-height:1.05} .ds-frame-copy{margin:12px auto 0;max-width:36ch;color:#433a30;line-height:1.625}"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Pack Label",
+    "overview": "The storefront is the yerba's own pack label, drawn from the Yerba Xana logo. The paper ground of the logo owns the page, the green-black line of the logo owns the text and the bands, and the terracotta of the logo's lettering sets the display words. A visitor reads the shop the way they read a bag of yerba they packed themselves: a cream label with a greca border, the product name in the serif caps, the size and the price in plain type. Nothing is decorated for its own sake; every ornament comes from the logo's ring of meander.\n\nThe density is comfortable and editorial. Sections are separated by generous vertical rhythm and by full-width bands that change ground (paper, cream, ink), not by cards floating on a gradient. Real photographs lead: the yerba in the pala owns the first look at every width, and the owner's photos carry the about band. Copy is short, in Rioplatense voseo, and confirmed claims only. The page explains agroecological yerba in a few lines and then gets out of the way of the buyer.\n\nIt is not the generic green organic-shop band, not the full-bleed hero with an icon row, and not a gourmet or luxury store. Product surfaces stay quiet: a cream label, a size row, a stepper and an ink add button. The signature interaction is choosing a size: the chosen bag rises, the price rolls, and the per-kilo saving lights up in terracotta when the numbers back it.",
+    "keyCharacteristics": [
+      "Paper ground, ink line: peach paper for the page, green-black ink for text and bands, cream for every product label.",
+      "The greca is the frame: one authored meander frames labels, photos and footer, and divides regions.",
+      "Hand and serif voices: Mate sets the headings, Patrick Hand SC sets short captions, Alegreya Sans sets everything read.",
+      "Photo first, label second: the real photo leads the first viewport; product cards and the buy box are labels.",
+      "Quiet by default, lifted on intent: shadows and motion appear only on hover, selection and the pick of a size."
+    ],
+    "rules": [
+      { "name": "The One Terracotta Rule", "body": "Terracotta sets words that carry the page's meaning (a headline's second line, the saving) and nothing else. Leaf marks agroecological facts only.", "section": "colors" },
+      { "name": "The Ink Line Rule", "body": "Ink is the only text colour on paper and cream, and the only colour of the primary button. Greens are never used as a page band.", "section": "colors" },
+      { "name": "The Single Weight Rule", "body": "Mate ships one weight. Emphasis in headings comes from colour (terracotta) and size, never from a synthetic bold.", "section": "typography" },
+      { "name": "The Hand Note Rule", "body": "Patrick Hand SC is for short notes written on the label, such as a caption or the shipping line. A full sentence or a heading never goes in it.", "section": "typography" },
+      { "name": "The Flat-At-Rest Rule", "body": "Surfaces are flat at rest. A shadow is a reply to an action: hover, selection or the open of a panel. Shadows are always tinted with the ink, never black.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do set headings in Mate at a single weight (400), with the second line in terracotta (text-tierra-600) where the heading carries a contrast.",
+      "Do use Label Cream (#fdf6ee) for every product or buy label, and Logo Ink (#1c2a1c) for the one primary action of a band.",
+      "Do frame photographs and labels with the greca, and divide regions with the guarda pampa band or a full-width ground change.",
+      "Do keep product controls on the card: a stepper plus add button, with 44px targets, so the known buyer never has to open a page.",
+      "Do keep the owner's real photos first and state only confirmed claims: agroecological yerba from a Misiones producer, packed in Villa del Rosario, cheaper per kilo in bigger packs.",
+      "Do tint shadows with ink (rgba 28, 42, 28) and use them only as a reply to an action."
+    ],
+    "donts": [
+      "Don't add a green organic band or a full-bleed photo with an icon row as the page's frame; the page is paper and ink.",
+      "Don't use shadows with a hard offset, or any shadow that is not ink-tinted and soft.",
+      "Don't set Mate with a synthetic bold: one weight only.",
+      "Don't put a full sentence or a heading in Patrick Hand SC; it is for short notes on the label.",
+      "Don't use terracotta outside the words that carry meaning and the saving line; leaf is for agroecological facts only.",
+      "Don't write certifications, seals, health claims, customer counts, testimonials or a family-business story into the system or the copy; PRODUCT.md marks them absent.",
+      "Don't reintroduce eyebrows or kicker labels above headings."
+    ]
+  }
+}
