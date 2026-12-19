@@ -19,7 +19,7 @@ export function AboutBand() {
       className="relative overflow-hidden bg-ground text-ink"
       aria-labelledby="about-band-title"
     >
-      <span aria-hidden="true" className="guarda-pampa absolute inset-x-0 top-0 h-7" />
+      <span aria-hidden="true" className="guarda-pampa absolute inset-x-0 top-0 h-8" />
       <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 pb-14 pt-16 sm:px-6 sm:pb-16 sm:pt-20 lg:grid-cols-12 lg:gap-16 lg:px-8">
         <div className="text-center lg:col-span-6">
           <p className="font-hand text-xl text-tierra-700">Sobre nosotros</p>
@@ -61,7 +61,7 @@ export function AboutBand() {
           </figcaption>
         </figure>
       </div>
-      <span aria-hidden="true" className="guarda-pampa relative z-0 block h-7" />
+      <span aria-hidden="true" className="guarda-pampa relative z-0 block h-8" />
     </section>
   );
 }
