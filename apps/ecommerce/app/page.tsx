@@ -3,6 +3,7 @@ import { Hero } from "@/components/hero";
 import { Footer } from "@/components/footer";
 import { ProductCard } from "@/components/product-card";
 import {
+  AboutBand,
   AgroSection,
   CategoryStrip,
   DeliverySection,
@@ -130,6 +131,7 @@ export default async function Home() {
         <Hero freeShippingFrom={freeShippingFrom} />
         <CategoryStrip categories={categories} />
         <FeaturedProducts products={featured} />
+        <AboutBand />
         <OriginRoute />
         <AgroSection />
         <YerbaGuide yerbaHref={yerbaHref} />

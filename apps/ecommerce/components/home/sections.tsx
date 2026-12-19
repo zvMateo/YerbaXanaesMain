@@ -1,3 +1,4 @@
+import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, Leaf } from "lucide-react";
 import type { Category } from "@repo/types";
@@ -5,6 +6,65 @@ import { brand } from "@/lib/brand";
 import { formatARS } from "@/lib/format-ars";
 
 const CONTAINER = "mx-auto max-w-7xl px-4 sm:px-6 lg:px-8";
+
+/**
+ * Short, confirmed summary of who packs the yerba (PRODUCT.md): bought direct
+ * from a Misiones producer, packed in Villa del Rosario. Framed top and bottom
+ * by guarda pampa, with the real photo tilted like a print laid on the page.
+ * The owner's story is not told here until the owner writes it.
+ */
+export function AboutBand() {
+  return (
+    <section
+      className="relative overflow-hidden bg-ground text-ink"
+      aria-labelledby="about-band-title"
+    >
+      <span aria-hidden="true" className="guarda-pampa absolute inset-x-0 top-0 h-7" />
+      <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 pb-14 pt-16 sm:px-6 sm:pb-16 sm:pt-20 lg:grid-cols-12 lg:gap-16 lg:px-8">
+        <div className="text-center lg:col-span-6">
+          <p className="font-hand text-xl text-tierra-700">Sobre nosotros</p>
+          <h2
+            id="about-band-title"
+            className="mt-1 font-serif text-4xl leading-[1.05] sm:text-5xl"
+          >
+            Directo del productor,{" "}
+            <span className="text-tierra-600">armada por nosotros.</span>
+          </h2>
+          <div aria-hidden="true" className="mx-auto mt-5 h-0.5 w-16 bg-ink" />
+          <p className="mx-auto mt-5 max-w-lg text-pretty leading-relaxed text-stone-700">
+            Le compramos la yerba a un productor de Misiones que la cultiva y
+            la cosecha en su campo, de forma agroecológica. La recibimos en
+            Villa del Rosario, Córdoba, y la fraccionamos en paquetes de 500 g
+            a 3 kg.
+          </p>
+          <Link
+            href="/nosotros"
+            className="mt-7 inline-flex min-h-12 items-center gap-2 rounded-full border-2 border-ink px-7 font-bold text-ink transition-colors hover:bg-ink hover:text-label"
+          >
+            Conocé cómo trabajamos
+            <ArrowRight className="h-5 w-5" aria-hidden="true" />
+          </Link>
+        </div>
+
+        <figure className="relative z-10 mx-auto w-full max-w-sm -rotate-2 bg-label p-2.5 pb-3 shadow-[0_24px_44px_-20px_rgba(28,42,28,0.55)] sm:max-w-md lg:col-span-6 lg:-my-14 lg:max-w-md">
+          <div className="relative aspect-[4/5] overflow-hidden">
+            <Image
+              src="/brand/nosotros-mate.jpg"
+              alt="Con un mate en una mano y una bolsa de YerbaXanaes en la otra"
+              fill
+              sizes="(min-width: 1024px) 34vw, 90vw"
+              className="object-cover object-[50%_30%]"
+            />
+          </div>
+          <figcaption className="mt-2 text-center font-hand text-xl text-ink">
+            Bolsa en mano, mate listo
+          </figcaption>
+        </figure>
+      </div>
+      <span aria-hidden="true" className="guarda-pampa relative z-0 block h-7" />
+    </section>
+  );
+}
 
 /** Quick jump to each category right under the opening band. */
 export function CategoryStrip({ categories }: { categories: Category[] }) {

@@ -224,6 +224,15 @@
   mask: var(--greca) center top / 100% auto repeat-y;
 }
 
+/* Guarda pampa: a woven diamond band for the brand story, built on the same
+   mask approach as the greca so it takes the current text color. */
+.guarda-pampa {
+  --guarda-pampa: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 16'%3E%3Cg fill='none' stroke='black' stroke-width='1' stroke-linecap='square'%3E%3Cpath d='M0 .75H32M0 15.25H32M8 2.5L13.5 8L8 13.5L2.5 8ZM24 2.5L29.5 8L24 13.5L18.5 8Z'/%3E%3C/g%3E%3Cg fill='black'%3E%3Cpath d='M8 5.75L10.25 8L8 10.25L5.75 8ZM24 5.75L26.25 8L24 10.25L21.75 8ZM16 6L18 8L16 10L14 8ZM0 6L2 8L0 10ZM32 6L30 8L32 10Z'/%3E%3C/g%3E%3C/svg%3E");
+  background-color: currentColor;
+  -webkit-mask: var(--guarda-pampa) left center / auto 100% repeat-x;
+  mask: var(--guarda-pampa) left center / auto 100% repeat-x;
+}
+
 /* Visible by default; motion/react enhances after hydration. */
 .home-reveal {
   opacity: 1;
