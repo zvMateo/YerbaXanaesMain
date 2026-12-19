@@ -26,10 +26,9 @@ export function AboutBand() {
       />
       <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 pb-14 pt-16 sm:px-6 sm:pb-16 sm:pt-20 lg:grid-cols-12 lg:gap-16 lg:px-8">
         <div className="text-center lg:col-span-6">
-          <p className="font-hand text-xl text-tierra-700">Sobre nosotros</p>
           <h2
             id="about-band-title"
-            className="mt-1 font-serif text-4xl leading-[1.05] sm:text-5xl"
+            className="font-serif text-4xl leading-[1.05] sm:text-5xl"
           >
             Directo del productor,{" "}
             <span className="text-tierra-600">armada por nosotros.</span>
@@ -79,9 +78,15 @@ export function AboutBand() {
  */
 export function KitsBand({ kits }: { kits: Product[] }) {
   if (kits.length === 0) return null;
+  const frameWidth =
+    kits.length >= 3
+      ? CONTAINER
+      : kits.length === 2
+        ? "mx-auto max-w-3xl px-4 sm:px-6 lg:px-8"
+        : "mx-auto max-w-lg px-4 sm:px-6";
   return (
     <section className="bg-label py-16 sm:py-24" aria-labelledby="kits-title">
-      <div className={CONTAINER}>
+      <div className={frameWidth}>
         <div className="relative">
           <span
             aria-hidden="true"
@@ -351,50 +356,6 @@ export function YerbaGuide({ yerbaHref }: { yerbaHref: string }) {
             >
               <dt className="font-serif text-2xl text-tierra-600">{k.name}</dt>
               <dd className="leading-relaxed text-stone-700">{k.text}</dd>
-            </div>
-          ))}
-        </dl>
-      </div>
-    </section>
-  );
-}
-
-/** What mate gives, in plain facts. No health promises. */
-export function MateGives() {
-  const items = [
-    {
-      title: "Energía de a poco",
-      text: "Tiene mateína (cafeína) y teobromina: despierta y acompaña la jornada.",
-    },
-    {
-      title: "Antioxidantes",
-      text: "La hoja es rica en polifenoles, compuestos antioxidantes naturales.",
-    },
-    {
-      title: "Minerales",
-      text: "Aporta potasio, magnesio y manganeso.",
-    },
-    {
-      title: "Y se comparte",
-      text: "Una ronda de mate es la mejor excusa para juntarse.",
-    },
-  ];
-  return (
-    <section className="bg-ground py-16 sm:py-24" aria-labelledby="gives-title">
-      <div className={CONTAINER}>
-        <h2
-          id="gives-title"
-          className="font-serif text-4xl text-ink sm:text-5xl"
-        >
-          Lo que aporta el mate
-        </h2>
-        <dl className="mt-10 grid gap-x-10 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
-          {items.map((item) => (
-            <div key={item.title} className="border-t-2 border-ink pt-4">
-              <dt className="font-serif text-2xl text-ink">{item.title}</dt>
-              <dd className="mt-2 leading-relaxed text-stone-700">
-                {item.text}
-              </dd>
             </div>
           ))}
         </dl>

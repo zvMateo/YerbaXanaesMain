@@ -8,7 +8,6 @@ import {
   CategoryStrip,
   DeliverySection,
   KitsBand,
-  MateGives,
   OriginRoute,
   YerbaGuide,
 } from "@/components/home/sections";
@@ -173,7 +172,6 @@ export default async function Home() {
         <OriginRoute />
         <AgroSection />
         <YerbaGuide yerbaHref={yerbaHref} />
-        <MateGives />
         <DeliverySection freeShippingFrom={freeShippingFrom} />
       </main>
       <Footer />

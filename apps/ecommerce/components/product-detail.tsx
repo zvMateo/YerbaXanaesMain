@@ -583,17 +583,9 @@ export function ProductDetail({ product }: ProductDetailProps) {
       {/* Right Column - Info */}
       <div className="space-y-6">
         {/* Header */}
-        <div>
-          <Link
-            href={`/productos?category=${product.category?.slug}`}
-            className="inline-flex min-h-11 items-center font-hand text-lg text-tierra-700 hover:underline"
-          >
-            {product.category?.name}
-          </Link>
-          <h1 className="font-serif text-4xl leading-tight text-ink md:text-5xl">
-            {product.name}
-          </h1>
-        </div>
+        <h1 className="font-serif text-4xl leading-tight text-ink md:text-5xl">
+          {product.name}
+        </h1>
 
         {/* Descripción: se muestra una sola vez, junto al nombre. */}
         {product.description ? (

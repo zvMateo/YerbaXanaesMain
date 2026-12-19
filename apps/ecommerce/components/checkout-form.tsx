@@ -883,7 +883,7 @@ export function CheckoutForm() {
               disabled={
                 currentStep === 0 || isValidatingStock || isBrickInitializing
               }
-              className="inline-flex min-h-11 items-center justify-center px-6 py-3 text-shadow/70 disabled:opacity-50"
+              className="inline-flex min-h-11 items-center justify-center px-6 py-3 text-ink disabled:text-ink/70"
             >
               {currentStep === 0 ? "Cancelar" : "Volver"}
             </button>

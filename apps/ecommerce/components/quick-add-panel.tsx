@@ -126,7 +126,7 @@ export function QuickAddPanel({
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: 14 }}
       transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-      className="@container absolute inset-0 z-20 flex flex-col rounded-md border border-ink bg-label text-ink shadow-[0_18px_36px_-18px_rgba(28,42,28,0.6)]"
+      className="@container absolute inset-x-0 bottom-0 z-20 flex max-h-full flex-col rounded-md border border-ink bg-label text-ink shadow-[0_18px_36px_-18px_rgba(28,42,28,0.6)]"
     >
       <span
         aria-hidden="true"
@@ -189,7 +189,7 @@ export function QuickAddPanel({
         })}
       </div>
 
-      <div className="mt-2 min-h-0 flex-1 overflow-y-auto px-3 sm:px-4">
+      <div className="mt-2 min-h-0 overflow-y-auto px-3 sm:px-4">
         {rows.length === 0 ? (
           <p className="pt-1 text-sm text-stone-700">
             Elegí uno o más tamaños.
