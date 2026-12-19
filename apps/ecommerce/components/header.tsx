@@ -22,6 +22,7 @@ const NAV_LINKS = [
 
 export function Header() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [scrolled, setScrolled] = useState(false);
   const mounted = useMounted();
   const { items, toggleCart } = useCartStore();
   const pathname = usePathname();
@@ -50,6 +51,15 @@ export function Header() {
     };
   }, [isMenuOpen]);
 
+  // Shrink the bar and the seal once the page leaves the very top, so the
+  // hero opens with a roomier logo and the header gives room back on scroll.
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 24);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
   const mobileMenu =
     mounted &&
     createPortal(
@@ -61,7 +71,10 @@ export function Header() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              className="fixed inset-0 top-[5.25rem] z-[70] bg-shadow/40 lg:hidden"
+              className={cn(
+                "fixed inset-0 z-[70] bg-shadow/40 lg:hidden",
+                scrolled ? "top-14" : "top-20",
+              )}
               onClick={() => setIsMenuOpen(false)}
               aria-hidden="true"
             />
@@ -72,7 +85,10 @@ export function Header() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -12 }}
               transition={{ duration: 0.2 }}
-              className="fixed inset-x-0 top-[5.25rem] bottom-0 z-[80] overflow-y-auto bg-cream lg:hidden"
+              className={cn(
+                "fixed inset-x-0 bottom-0 z-[80] overflow-y-auto bg-cream lg:hidden",
+                scrolled ? "top-14" : "top-20",
+              )}
               role="dialog"
               aria-modal="true"
               aria-label="Menú"
@@ -126,97 +142,126 @@ export function Header() {
     );
 
   return (
-    <header className="sticky top-0 z-[90] w-full bg-ground text-ink">
-      <div className="container mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="grid h-16 grid-cols-[1fr_auto_1fr] items-center lg:h-20">
-          <div className="flex items-center justify-start">
-            <button
-              className="lg:hidden inline-flex h-11 w-11 items-center justify-center text-ink cursor-pointer"
-              onClick={() => setIsMenuOpen((open) => !open)}
-              aria-label={isMenuOpen ? "Cerrar menú" : "Abrir menú"}
-              aria-expanded={isMenuOpen}
-              aria-controls="mobile-menu"
-            >
-              {isMenuOpen ? (
-                <X className="h-6 w-6" aria-hidden="true" />
-              ) : (
-                <Menu className="h-6 w-6" aria-hidden="true" />
-              )}
-            </button>
+    <>
+      {/* The spacer reserves the top-of-page height in the flow; the fixed bar
+          shrinks over the content without ever shifting the page, and stays
+          put when the mobile menu locks body scroll. */}
+      <div aria-hidden="true" className="h-20 lg:h-24" />
+      <header className="pointer-events-none fixed inset-x-0 top-0 z-[90]">
+        <div
+          className={cn(
+            "pointer-events-auto border-b bg-ground text-ink transition-[height,border-color] duration-300 ease-out motion-reduce:transition-none",
+            scrolled
+              ? "h-14 border-ink/10 lg:h-16"
+              : "h-20 border-transparent lg:h-24",
+          )}
+        >
+          <div className="container mx-auto h-full px-4 sm:px-6 lg:px-8">
+            <div className="grid h-full grid-cols-[1fr_auto_1fr] items-center">
+              <div className="flex items-center justify-start">
+                <button
+                  className="lg:hidden inline-flex h-11 w-11 items-center justify-center text-ink cursor-pointer"
+                  onClick={() => setIsMenuOpen((open) => !open)}
+                  aria-label={isMenuOpen ? "Cerrar menú" : "Abrir menú"}
+                  aria-expanded={isMenuOpen}
+                  aria-controls="mobile-menu"
+                >
+                  {isMenuOpen ? (
+                    <X className="h-6 w-6" aria-hidden="true" />
+                  ) : (
+                    <Menu className="h-6 w-6" aria-hidden="true" />
+                  )}
+                </button>
 
-            <nav
-              className="hidden lg:flex items-center gap-4 xl:gap-7"
-              aria-label="Navegación principal"
-            >
-              {NAV_LINKS.map((link) => (
-                <Link
-                  key={link.href}
-                  href={link.href}
-                  aria-current={isActive(link.href) ? "page" : undefined}
+                <nav
+                  className="hidden lg:flex items-center gap-4 xl:gap-7"
+                  aria-label="Navegación principal"
+                >
+                  {NAV_LINKS.map((link) => (
+                    <Link
+                      key={link.href}
+                      href={link.href}
+                      aria-current={isActive(link.href) ? "page" : undefined}
+                      className={cn(
+                        "inline-flex items-center min-h-11 text-base xl:text-[1.05rem] font-medium transition-colors underline-offset-8 decoration-2",
+                        isActive(link.href)
+                          ? "text-ink underline decoration-tierra-600"
+                          : "text-stone-700 hover:text-ink hover:underline hover:decoration-ink/30",
+                      )}
+                    >
+                      {link.label}
+                    </Link>
+                  ))}
+                </nav>
+              </div>
+
+              <Link
+                href="/"
+                aria-label="YerbaXanaes — Inicio"
+                className="inline-flex min-h-11 items-center justify-center px-2"
+                onClick={() => setIsMenuOpen(false)}
+              >
+                {/* Seal only, cropped to its greca ring so its square ground never shows. */}
+                <span
                   className={cn(
-                    "inline-flex items-center min-h-11 text-base xl:text-[1.05rem] font-medium transition-colors underline-offset-8 decoration-2",
-                    isActive(link.href)
-                      ? "text-ink underline decoration-tierra-600"
-                      : "text-stone-700 hover:text-ink hover:underline hover:decoration-ink/30",
+                    "relative h-12 w-12 shrink-0 overflow-hidden rounded-full transition-transform duration-300 ease-out motion-reduce:transition-none lg:h-16 lg:w-16",
+                    scrolled ? "scale-[0.85]" : "scale-[1.2]",
                   )}
                 >
-                  {link.label}
-                </Link>
-              ))}
-            </nav>
-          </div>
+                  <BrandSeal
+                    size={98}
+                    className="absolute left-1/2 top-1/2 hidden h-[98px] w-[98px] max-w-none -translate-x-1/2 -translate-y-1/2 lg:block"
+                  />
+                  <BrandSeal
+                    size={73}
+                    className="absolute left-1/2 top-1/2 h-[73px] w-[73px] max-w-none -translate-x-1/2 -translate-y-1/2 lg:hidden"
+                  />
+                </span>
+              </Link>
 
-          <Link
-            href="/"
-            aria-label="YerbaXanaes — Inicio"
-            className="inline-flex min-h-11 items-center justify-center px-2"
-            onClick={() => setIsMenuOpen(false)}
-          >
-            {/* Seal only, cropped to its greca ring so its square ground never shows. */}
-            <span className="relative h-12 w-12 shrink-0 overflow-hidden rounded-full lg:h-16 lg:w-16">
-              <BrandSeal size={98} className="absolute left-1/2 top-1/2 hidden h-[98px] w-[98px] max-w-none -translate-x-1/2 -translate-y-1/2 lg:block" />
-              <BrandSeal size={73} className="absolute left-1/2 top-1/2 h-[73px] w-[73px] max-w-none -translate-x-1/2 -translate-y-1/2 lg:hidden" />
-            </span>
-          </Link>
+              <div className="flex items-center justify-end gap-1 sm:gap-2">
+                <motion.button
+                  whileHover={{ scale: 1.05 }}
+                  whileTap={{ scale: 0.95 }}
+                  onClick={() => {
+                    setIsMenuOpen(false);
+                    toggleCart();
+                  }}
+                  className="relative inline-flex h-11 w-11 items-center justify-center text-ink hover:text-tierra-700 transition-colors cursor-pointer"
+                  aria-label={
+                    itemCount > 0
+                      ? `Abrir carrito (${itemCount} producto${itemCount !== 1 ? "s" : ""})`
+                      : "Abrir carrito"
+                  }
+                >
+                  <ShoppingCart className="h-6 w-6" aria-hidden="true" />
 
-          <div className="flex items-center justify-end gap-1 sm:gap-2">
-            <motion.button
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
-              onClick={() => {
-                setIsMenuOpen(false);
-                toggleCart();
-              }}
-              className="relative inline-flex h-11 w-11 items-center justify-center text-ink hover:text-tierra-700 transition-colors cursor-pointer"
-              aria-label={
-                itemCount > 0
-                  ? `Abrir carrito (${itemCount} producto${itemCount !== 1 ? "s" : ""})`
-                  : "Abrir carrito"
-              }
-            >
-              <ShoppingCart className="h-6 w-6" aria-hidden="true" />
-
-              <AnimatePresence mode="wait">
-                {itemCount > 0 && (
-                  <motion.span
-                    key={itemCount}
-                    initial={{ scale: 0 }}
-                    animate={{ scale: 1 }}
-                    exit={{ scale: 0 }}
-                    transition={{ type: "spring", stiffness: 500, damping: 25 }}
-                    className="absolute top-0.5 right-0.5 h-5 min-w-5 px-1 rounded-full bg-tierra-600 text-label text-xs flex items-center justify-center font-bold"
-                    aria-hidden="true"
-                  >
-                    {itemCount > 9 ? "9+" : itemCount}
-                  </motion.span>
-                )}
-              </AnimatePresence>
-            </motion.button>
+                  <AnimatePresence mode="wait">
+                    {itemCount > 0 && (
+                      <motion.span
+                        key={itemCount}
+                        initial={{ scale: 0 }}
+                        animate={{ scale: 1 }}
+                        exit={{ scale: 0 }}
+                        transition={{
+                          type: "spring",
+                          stiffness: 500,
+                          damping: 25,
+                        }}
+                        className="absolute top-0.5 right-0.5 h-5 min-w-5 px-1 rounded-full bg-tierra-600 text-label text-xs flex items-center justify-center font-bold"
+                        aria-hidden="true"
+                      >
+                        {itemCount > 9 ? "9+" : itemCount}
+                      </motion.span>
+                    )}
+                  </AnimatePresence>
+                </motion.button>
+              </div>
+            </div>
           </div>
         </div>
-      </div>
-      <div aria-hidden="true" className="greca h-5 text-ink" />
-      {mobileMenu}
-    </header>
+        {mobileMenu}
+      </header>
+    </>
   );
 }
