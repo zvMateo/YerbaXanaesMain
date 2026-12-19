@@ -26,7 +26,7 @@ export function PersonalInfoStep() {
   return (
     <div className="space-y-6">
       <div className="text-center mb-8">
-        <h2 className="text-2xl font-bold text-stone-900 mb-2">
+        <h2 className="font-serif text-3xl text-ink mb-2">
           Tus datos personales
         </h2>
         <p className="text-stone-600">

@@ -161,7 +161,7 @@ export function WithdrawalForm() {
   }
 
   return (
-    <div className="rounded-2xl border border-border bg-card p-6 sm:p-8">
+    <div className="rounded-md border border-border bg-card p-6 sm:p-8">
       <h2 className="font-serif text-2xl font-bold text-shadow mb-1">
         Tu solicitud
       </h2>
@@ -276,7 +276,7 @@ export function WithdrawalForm() {
         <button
           type="submit"
           disabled={isSubmitting}
-          className="inline-flex min-h-11 w-full sm:w-auto items-center justify-center gap-2 rounded-full bg-palm px-8 py-3 font-semibold text-white transition-colors hover:bg-yerba-700 disabled:cursor-wait disabled:opacity-80"
+          className="inline-flex min-h-11 w-full sm:w-auto items-center justify-center gap-2 rounded-md bg-ink px-8 py-3 font-bold text-label transition-colors hover:bg-yerba-700 disabled:cursor-wait disabled:opacity-80"
         >
           {isSubmitting && (
             <LoaderCircle
@@ -354,7 +354,7 @@ function WithdrawalReceipt({ code }: { code: string }) {
   }
 
   return (
-    <div className="rounded-2xl border border-border bg-card p-6 sm:p-8">
+    <div className="rounded-md border border-border bg-card p-6 sm:p-8">
       <h2
         ref={headingRef}
         tabIndex={-1}

@@ -11,8 +11,124 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  --font-sans: var(--font-source-sans);
-  --font-serif: var(--font-playfair);
+  --font-sans: var(--font-alegreya-sans);
+  /* Headings keep the `font-serif` utility name across the codebase; the
+     storefront sets them in Mate (Eduardo Tunni), after the logo's serif caps. */
+  --font-serif: var(--font-mate);
+  /* Short hand labels and captions, after the logo's ring lettering. */
+  --font-hand: var(--font-patrick-hand-sc);
+
+  /* Alegreya Sans runs small (short x-height): one step up across the shop. */
+  --text-xs: 0.8125rem;
+  --text-sm: 0.9375rem;
+  --text-base: 1.0625rem;
+  --text-lg: 1.1875rem;
+
+  /* Storefront world: the Yerba Xana logo. Peach paper owns the page,
+     green-black ink owns text, the greca and the dark bands, terracotta sets
+     display words and prices, leaf green marks agroecological facts. These
+     override the shared tokens for the storefront only; the backoffice keeps
+     packages/ui/tokens.css as is. */
+  --color-ink: #1c2a1c;
+  --color-ground: #f6dfc6;
+  --color-label: #fdf6ee;
+
+  /* Ink-to-leaf greens (the logo's line and its two leaves). */
+  --color-monte-50: #f1f3e6;
+  --color-monte-100: #e2e7cc;
+  --color-monte-200: #c9d3a4;
+  --color-monte-300: #a9ba78;
+  --color-monte-400: #8ba256;
+  --color-monte-500: #6f8a3e;
+  --color-monte-600: #4f672b;
+  --color-monte-700: #3c5229;
+  --color-monte-800: #2a3b22;
+  --color-monte-900: #1f2c1c;
+  --color-monte-950: #151f14;
+
+  /* Terracotta, the logo lettering. 600 and darker pass on paper. */
+  --color-tierra-50: #fcf1ea;
+  --color-tierra-100: #f8e0d2;
+  --color-tierra-200: #f0c2a6;
+  --color-tierra-300: #e59f78;
+  --color-tierra-400: #d6804f;
+  --color-tierra-500: #c4663a;
+  --color-tierra-600: #a9532d;
+  --color-tierra-700: #8c4324;
+  --color-tierra-800: #6e351e;
+  --color-tierra-900: #532818;
+
+  /* Paper, the logo ground, from label cream to deep peach. */
+  --color-canchada-50: #fdf6ee;
+  --color-canchada-100: #faeddf;
+  --color-canchada-200: #f6dfc6;
+  --color-canchada-300: #eecaa6;
+  --color-canchada-500: #d9a77a;
+  --color-canchada-700: #8a6440;
+
+  /* Legacy brand names, remapped so every existing screen joins the world. */
+  --color-palm: #4f672b;
+  --color-leaf: #7f9a44;
+  --color-shadow: #1c2a1c;
+  --color-terra: #a9532d;
+  --color-cream: #f6dfc6;
+
+  --color-yerba-50: #f1f3e6;
+  --color-yerba-100: #e2e7cc;
+  --color-yerba-200: #c9d3a4;
+  --color-yerba-300: #a9ba78;
+  --color-yerba-400: #8ba256;
+  --color-yerba-500: #6f8a3e;
+  --color-yerba-600: #4f672b;
+  --color-yerba-700: #3c5229;
+  --color-yerba-800: #2a3b22;
+  --color-yerba-900: #1f2c1c;
+  --color-yerba-950: #151f14;
+
+  --color-earth-50: #fcf1ea;
+  --color-earth-100: #f8e0d2;
+  --color-earth-200: #f0c2a6;
+  --color-earth-300: #e59f78;
+  --color-earth-400: #d6804f;
+  --color-earth-500: #c4663a;
+  --color-earth-600: #a9532d;
+  --color-earth-700: #8c4324;
+  --color-earth-800: #6e351e;
+  --color-earth-900: #532818;
+  --color-earth-950: #3a1c10;
+
+  /* Neutrals tinted toward paper and ink, replacing Tailwind's stone. */
+  --color-stone-50: #fbf6ef;
+  --color-stone-100: #f3e9dc;
+  --color-stone-200: #e7d7c3;
+  --color-stone-300: #d4bfa5;
+  --color-stone-400: #a8937a;
+  --color-stone-500: #6f604e;
+  --color-stone-600: #594d3f;
+  --color-stone-700: #433a30;
+  --color-stone-800: #2e2921;
+  --color-stone-900: #1f1c17;
+  --color-stone-950: #13110d;
+}
+
+:root {
+  --background: #f6dfc6;
+  --foreground: #1c2a1c;
+  --card: #fdf6ee;
+  --card-foreground: #1c2a1c;
+  --popover: #fdf6ee;
+  --popover-foreground: #1c2a1c;
+  --primary: #1c2a1c;
+  --primary-foreground: #fdf6ee;
+  --secondary: #faeddf;
+  --secondary-foreground: #1c2a1c;
+  --muted: #f3e9dc;
+  --muted-foreground: #594d3f;
+  --accent: #a9532d;
+  --accent-foreground: #fdf6ee;
+  --border: #e2c8aa;
+  --input: #c9ab8a;
+  --ring: #1c2a1c;
 }
 
 @layer base {
@@ -21,6 +137,8 @@
   }
   body {
     @apply bg-background text-foreground;
+    font-size: var(--text-base);
+    font-weight: 500;
   }
 
   /* Foco visible en todo el sitio. Verde oscuro de marca sobre superficies
@@ -42,9 +160,81 @@
   }
 
   ::selection {
-    background-color: --theme(--color-yerba-800);
-    color: --theme(--color-cream);
+    background-color: --theme(--color-ink);
+    color: --theme(--color-ground);
   }
+
+  html {
+    scrollbar-color: --theme(--color-ink) --theme(--color-canchada-300);
+    caret-color: --theme(--color-tierra-600);
+  }
+
+  /* Mate ships one weight: never let the browser fake a bold. */
+  .font-serif {
+    font-synthesis-weight: none;
+    letter-spacing: -0.01em;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+}
+
+/* Toasts in the storefront palette (the shared tokens keep the old greens). */
+[data-sonner-toast][data-type="success"] {
+  background: #1c2a1c !important;
+  color: #fdf6ee !important;
+  border-color: #1c2a1c !important;
+}
+[data-sonner-toast][data-type="info"] {
+  background: #1c2a1c !important;
+  color: #fdf6ee !important;
+  border-color: #1c2a1c !important;
+}
+[data-sonner-toast][data-type="warning"] {
+  background: #fdf6ee !important;
+  color: #1c2a1c !important;
+  border-color: #a9532d !important;
+}
+[data-sonner-toast][data-type="warning"] [data-button] {
+  background: #a9532d !important;
+  color: #fdf6ee !important;
+}
+[data-sonner-toast][data-type="info"] [data-button],
+[data-sonner-toast][data-type="success"] [data-button] {
+  background: #f6dfc6 !important;
+  color: #1c2a1c !important;
+}
+
+/* The greca: the logo's meander, one authored SVG used as a mask so it takes
+   the current text color. A band is a block with a height; the tile keeps
+   its aspect and repeats along the band. */
+.greca {
+  --greca: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-0.5 -2.25 10 14.5'%3E%3Cg fill='none' stroke='black' stroke-width='1'%3E%3Cpath d='M-0.5 -1.75H9.5M-0.5 11.75H9.5'/%3E%3Cpath d='M0 10V0H8V6H4V4H6V2H2V8H10' stroke-linecap='square'/%3E%3C/g%3E%3C/svg%3E");
+  background-color: currentColor;
+  -webkit-mask: var(--greca) left center / auto 100% repeat-x;
+  mask: var(--greca) left center / auto 100% repeat-x;
+}
+/* The same meander turned upright, for the sides of a frame. */
+.greca-v {
+  --greca: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-2.25 -0.5 14.5 10'%3E%3Cg fill='none' stroke='black' stroke-width='1'%3E%3Cpath d='M-1.75 -0.5V9.5M11.75 -0.5V9.5'/%3E%3Cpath d='M10 0H0V8H6V4H4V6H2V2H8V10' stroke-linecap='square'/%3E%3C/g%3E%3C/svg%3E");
+  background-color: currentColor;
+  -webkit-mask: var(--greca) center top / 100% auto repeat-y;
+  mask: var(--greca) center top / 100% auto repeat-y;
+}
+
+/* Guarda pampa: own band drawn from the traditional stepped lozenge (cruz
+   escalonada) with its centre dot, small diamonds between and the red edge
+   stripes of the woven poncho, tuned here to ink #1c2a1c and terracotta
+   #a9532d. The negative space stays transparent so the paper ground shows
+   through. Tile 42x32; render it 32px tall (h-8) for a 1:1 pixel grid. */
+.guarda-pampa {
+  --guarda-pampa: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='42' height='32' viewBox='0 0 42 32' shape-rendering='crispEdges'%3E%3Cg fill='%23a9532d'%3E%3Cpath d='M0 0h42v2H0zM0 30h42v2H0z'/%3E%3C/g%3E%3Cg fill='%231c2a1c'%3E%3Cpath d='M8 4h6v3H8zM8 25h6v3H8zM5 7h12v3H5zM5 22h12v3H5zM3 10h2v3H3zM19 10h2v3h-2zM1 13h4v6H1zM19 13h4v6h-4zM3 19h2v3H3zM19 19h2v3h-2zM9 14h4v4H9zM30 12h4v2h-4zM28 14h8v4h-8zM30 18h4v2h-4zM30 2h4v2h-4zM28 4h8v2h-8zM30 28h4v2h-4zM28 26h8v2h-8z'/%3E%3C/g%3E%3C/svg%3E");
+  background-image: var(--guarda-pampa);
+  background-position: left center;
+  background-repeat: repeat-x;
+  background-size: auto 100%;
 }
 
 /* Visible by default; motion/react enhances after hydration. */

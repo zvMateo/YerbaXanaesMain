@@ -82,14 +82,14 @@ export default async function ProductosPage({
 
       <main className="flex-1 bg-cream">
         {/* Page Header */}
-        <div className="border-b border-border">
+        <div className="border-b border-ink/15">
           <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-8 md:py-10">
-            <h1 className="font-serif text-3xl md:text-4xl font-bold text-shadow">
+            <h1 className="font-serif text-4xl text-ink md:text-5xl">
               Nuestros productos
             </h1>
-            <p className="text-shadow/75 mt-2">
-              Descubrí nuestra selección de yerba mate, mates artesanales y
-              accesorios premium
+            <p className="mt-2 max-w-2xl text-lg text-stone-700">
+              Yerba agroecológica de Misiones que fraccionamos nosotros, y
+              mates, bombillas y accesorios para acompañarla
             </p>
           </div>
         </div>
@@ -129,13 +129,13 @@ export async function generateMetadata({ searchParams }: ProductosPageProps) {
   if (category) {
     return {
       title: category.charAt(0).toUpperCase() + category.slice(1),
-      description: `Explorá nuestra selección de ${category} premium`,
+      description: `Explorá ${category} en YerbaXanaes: yerba agroecológica de Misiones, fraccionada en Villa del Rosario.`,
     };
   }
 
   return {
     title: "Productos",
     description:
-      "Descubrí nuestra selección de yerba mate, mates artesanales y accesorios premium",
+      "Yerba agroecológica de Misiones fraccionada en Villa del Rosario, mates, bombillas y accesorios. Envíos a todo el país.",
   };
 }

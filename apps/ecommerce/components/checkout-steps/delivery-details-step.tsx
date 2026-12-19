@@ -405,7 +405,7 @@ export function DeliveryDetailsStep({
   return (
     <div className="space-y-6">
       <div className="text-center mb-8">
-        <h2 className="text-2xl font-bold text-stone-900 mb-2">
+        <h2 className="font-serif text-3xl text-ink mb-2">
           {isDomicilio ? "Dirección de envío" : "Sucursal de retiro"}
         </h2>
         <p className="text-stone-600">
@@ -746,7 +746,7 @@ export function DeliveryDetailsStep({
                               <Building2 className="h-5 w-5 text-stone-400 mt-0.5 shrink-0" />
                             )}
                             <div className="flex-1 min-w-0">
-                              <p className="text-sm font-medium text-stone-900">
+                              <p className="text-sm font-medium text-ink">
                                 {agency.name}
                               </p>
                               <p className="text-xs text-stone-600 truncate">
@@ -798,7 +798,7 @@ export function DeliveryDetailsStep({
       {/* === COTIZACIÓN (tarifas filtradas al tipo elegido) === */}
       {freeShipping ? (
         <div className="mt-4 pt-4 border-t border-stone-200">
-          <div className="flex items-start gap-2 rounded-xl border border-yerba-200 bg-yerba-50 p-4 text-sm text-yerba-800">
+          <div className="flex items-start gap-2 rounded-md border border-monte-200 bg-monte-50 p-4 text-sm text-yerba-800">
             <CheckCircle2 className="h-4 w-4 mt-0.5 shrink-0" aria-hidden="true" />
             <p>
               <span className="font-semibold">Envío sin cargo</span> con Correo
@@ -809,7 +809,7 @@ export function DeliveryDetailsStep({
       ) : (
       <div className="mt-4 space-y-3 pt-4 border-t border-stone-200">
         {ratesLoading && (
-          <div className="flex items-center gap-2 p-4 bg-stone-50 rounded-xl text-stone-600 text-sm">
+          <div className="flex items-center gap-2 p-4 bg-canchada-100 rounded-md text-stone-600 text-sm">
             <Loader2 className="h-4 w-4 animate-spin" />
             Cotizando envío con Correo Argentino...
           </div>
@@ -817,7 +817,7 @@ export function DeliveryDetailsStep({
 
         {/* Sin sucursales el bloque de arriba ya ofrece las salidas: no repetirlas. */}
         {ratesError && !ratesLoading && !(isSucursal && agenciesError) && (
-          <div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-800 text-sm">
+          <div className="space-y-3 rounded-md border border-amber-200 bg-amber-50 p-4 text-amber-800 text-sm">
             <div className="flex items-start gap-2">
               <AlertCircle className="h-4 w-4 mt-0.5 shrink-0" />
               <p>{ratesError}</p>
@@ -848,7 +848,7 @@ export function DeliveryDetailsStep({
               return (
                 <label
                   key={`${rate.deliveredType}-${rate.productName}-${i}`}
-                  className={`relative flex items-center justify-between p-3 border-2 rounded-xl cursor-pointer transition-all ${RADIO_ROW_FOCUS} ${
+                  className={`relative flex items-center justify-between p-3 border-2 rounded-md cursor-pointer transition-all ${RADIO_ROW_FOCUS} ${
                     isSelected
                       ? "border-yerba-600 bg-yerba-50"
                       : "border-stone-200 hover:border-yerba-300"
@@ -869,7 +869,7 @@ export function DeliveryDetailsStep({
                       <div className="w-5 h-5 border-2 border-shadow/60 rounded-full" />
                     )}
                     <div>
-                      <p className="text-sm font-medium text-stone-900">
+                      <p className="text-sm font-medium text-ink">
                         {rate.productName}
                       </p>
                       <p className="text-xs text-stone-600">
@@ -878,7 +878,7 @@ export function DeliveryDetailsStep({
                       </p>
                     </div>
                   </div>
-                  <span className="font-semibold text-stone-900">
+                  <span className="font-semibold text-ink">
                     {formatARS(rate.price)}
                   </span>
                 </label>

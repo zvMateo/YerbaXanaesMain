@@ -250,7 +250,7 @@ export default async function CheckoutSuccessPage({
                 href={ticketUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="flex min-h-11 items-center justify-center gap-2 w-full bg-terra text-shadow px-6 py-3 rounded-full font-semibold hover:bg-terra/90 transition-colors"
+                className="flex min-h-11 items-center justify-center gap-2 w-full bg-monte-800 text-white px-6 py-3 rounded-full font-semibold hover:bg-terra/90 transition-colors"
               >
                 Ver comprobante de pago
                 <ArrowRight className="w-5 h-5" aria-hidden="true" />
@@ -516,7 +516,7 @@ const TONE_BADGE: Record<Tone, string> = {
 };
 
 const primaryActionClass =
-  "flex min-h-11 items-center justify-center gap-2 w-full bg-palm text-white px-6 py-3 rounded-full font-semibold hover:bg-yerba-700 transition-colors";
+  "flex min-h-11 items-center justify-center gap-2 w-full bg-ink text-label px-6 py-3 rounded-md font-bold hover:bg-monte-800 transition-colors";
 
 function PageShell({
   children,
@@ -571,7 +571,7 @@ function StatusCard({
   children: React.ReactNode;
 }) {
   return (
-    <div className="bg-card border border-border rounded-2xl p-6 sm:p-8 text-center">
+    <div className="bg-card border border-border rounded-md p-6 sm:p-8 text-center">
       <div
         className={`w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-6 ${TONE_BADGE[tone]}`}
       >

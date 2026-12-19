@@ -81,7 +81,7 @@ export function OrderSummary({
         <button
           type="button"
           onClick={() => setExpanded((v) => !v)}
-          className="w-full min-h-11 bg-palm text-white rounded-xl p-4 flex items-center justify-between gap-3 hover:bg-palm/90 transition-colors text-left"
+          className="w-full min-h-11 bg-ink text-label rounded-md p-4 flex items-center justify-between gap-3 hover:bg-monte-800 transition-colors text-left"
           aria-expanded={expanded}
         >
           <div className="flex items-center gap-3 min-w-0">
@@ -109,7 +109,7 @@ export function OrderSummary({
         </button>
       ) : (
         <div className="text-center mb-8">
-          <h2 className="text-2xl font-bold text-stone-900 mb-2">
+          <h2 className="font-serif text-3xl text-ink mb-2">
             Resumen del pedido
           </h2>
           <p className="text-stone-600">
@@ -127,8 +127,8 @@ export function OrderSummary({
             className="space-y-6 overflow-hidden"
           >
       {/* Productos */}
-      <div className="bg-stone-50 rounded-xl p-4">
-        <h3 className="font-semibold text-stone-900 mb-4 flex items-center gap-2">
+      <div className="bg-canchada-100 rounded-md p-4">
+        <h3 className="font-semibold text-ink mb-4 flex items-center gap-2">
           <Package className="h-5 w-5 text-yerba-600" />
           Productos ({items.length})
         </h3>
@@ -136,7 +136,7 @@ export function OrderSummary({
           {items.map((item) => (
             <div
               key={item.id}
-              className="flex items-center gap-3 bg-white p-3 rounded-lg"
+              className="flex items-center gap-3 bg-label p-3 rounded-md"
             >
               {/* Imagen */}
               <div className="w-16 h-16 bg-stone-100 rounded-lg overflow-hidden shrink-0 relative">
@@ -156,7 +156,7 @@ export function OrderSummary({
 
               {/* Info */}
               <div className="flex-1 min-w-0">
-                <p className="font-medium text-stone-900 truncate">
+                <p className="font-medium text-ink truncate">
                   {item.productName}
                 </p>
                 <p className="text-sm text-stone-500">
@@ -166,7 +166,7 @@ export function OrderSummary({
 
               {/* Precio */}
               <div className="text-right">
-                <p className="font-semibold text-stone-900">
+                <p className="font-semibold text-ink">
                   {formatARS(item.price * item.quantity)}
                 </p>
                 <p className="text-xs text-stone-500">
@@ -179,24 +179,24 @@ export function OrderSummary({
       </div>
 
       {/* Datos del cliente */}
-      <div className="bg-stone-50 rounded-xl p-4">
-        <h3 className="font-semibold text-stone-900 mb-4">Tus datos</h3>
+      <div className="bg-canchada-100 rounded-md p-4">
+        <h3 className="font-semibold text-ink mb-4">Tus datos</h3>
         <div className="space-y-2 text-sm">
           <div className="flex justify-between">
             <span className="text-stone-500">Nombre</span>
-            <span className="font-medium text-stone-900">
+            <span className="font-medium text-ink">
               {formData.customerName}
             </span>
           </div>
           <div className="flex justify-between">
             <span className="text-stone-500">Email</span>
-            <span className="font-medium text-stone-900">
+            <span className="font-medium text-ink">
               {formData.customerEmail}
             </span>
           </div>
           <div className="flex justify-between">
             <span className="text-stone-500">Teléfono</span>
-            <span className="font-medium text-stone-900">
+            <span className="font-medium text-ink">
               {formData.customerPhone}
             </span>
           </div>
@@ -204,8 +204,8 @@ export function OrderSummary({
       </div>
 
       {/* Entrega */}
-      <div className="bg-stone-50 rounded-xl p-4">
-        <h3 className="font-semibold text-stone-900 mb-4 flex items-center gap-2">
+      <div className="bg-canchada-100 rounded-md p-4">
+        <h3 className="font-semibold text-ink mb-4 flex items-center gap-2">
           <Truck className="h-5 w-5 text-yerba-600" />
           Entrega
         </h3>
@@ -214,7 +214,7 @@ export function OrderSummary({
             <>
               <div className="flex justify-between">
                 <span className="text-stone-500">Método</span>
-                <span className="font-medium text-stone-900">
+                <span className="font-medium text-ink">
                   {formData.shippingDeliveryType === "S"
                     ? "Retiro en sucursal"
                     : "Envío a domicilio"}
@@ -222,7 +222,7 @@ export function OrderSummary({
               </div>
               <div className="flex justify-between">
                 <span className="text-stone-500">Dirección</span>
-                <span className="font-medium text-stone-900 text-right">
+                <span className="font-medium text-ink text-right">
                   {[
                     formData.streetName,
                     formData.streetNumber,
@@ -235,13 +235,13 @@ export function OrderSummary({
               </div>
               <div className="flex justify-between">
                 <span className="text-stone-500">Ciudad</span>
-                <span className="font-medium text-stone-900">
+                <span className="font-medium text-ink">
                   {formData.city}
                 </span>
               </div>
               <div className="flex justify-between">
                 <span className="text-stone-500">CP</span>
-                <span className="font-medium text-stone-900">
+                <span className="font-medium text-ink">
                   {formData.zipCode}
                 </span>
               </div>
@@ -249,7 +249,7 @@ export function OrderSummary({
                 formData.shippingAgencyName && (
                   <div className="flex justify-between">
                     <span className="text-stone-500">Sucursal</span>
-                    <span className="font-medium text-stone-900 text-right">
+                    <span className="font-medium text-ink text-right">
                       {formData.shippingAgencyName}
                     </span>
                   </div>
@@ -259,13 +259,13 @@ export function OrderSummary({
             <>
               <div className="flex justify-between">
                 <span className="text-stone-500">Método</span>
-                <span className="font-medium text-stone-900">
+                <span className="font-medium text-ink">
                   Retiro en local
                 </span>
               </div>
               <div className="flex justify-between">
                 <span className="text-stone-500">Dirección</span>
-                <span className="font-medium text-stone-900 text-right">
+                <span className="font-medium text-ink text-right">
                   {brand.locationLabel}
                 </span>
               </div>
@@ -275,8 +275,8 @@ export function OrderSummary({
       </div>
 
       {/* Pago */}
-      <div className="bg-stone-50 rounded-xl p-4">
-        <h3 className="font-semibold text-stone-900 mb-4 flex items-center gap-2">
+      <div className="bg-canchada-100 rounded-md p-4">
+        <h3 className="font-semibold text-ink mb-4 flex items-center gap-2">
           {isMercadoPago ? (
             <MercadoPagoLogo
               variant="horizontal"
@@ -290,7 +290,7 @@ export function OrderSummary({
         <div className="space-y-2 text-sm">
           <div className="flex justify-between">
             <span className="text-stone-500">Método</span>
-            <span className="font-medium text-stone-900">
+            <span className="font-medium text-ink">
               {paymentMethodLabels[formData.paymentMethod]?.label}
             </span>
           </div>
@@ -306,7 +306,7 @@ export function OrderSummary({
       </div>
 
       {/* Totales */}
-      <div className="bg-yerba-600 text-white rounded-xl p-4">
+      <div className="bg-ink text-label rounded-md p-4">
         <h3 className="font-semibold mb-4">Totales</h3>
         <div className="space-y-2 text-sm">
           <div className="flex justify-between">

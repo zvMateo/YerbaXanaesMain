@@ -6,7 +6,7 @@
 export const brand = {
   businessName: "YerbaXanaes",
   tagline:
-    "Llevando la tradición del mate argentino a tu hogar con la mejor calidad y sabor.",
+    "Yerba agroecológica de Misiones, directo del productor, fraccionada en Villa del Rosario, Córdoba.",
 
   // Ubicación
   city: "Villa del Rosario",

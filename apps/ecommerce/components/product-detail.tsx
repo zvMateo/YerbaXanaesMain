@@ -9,7 +9,10 @@ import {
   useTransform,
 } from "motion/react";
 import { Product, ProductVariant } from "@repo/types";
-import { sortVariantsBySize } from "@/lib/variant-order";
+import { parseWeightGrams, sortVariantsBySize } from "@/lib/variant-order";
+import { perKgSaving, pricePerKg } from "@/lib/price-per-kg";
+import { PackImage } from "@/components/home/pack-image";
+import { GrecaFrame } from "@/components/home/greca-frame";
 import {
   ShoppingCart,
   Check,
@@ -72,10 +75,11 @@ function ImageGallery({
 
   return (
     <div className="space-y-4">
-      {/* Main Image - Human-Core: Zoom suave */}
+      {/* Main image, framed in the logo's greca like the home photos. */}
+      <GrecaFrame>
       <div
         ref={frameRef}
-        className="relative aspect-square bg-muted rounded-2xl overflow-hidden cursor-zoom-in motion-reduce:cursor-default group"
+        className="relative aspect-square bg-canchada-100 overflow-hidden cursor-zoom-in motion-reduce:cursor-default group"
         onMouseEnter={() => {
           if (!reduceMotion) setIsZoomed(true);
         }}
@@ -117,13 +121,14 @@ function ImageGallery({
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              className="absolute top-4 right-4 bg-card/90 backdrop-blur px-3 py-1 rounded-full text-xs font-medium text-shadow/80"
+              className="absolute top-4 right-4 bg-label px-3 py-1 rounded-full font-hand text-sm text-ink shadow-[0_6px_14px_-8px_rgba(28,42,28,0.5)]"
             >
               Zoom activo
             </motion.div>
           )}
         </AnimatePresence>
       </div>
+      </GrecaFrame>
 
       {/* Thumbnails - Generative UI: Navegación intuitiva */}
       {displayImages.length > 1 && (
@@ -132,9 +137,9 @@ function ImageGallery({
             <button
               key={index}
               onClick={() => setSelectedImage(index)}
-              className={`relative h-14 w-14 min-h-11 min-w-11 sm:h-20 sm:w-20 rounded-lg overflow-hidden flex-shrink-0 transition-all ${
+              className={`relative h-14 w-14 min-h-11 min-w-11 sm:h-20 sm:w-20 rounded-md overflow-hidden flex-shrink-0 transition-all ${
                 selectedImage === index
-                  ? "ring-2 ring-palm ring-offset-2 ring-offset-cream"
+                  ? "ring-2 ring-ink ring-offset-2 ring-offset-ground"
                   : "opacity-60 hover:opacity-100"
               }`}
             >
@@ -181,57 +186,64 @@ function VariantSelector({
     <div className="space-y-3">
       {variants.length > 1 ? (
         <>
-          <p id={labelId} className="text-sm font-medium text-shadow">
+          <p id={labelId} className="text-sm font-bold text-ink">
             {isSizes ? "Elegí el tamaño" : "Elegí una opción"}
           </p>
 
           <div
             role="group"
             aria-labelledby={labelId}
-            className="flex flex-wrap gap-3"
+            className={
+              isSizes
+                ? `grid gap-2 ${variants.length >= 4 ? "grid-cols-2 sm:grid-cols-4" : variants.length === 3 ? "grid-cols-3" : "grid-cols-2 sm:max-w-sm"}`
+                : "flex flex-wrap gap-2"
+            }
           >
             {sortVariantsBySize(variants).map((variant) => {
               const isSelected = selectedVariant.id === variant.id;
               const hasStock = variant.stock > 0;
-              const isLowStock = variant.stock > 0 && variant.stock < 5;
+              const perKg = isSizes
+                ? pricePerKg({ name: variant.name, price: Number(variant.price) })
+                : null;
 
               return (
-                <motion.button
+                <button
                   type="button"
                   key={variant.id}
                   onClick={() => hasStock && onSelect(variant)}
                   disabled={!hasStock}
                   aria-pressed={isSelected}
-                  whileHover={hasStock ? { scale: 1.02 } : {}}
-                  whileTap={hasStock ? { scale: 0.98 } : {}}
-                  className={`relative min-h-11 px-5 py-3 rounded-xl border-2 transition-all ${
+                  className={`relative flex min-h-11 flex-col rounded-md border text-left transition-colors ${
+                    isSizes ? "px-3 pb-2.5 pt-3" : "px-4 py-2.5"
+                  } ${
                     isSelected
-                      ? "border-palm bg-muted text-yerba-800"
+                      ? "border-ink bg-canchada-100 ring-1 ring-ink"
                       : hasStock
-                        ? "border-border bg-card text-shadow hover:border-palm"
-                        : "border-border bg-muted/50 text-shadow/60 cursor-not-allowed"
+                        ? "border-stone-300 bg-label hover:border-ink"
+                        : "border-stone-300 bg-label cursor-not-allowed opacity-55"
                   }`}
                 >
-                  <div className="text-sm font-medium">{variant.name}</div>
-                  <div className="text-xs">{formatARS(variant.price)}</div>
-
-                  {/* Stock Indicator - Human-Core: Estado vivo */}
-                  {/* El pulso es CSS: motion-safe lo apaga con "reducir movimiento" */}
-                  {hasStock && isLowStock && (
-                    <span className="absolute -top-1 -right-1 w-3 h-3 bg-earth-500 rounded-full motion-safe:animate-pulse" />
-                  )}
-
-                  {!hasStock && (
-                    <span className="absolute inset-0 flex items-center justify-center bg-card/85 rounded-xl">
-                      <span className="text-xs font-medium text-shadow/80">
-                        Sin stock
-                      </span>
+                  {isSizes && (
+                    <span className="flex h-14 items-end">
+                      <PackImage grams={parseWeightGrams(variant.name)} raised={isSelected} />
                     </span>
                   )}
-                </motion.button>
+                  <span className={`font-bold text-ink ${isSizes ? "mt-2" : ""}`}>
+                    {variant.name}
+                  </span>
+                  <span className="text-sm tabular-nums text-stone-700">
+                    {!hasStock ? "Sin stock" : formatARS(variant.price)}
+                  </span>
+                  {hasStock && perKg !== null && (
+                    <span className="text-sm tabular-nums text-stone-600">
+                      {formatARS(perKg)} el kilo
+                    </span>
+                  )}
+                </button>
               );
             })}
           </div>
+          {isSizes && <PerKgNote variants={variants} selected={selectedVariant} />}
         </>
       ) : (
         isSizes && (
@@ -262,6 +274,39 @@ function VariantSelector({
         </motion.div>
       )}
     </div>
+  );
+}
+
+// The per-kilo saving against the smallest pack, only when the numbers back
+// it (same rule as the home's pack label).
+function PerKgNote({
+  variants,
+  selected,
+}: {
+  variants: ProductVariant[];
+  selected: ProductVariant;
+}) {
+  const sorted = sortVariantsBySize(variants);
+  const priced = sorted.map((v) => ({ id: v.id, name: v.name, price: Number(v.price) }));
+  const saving = perKgSaving(priced, selected.id);
+  const best = sorted
+    .filter((v) => v.stock > 0)
+    .map((v) => ({ v, saving: perKgSaving(priced, v.id) }))
+    .filter((x) => x.saving !== null)
+    .sort((a, b) => (b.saving ?? 0) - (a.saving ?? 0))[0];
+
+  return (
+    <p className="min-h-5 text-sm" aria-live="polite">
+      {saving ? (
+        <span className="font-bold text-tierra-700">
+          Pagás {formatARS(saving)} menos por kilo que en {sorted[0].name}.
+        </span>
+      ) : best && best.v.id !== selected.id ? (
+        <span className="text-stone-700">
+          En {best.v.name} el kilo te sale {formatARS(best.saving ?? 0)} menos.
+        </span>
+      ) : null}
+    </p>
   );
 }
 
@@ -335,8 +380,8 @@ function AddToCartSection({
     <div className="space-y-4">
       {/* Quantity Selector - Human-Core: Controles intuitivos */}
       <div className="flex items-center gap-4">
-        <span className="text-sm font-medium text-shadow">Cantidad</span>
-        <div className="flex items-center border border-border bg-card rounded-full">
+        <span className="text-sm font-bold text-ink">Cantidad</span>
+        <div className="flex items-center rounded-md border border-ink/30 bg-label">
           <button
             type="button"
             onClick={() => setQuantity(Math.max(1, quantity - 1))}
@@ -362,15 +407,15 @@ function AddToCartSection({
       </div>
 
       {/* Price Display - Generative UI: Precio total actualizado */}
-      <div className="bg-muted rounded-xl p-4">
+      <div className="rounded-md border border-ink/15 bg-label p-4">
         <div className="flex items-baseline justify-between">
-          <span className="text-shadow/80">Total</span>
+          <span className="text-stone-700">Total</span>
 
           <motion.span
             key={variant.price * quantity}
             initial={{ opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
-            className="font-serif text-3xl font-bold text-yerba-700"
+            className="font-serif text-3xl tabular-nums text-tierra-600"
           >
             {formatARS(variant.price * quantity)}
           </motion.span>
@@ -386,12 +431,12 @@ function AddToCartSection({
         disabled={variant.stock === 0 || isAdding}
         whileHover={{ scale: variant.stock > 0 ? 1.02 : 1 }}
         whileTap={{ scale: variant.stock > 0 ? 0.98 : 1 }}
-        className={`hidden lg:flex w-full min-h-12 py-4 rounded-full font-semibold text-lg items-center justify-center gap-2 transition-all ${
+        className={`hidden lg:flex w-full min-h-12 py-4 rounded-md font-bold text-lg items-center justify-center gap-2 transition-colors ${
           variant.stock === 0
             ? "bg-muted text-shadow/60 cursor-not-allowed"
             : isAdding
-              ? "bg-terra text-shadow"
-              : "bg-terra text-shadow hover:bg-terra/90 shadow-lg hover:shadow-xl"
+              ? "bg-monte-800 text-label"
+              : "bg-ink text-label hover:bg-monte-800"
         }`}
       >
         <AnimatePresence mode="wait">
@@ -421,8 +466,8 @@ function AddToCartSection({
       </motion.button>
 
       {/* Único bloque de envío de la ficha (antes repetido en una pestaña). */}
-      <div className="space-y-3 rounded-xl border border-border bg-card/60 p-4 text-sm text-shadow/80 [&_p]:max-w-prose">
-        <p className="font-medium text-shadow">Cómo lo recibís</p>
+      <div className="space-y-3 rounded-md border border-ink/15 bg-label p-4 text-sm text-stone-700 [&_p]:max-w-prose">
+        <p className="font-serif text-xl text-ink">Cómo lo recibís</p>
         <p>
           Retiro en {brand.locationLabel}. Coordinamos el retiro al confirmar
           el pago.
@@ -440,16 +485,17 @@ function AddToCartSection({
         )}
         <Link
           href="/envios"
-          className="inline-flex min-h-11 items-center font-semibold text-yerba-700 underline-offset-2 hover:underline"
+          className="inline-flex min-h-11 items-center font-bold text-ink underline decoration-tierra-600 decoration-2 underline-offset-8 hover:text-tierra-700"
         >
           Ver envíos y retiro
         </Link>
       </div>
 
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-cream/95 px-4 py-3 backdrop-blur lg:hidden pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+      <div className="fixed inset-x-0 bottom-0 z-30 bg-label px-4 pt-5 lg:hidden pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-10px_24px_-16px_rgba(28,42,28,0.5)]">
+        <span aria-hidden="true" className="greca absolute inset-x-0 top-0 h-3 text-ink" />
         <div className="mx-auto flex max-w-lg items-center gap-3">
           <div className="min-w-0">
-            <p className="font-serif text-xl font-bold text-shadow">
+            <p className="font-serif text-2xl tabular-nums text-ink">
               {formatARS(variant.price * quantity)}
             </p>
             <p className="text-xs text-shadow/75">{variant.name}</p>
@@ -458,10 +504,10 @@ function AddToCartSection({
             type="button"
             onClick={handleAddToCart}
             disabled={variant.stock === 0 || isAdding}
-            className={`inline-flex min-h-11 flex-1 items-center justify-center gap-2 rounded-full px-4 font-semibold ${
+            className={`inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-md px-4 font-bold ${
               variant.stock === 0
                 ? "bg-muted text-muted-foreground cursor-not-allowed"
-                : "bg-terra text-shadow"
+                : "bg-ink text-label"
             }`}
           >
             {isAdding ? (
@@ -488,8 +534,8 @@ function AddToCartSection({
 // prepara a pedido (variantes con receta) y qué significa el stock que ve.
 function MadeToOrderNote() {
   return (
-    <div className="rounded-xl border border-border bg-muted p-4">
-      <p className="font-medium text-shadow mb-1 flex items-center gap-2">
+    <div className="rounded-md border border-ink/15 bg-label p-4">
+      <p className="font-bold text-ink mb-1 flex items-center gap-2">
         <Package className="h-4 w-4 text-palm" aria-hidden="true" />
         Se prepara a pedido
       </p>
@@ -537,25 +583,16 @@ export function ProductDetail({ product }: ProductDetailProps) {
       {/* Right Column - Info */}
       <div className="space-y-6">
         {/* Header */}
-        <div>
-          <Link
-            href={`/productos?category=${product.category?.slug}`}
-            className="inline-flex min-h-11 items-center text-sm text-yerba-700 font-medium hover:underline"
-          >
-            {product.category?.name}
-          </Link>
-          <h1 className="font-serif text-3xl md:text-4xl font-bold text-shadow mt-2">
-            {product.name}
-          </h1>
-        </div>
+        <h1 className="font-serif text-4xl leading-tight text-ink md:text-5xl">
+          {product.name}
+        </h1>
 
         {/* Descripción: se muestra una sola vez, junto al nombre. */}
         {product.description ? (
-          <p className="text-shadow/80 leading-relaxed">{product.description}</p>
+          <p className="max-w-prose text-lg leading-relaxed text-stone-700">{product.description}</p>
         ) : null}
 
-        {/* Divider */}
-        <div className="border-t border-border" />
+        <div className="border-t border-ink/15" />
 
         {/* Variant Selector - Generative UI */}
         <VariantSelector
@@ -568,8 +605,7 @@ export function ProductDetail({ product }: ProductDetailProps) {
           <MadeToOrderNote />
         )}
 
-        {/* Divider */}
-        <div className="border-t border-border" />
+        <div className="border-t border-ink/15" />
 
         {/* Add to Cart - Systems-Oriented */}
         <AddToCartSection product={product} variant={selectedVariant} />

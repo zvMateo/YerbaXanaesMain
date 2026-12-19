@@ -74,7 +74,7 @@ export function DeliveryMethodStep() {
   return (
     <div className="space-y-6">
       <div className="text-center mb-8">
-        <h2 id={titleId} className="text-2xl font-bold text-stone-900 mb-2">
+        <h2 id={titleId} className="font-serif text-3xl text-ink mb-2">
           Método de entrega
         </h2>
         <p className="text-stone-600">Elegí cómo querés recibir tu pedido</p>
@@ -87,7 +87,7 @@ export function DeliveryMethodStep() {
         className="grid grid-cols-1 sm:grid-cols-2 gap-4"
       >
         <label
-          className={`relative p-6 border-2 rounded-xl cursor-pointer transition-all ${RADIO_CARD_FOCUS} ${
+          className={`relative p-6 border-2 rounded-md cursor-pointer transition-all ${RADIO_CARD_FOCUS} ${
             deliveryType === "shipping"
               ? "border-yerba-600 bg-yerba-50"
               : "border-stone-200 hover:border-yerba-300"
@@ -114,7 +114,7 @@ export function DeliveryMethodStep() {
               />
             </div>
             <div>
-              <p className="font-semibold text-stone-900">Envío con Correo</p>
+              <p className="font-semibold text-ink">Envío con Correo</p>
               <p className="text-sm text-stone-600 mt-1">
                 Domicilio o sucursal — cotizamos por código postal
               </p>
@@ -123,7 +123,7 @@ export function DeliveryMethodStep() {
         </label>
 
         <label
-          className={`relative p-6 border-2 rounded-xl cursor-pointer transition-all ${RADIO_CARD_FOCUS} ${
+          className={`relative p-6 border-2 rounded-md cursor-pointer transition-all ${RADIO_CARD_FOCUS} ${
             deliveryType === "pickup"
               ? "border-yerba-600 bg-yerba-50"
               : "border-stone-200 hover:border-yerba-300"
@@ -150,7 +150,7 @@ export function DeliveryMethodStep() {
               />
             </div>
             <div>
-              <p className="font-semibold text-stone-900">Retiro en local</p>
+              <p className="font-semibold text-ink">Retiro en local</p>
               <p className="text-sm text-stone-600 mt-1">
                 {brand.locationLabel}
               </p>
@@ -183,7 +183,7 @@ export function DeliveryMethodStep() {
               className="grid grid-cols-1 sm:grid-cols-2 gap-3"
             >
               <label
-                className={`relative p-4 border-2 rounded-xl cursor-pointer transition-all ${RADIO_CARD_FOCUS} ${
+                className={`relative p-4 border-2 rounded-md cursor-pointer transition-all ${RADIO_CARD_FOCUS} ${
                   shippingDeliveryType === "D"
                     ? "border-yerba-600 bg-yerba-50"
                     : "border-stone-200 hover:border-yerba-300"
@@ -206,7 +206,7 @@ export function DeliveryMethodStep() {
                     }`}
                   />
                   <div className="flex-1">
-                    <p className="text-sm font-semibold text-stone-900">
+                    <p className="text-sm font-semibold text-ink">
                       Envío a domicilio
                     </p>
                     <p className="text-xs text-stone-600 mt-0.5">
@@ -220,7 +220,7 @@ export function DeliveryMethodStep() {
               </label>
 
               <label
-                className={`relative p-4 border-2 rounded-xl cursor-pointer transition-all ${RADIO_CARD_FOCUS} ${
+                className={`relative p-4 border-2 rounded-md cursor-pointer transition-all ${RADIO_CARD_FOCUS} ${
                   shippingDeliveryType === "S"
                     ? "border-yerba-600 bg-yerba-50"
                     : "border-stone-200 hover:border-yerba-300"
@@ -243,7 +243,7 @@ export function DeliveryMethodStep() {
                     }`}
                   />
                   <div className="flex-1">
-                    <p className="text-sm font-semibold text-stone-900">
+                    <p className="text-sm font-semibold text-ink">
                       Retiro en sucursal
                     </p>
                     <p className="text-xs text-stone-600 mt-0.5">
@@ -267,7 +267,7 @@ export function DeliveryMethodStep() {
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: "auto" }}
             exit={{ opacity: 0, height: 0 }}
-            className="flex items-start gap-3 p-4 bg-emerald-50 border border-emerald-200 rounded-xl"
+            className="flex items-start gap-3 p-4 bg-monte-50 border border-monte-200 rounded-md"
           >
             <CheckCircle2 className="h-5 w-5 text-emerald-600 shrink-0 mt-0.5" />
             <div>

@@ -1,5 +1,7 @@
 "use client";
 
+import type { LucideIcon } from "lucide-react";
+import { CreditCard, Receipt, Wallet } from "lucide-react";
 import { MercadoPagoLogo } from "@/components/checkout/mercado-pago-logo";
 
 /**
@@ -30,21 +32,21 @@ export function BrandBrick({ variant = "full" }: BrandBrickProps) {
   }
 
   return (
-    <div className="border border-stone-100 rounded-xl p-4 bg-stone-50 space-y-4">
+    <div className="space-y-4 rounded-md border border-ink/15 bg-label p-4">
       {/* Mercado Pago */}
       <div className="space-y-2">
         <div className="flex items-center gap-2">
           <MercadoPagoLogo variant="horizontal" className="h-6 w-auto" />
-          <span className="text-sm text-stone-600 font-medium">
+          <span className="text-sm font-bold text-ink">
             Mercado Pago
           </span>
         </div>
         <div className="flex flex-wrap gap-2">
-          <PaymentBadge label="Tarjeta de crédito" icon="💳" />
-          <PaymentBadge label="Tarjeta de débito" icon="💳" />
-          <PaymentBadge label="Dinero en cuenta" icon="🏦" />
-          <PaymentBadge label="Rapipago" icon="🧾" />
-          <PaymentBadge label="Pago Fácil" icon="🧾" />
+          <PaymentBadge label="Tarjeta de crédito" icon={CreditCard} />
+          <PaymentBadge label="Tarjeta de débito" icon={CreditCard} />
+          <PaymentBadge label="Dinero en cuenta" icon={Wallet} />
+          <PaymentBadge label="Rapipago" icon={Receipt} />
+          <PaymentBadge label="Pago Fácil" icon={Receipt} />
         </div>
       </div>
 
@@ -55,10 +57,10 @@ export function BrandBrick({ variant = "full" }: BrandBrickProps) {
   );
 }
 
-function PaymentBadge({ label, icon }: { label: string; icon: string }) {
+function PaymentBadge({ label, icon: Icon }: { label: string; icon: LucideIcon }) {
   return (
-    <span className="inline-flex items-center gap-1 bg-white border border-stone-200 rounded-full px-2 py-0.5 text-xs text-stone-600">
-      <span aria-hidden="true">{icon}</span>
+    <span className="inline-flex items-center gap-1.5 rounded-full border border-ink/20 bg-ground/60 px-2.5 py-1 text-xs text-stone-700">
+      <Icon className="h-3.5 w-3.5 text-monte-600" aria-hidden="true" />
       {label}
     </span>
   );

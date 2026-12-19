@@ -1,19 +1,31 @@
 import type { Metadata } from "next";
-import { Source_Sans_3, Playfair_Display } from "next/font/google";
+import { Alegreya_Sans, Mate, Patrick_Hand_SC } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
 import "./globals.css";
 import { Providers } from "@/components/providers";
 
-const sourceSans = Source_Sans_3({
-  variable: "--font-source-sans",
+// Three voices taken from the Yerba Xana logo:
+// Mate (Eduardo Tunni, Argentina) for display, after the logo's serif caps;
+// Patrick Hand SC for short hand labels, after the logo's ring lettering;
+// Alegreya Sans (Huerta Tipográfica, Argentina) for everything read.
+const mate = Mate({
+  variable: "--font-mate",
   subsets: ["latin"],
+  weight: "400",
+  style: ["normal", "italic"],
   display: "swap",
 });
-
-const playfair = Playfair_Display({
-  variable: "--font-playfair",
+const patrickHand = Patrick_Hand_SC({
+  variable: "--font-patrick-hand-sc",
   subsets: ["latin"],
+  weight: "400",
+  display: "swap",
+});
+const alegreyaSans = Alegreya_Sans({
+  variable: "--font-alegreya-sans",
+  subsets: ["latin"],
+  weight: ["400", "500", "700", "800"],
   display: "swap",
 });
 
@@ -22,15 +34,16 @@ const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://yerbaxanaes.com";
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: {
-    default: "YerbaXanaes | Yerba Mate Premium Argentina",
+    default: "YerbaXanaes | Yerba agroecológica de Misiones",
     template: "%s | YerbaXanaes",
   },
   description:
-    "Yerba mate premium, mates artesanales y accesorios. Seleccionamos las mejores yerbas de Argentina y las llevamos directo a tu puerta. Envío a todo el país.",
+    "Yerba mate agroecológica de Misiones, directo del productor y fraccionada en Villa del Rosario, Córdoba. Mates, bombillas y accesorios. Envíos a todo el país.",
   keywords: [
     "yerba mate",
-    "yerba mate premium",
-    "mates artesanales",
+    "yerba agroecológica",
+    "yerba de Misiones",
+    "mates",
     "bombillas",
     "yerba argentina",
     "tereré",
@@ -46,15 +59,15 @@ export const metadata: Metadata = {
     locale: "es_AR",
     url: siteUrl,
     siteName: "YerbaXanaes",
-    title: "YerbaXanaes | Yerba Mate Premium Argentina",
+    title: "YerbaXanaes | Yerba agroecológica de Misiones",
     description:
-      "Yerba mate premium desde Villa del Rosario, Córdoba. Envíos a todo el país.",
+      "Yerba agroecológica de Misiones, fraccionada en Villa del Rosario, Córdoba. Envíos a todo el país.",
   },
   twitter: {
     card: "summary_large_image",
-    title: "YerbaXanaes | Yerba Mate Premium Argentina",
+    title: "YerbaXanaes | Yerba agroecológica de Misiones",
     description:
-      "Yerba mate premium desde Villa del Rosario, Córdoba. Envíos a todo el país.",
+      "Yerba agroecológica de Misiones, fraccionada en Villa del Rosario, Córdoba. Envíos a todo el país.",
   },
   robots: {
     index: true,
@@ -80,7 +93,7 @@ export default function RootLayout({
   return (
     <html lang="es" data-scroll-behavior="smooth">
       <body
-        className={`${sourceSans.variable} ${playfair.variable} font-sans antialiased bg-background text-foreground overflow-x-clip`}
+        className={`${mate.variable} ${patrickHand.variable} ${alegreyaSans.variable} font-sans antialiased bg-background text-foreground overflow-x-clip`}
       >
         <noscript>
           <style>{`.home-reveal,[data-home-reveal]{opacity:1!important;transform:none!important}`}</style>

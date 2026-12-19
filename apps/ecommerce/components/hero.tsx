@@ -1,114 +1,76 @@
-import { Fragment, type ReactNode } from "react";
-import Link from "next/link";
 import Image from "next/image";
+import Link from "next/link";
 import { ArrowRight } from "lucide-react";
-import {
-  HeroAnimations,
-  HeroParallaxMedia,
-} from "@/components/hero-animations";
-import { brand } from "@/lib/brand";
+import type { Product } from "@repo/types";
 import { formatARS } from "@/lib/format-ars";
+import { HeroBuyBox } from "@/components/home/hero-buy-box";
 
-/** `freeShippingFrom`: umbral de la configuración de la tienda, o null si no
- *  hay envío gratis (o no cargó): entonces no se promete. */
-export function Hero({ freeShippingFrom }: { freeShippingFrom: number | null }) {
-  const trustItems: { key: string; node: ReactNode }[] = [
-    {
-      key: "natural",
-      node: (
-        <>
-          <span className="font-serif text-xl text-yerba-700">100%</span>{" "}
-          natural · Sin conservantes
-        </>
-      ),
-    },
-    { key: "origin", node: <>Origen {brand.region}</> },
-    {
-      key: "shipping",
-      node: (
-        <Link href="/envios" className="underline-offset-2 hover:underline">
-          Envíos a todo el país
-        </Link>
-      ),
-    },
-    ...(freeShippingFrom !== null
-      ? [{ key: "free", node: <>Envío gratis +{formatARS(freeShippingFrom)}</> }]
-      : []),
-  ];
-
+/**
+ * Opening screen on the logo's paper. A photo of the yerba takes the whole
+ * width first (the pala close-up while the horizontal lineup is pending); for
+ * now it is the best real shot we have. Under it, the pitch and the featured
+ * yerba's pack label buy box share one band, so the repeat buyer can pick a
+ * size and add without leaving the first screen.
+ *
+ * `freeShippingFrom`: the store setting, or null when there is no free
+ * shipping (or it failed to load): then nothing is promised.
+ * `featured`: the yerba shown in the buy box, or null when none is in stock.
+ */
+export function Hero({
+  freeShippingFrom,
+  featured,
+}: {
+  freeShippingFrom: number | null;
+  featured: Product | null;
+}) {
   return (
-    <section className="relative overflow-x-clip bg-cream">
-      <div className="relative z-20 mx-auto flex max-w-7xl flex-col justify-center px-4 py-10 sm:px-6 sm:py-16 lg:min-h-[calc(100svh-4rem)] lg:px-8 lg:py-24">
-        <div className="w-full lg:w-[50%] xl:w-[46%]">
-          <p className="mb-4 text-sm text-shadow/70 sm:mb-6">
-            Yerba mate premium argentina
-          </p>
-
-          <h1 className="mb-4 font-serif font-bold leading-[0.95] text-shadow text-[clamp(2.25rem,8vw,6rem)] sm:mb-6">
-            Descubrí el
-            <br />
-            auténtico{" "}
-            <span className="text-palm">sabor argentino</span>
-          </h1>
-
-          <p className="mb-6 max-w-md text-base leading-relaxed text-shadow/70 sm:mb-8 sm:text-lg">
-            Seleccionamos las mejores yerbas mate, mates artesanales y
-            accesorios para que disfrutes de la tradición en cada sorbo.
-            Calidad que se siente.
-          </p>
-
-          <div className="flex flex-col gap-3 sm:flex-row sm:gap-4">
-            <Link
-              href="/productos"
-              className="inline-flex min-h-11 items-center justify-center gap-2 bg-palm px-8 py-3 font-semibold text-white transition-colors hover:bg-palm/90"
-            >
-              Ver productos
-              <ArrowRight className="h-5 w-5" aria-hidden="true" />
-            </Link>
-            <Link
-              href="/nosotros"
-              className="inline-flex min-h-11 items-center justify-center gap-2 border border-shadow/25 bg-transparent px-8 py-3 font-semibold text-shadow transition-colors hover:border-palm hover:text-yerba-700"
-            >
-              Conocenos
-            </Link>
-          </div>
-
-          {/* Cada dato es un grupo que no se parte y lleva pegado su separador:
-              la línea solo corta después de un "·", nunca dentro de "todo el
-              país" ni de "Origen Córdoba", y nunca empieza con un punto. */}
-          <p className="mt-8 max-w-lg text-sm leading-7 text-shadow/80 sm:mt-12">
-            {trustItems.map(({ key, node }, index) => (
-              <Fragment key={key}>
-                <span className="whitespace-nowrap">
-                  {node}
-                  {index < trustItems.length - 1 && (
-                    <span className="mx-3 text-palm" aria-hidden="true">
-                      ·
-                    </span>
-                  )}
-                </span>{" "}
-              </Fragment>
-            ))}
-          </p>
-        </div>
+    <section className="bg-ground text-ink">
+      <div className="relative h-[50svh] min-h-[19rem] max-h-[34rem] w-full overflow-hidden sm:h-[56svh] lg:h-[47vh] lg:max-h-[40rem]">
+        <Image
+          src="/brand/hero.jpg"
+          alt="Yerba mate agroecológica en una pala de acero, con el verde del yerbal de fondo"
+          fill
+          sizes="100vw"
+          className="object-cover object-[50%_20%]"
+          priority
+        />
       </div>
 
-      <HeroAnimations className="relative z-10 h-[min(58vw,18rem)] w-full overflow-hidden sm:h-[min(70vw,28rem)] lg:absolute lg:inset-y-0 lg:left-[46vw] lg:right-0 lg:h-auto">
-        <HeroParallaxMedia>
-          <Image
-            src="/brand/hero.jpg"
-            alt="Yerba mate agroecológica de Yerba Xanaes"
-            fill
-            priority
-            className="object-cover object-[center_30%]"
-            sizes="(max-width: 1024px) 100vw, 54vw"
-          />
-        </HeroParallaxMedia>
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 left-0 hidden w-1/3 bg-gradient-to-r from-cream via-cream/50 to-transparent lg:block"
-        />
-      </HeroAnimations>
+      <div className="mx-auto grid max-w-7xl gap-x-12 gap-y-5 px-4 pb-8 pt-6 sm:px-6 lg:grid-cols-12 lg:items-center lg:px-8 lg:pb-10">
+        <h1 className="font-serif text-[clamp(2.2rem,4.4vw,3.75rem)] leading-[1.04] lg:col-span-7 lg:col-start-1 lg:row-start-1">
+          Yerba agroecológica{" "}
+          <span className="text-tierra-600">
+            de Misiones, directo del productor.
+          </span>
+        </h1>
+
+        {featured && (
+          <div className="lg:col-span-5 lg:col-start-8 lg:row-span-2 lg:row-start-1 lg:self-center">
+            <HeroBuyBox product={featured} />
+          </div>
+        )}
+
+        <div className="lg:col-span-7 lg:col-start-1 lg:row-start-2">
+          <p className="max-w-md text-lg leading-relaxed text-stone-700">
+            La fraccionamos en Villa del Rosario, Córdoba. Cuanto más llevás,
+            menos pagás el kilo.
+          </p>
+          <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2">
+            <Link
+              href="/productos"
+              className="inline-flex min-h-12 items-center gap-2 rounded-md bg-ink px-6 font-bold text-label hover:bg-monte-800"
+            >
+              Ver las yerbas
+              <ArrowRight className="h-5 w-5" aria-hidden="true" />
+            </Link>
+            <p className="font-hand text-lg text-tierra-700">
+              {freeShippingFrom !== null
+                ? `Envío gratis desde ${formatARS(freeShippingFrom)}`
+                : "Retiro en el local o envío a todo el país"}
+            </p>
+          </div>
+        </div>
+      </div>
     </section>
   );
 }

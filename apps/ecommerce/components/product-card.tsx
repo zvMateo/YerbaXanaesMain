@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { ShoppingCart, Check, Leaf } from "lucide-react";
-import { Product } from "@repo/types";
-import { useEffect, useRef, useState } from "react";
+import { ShoppingCart, Check, Leaf, Minus, Plus } from "lucide-react";
+import { Product, ProductVariant } from "@repo/types";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { toast } from "sonner";
 import {
+  AnimatePresence,
   animate,
   inView,
   motion,
@@ -13,8 +14,11 @@ import {
   useReducedMotion,
 } from "motion/react";
 import { useCartStore } from "@/stores/cart-store";
-import { sortVariantsBySize } from "@/lib/variant-order";
 import { formatARS } from "@/lib/format-ars";
+import { pricePerKg } from "@/lib/price-per-kg";
+import { sortVariantsBySize } from "@/lib/variant-order";
+import { MAX_PER_ADD, QuickAddPanel } from "@/components/quick-add-panel";
+import { useMounted } from "@/hooks/use-mounted";
 import Image from "next/image";
 
 interface ProductCardProps {
@@ -24,7 +28,20 @@ interface ProductCardProps {
 
 export function ProductCard({ product, index = 0 }: ProductCardProps) {
   const [isAdding, setIsAdding] = useState(false);
-  const { addItem, removeItem, updateQuantity } = useCartStore();
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [qty, setQty] = useState(1);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const panelId = useId();
+  const mounted = useMounted();
+  const sortedVariants = sortVariantsBySize(product.variants ?? []);
+  // With more than one size or option, the card's add button opens the picker
+  // instead of adding the cheapest one blindly.
+  const hasChoices = sortedVariants.length > 1;
+  const closePicker = useCallback(() => {
+    setPickerOpen(false);
+    requestAnimationFrame(() => toggleRef.current?.focus());
+  }, []);
+  const { items, addItem, removeItem, updateQuantity } = useCartStore();
   const reduceMotion = useReducedMotion() === true;
   const cardRef = useRef<HTMLElement>(null);
   const y = useMotionValue(0);
@@ -64,36 +81,60 @@ export function ProductCard({ product, index = 0 }: ProductCardProps) {
             (a.stock > 0 ? 0 : 1) - (b.stock > 0 ? 0 : 1) || a.price - b.price,
         )[0]
       : undefined;
+  const inCartQty = (variantId: string) =>
+    mounted
+      ? (items.find((item) => item.variantId === variantId)?.quantity ?? 0)
+      : 0;
+  const remainingStock = (variant: ProductVariant) =>
+    Math.max(0, variant.stock - inCartQty(variant.id));
+  // The first size still available is the one the card's stepper counts;
+  // with several options its quantity carries over into the size picker.
+  const activeVariant =
+    sortedVariants.find((variant) => remainingStock(variant) > 0) ??
+    cheapestVariant;
+  const maxQty = activeVariant
+    ? Math.min(MAX_PER_ADD, remainingStock(activeVariant))
+    : 0;
+  const shownQty = maxQty > 0 ? Math.min(qty, maxQty) : 0;
+
   const minPrice = cheapestVariant?.price || 0;
+  const perKgValues = (product.variants ?? [])
+    .filter((v) => v.stock > 0)
+    .map((v) => pricePerKg({ name: v.name, price: Number(v.price) }))
+    .filter((n): n is number => n !== null);
+  const minPerKg = perKgValues.length > 0 ? Math.min(...perKgValues) : null;
 
-  const handleAddToCart = (e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-
-    if (!hasStock || !cheapestVariant) {
+  const handleAdd = () => {
+    if (hasChoices) {
+      setPickerOpen((open) => !open);
+      return;
+    }
+    if (!hasStock || !activeVariant) {
       toast.error("Producto sin stock");
       return;
     }
 
+    const quantity = shownQty;
+    const existing = useCartStore
+      .getState()
+      .items.find((item) => item.variantId === activeVariant.id);
+    const prevQty = existing?.quantity ?? 0;
+    const prevId = existing?.id;
+
     setIsAdding(true);
 
     try {
-      const existing = useCartStore
-        .getState()
-        .items.find((item) => item.variantId === cheapestVariant.id);
-      const prevQty = existing?.quantity ?? 0;
-      const prevId = existing?.id;
-
-      addItem(product, cheapestVariant, 1);
+      addItem(product, activeVariant, quantity);
 
       const added = useCartStore
         .getState()
-        .items.find((item) => item.variantId === cheapestVariant.id);
+        .items.find((item) => item.variantId === activeVariant.id);
 
       setTimeout(() => {
         setIsAdding(false);
-        toast.success(`${product.name} agregado al carrito`, {
-          description: cheapestVariant.name,
+        setQty(1);
+        toast.success(`${product.name}: agregado al carrito`, {
+          description: `${quantity} × ${activeVariant.name}`,
           action: {
             label: "Deshacer",
             onClick: () => {
@@ -115,20 +156,23 @@ export function ProductCard({ product, index = 0 }: ProductCardProps) {
     }
   };
 
-  // El botón de agregar va fuera del link (un botón dentro de un <a> no es
-  // HTML válido) y la card no recorta con overflow-hidden: así el anillo de
-  // foco del link y del botón se ve entero. Solo la imagen recorta su zoom.
+  // Quick-add controls live outside the link (buttons can't sit inside <a>)
+  // and the card never clips with overflow-hidden, so focus rings show whole;
+  // only the photo clips its zoom.
   return (
     <motion.article
       ref={cardRef}
       style={{ y }}
       whileHover={reduceMotion ? undefined : { y: -3 }}
-      className="group relative bg-card rounded-2xl border border-border hover:shadow-xl transition-shadow duration-300"
+      className="@container group relative flex h-full flex-col bg-label rounded-md border border-ink/15 hover:border-ink hover:shadow-[0_16px_30px_-18px_rgba(28,42,28,0.5)] transition-[box-shadow,border-color] duration-300"
       data-product-id={product.id}
       data-category={product.category?.name}
     >
-      <Link href={`/productos/${product.slug}`} className="block rounded-2xl">
-        <div className="aspect-square bg-muted relative overflow-hidden rounded-t-2xl">
+      <Link
+        href={`/productos/${product.slug}`}
+        className="flex flex-1 flex-col rounded-md"
+      >
+        <div className="aspect-square bg-canchada-100 relative overflow-hidden rounded-t-md">
           <div className="absolute inset-0 flex items-center justify-center transition-transform duration-500 ease-out group-hover:scale-105 motion-reduce:transition-none motion-reduce:group-hover:scale-100">
             {product.images?.[0] ? (
               <>
@@ -168,93 +212,110 @@ export function ProductCard({ product, index = 0 }: ProductCardProps) {
           )}
         </div>
 
-        <div className="p-5">
-          <span className="text-xs font-medium text-yerba-700 uppercase tracking-wider">
-            {product.category?.name || "Producto"}
-          </span>
-
-          <h3 className="font-serif text-lg font-semibold text-shadow mt-1 mb-2 line-clamp-2">
+        {/* The pack label's greca band between the photo and the label. */}
+        <span aria-hidden="true" className="greca h-4 text-ink" />
+        <div className="flex flex-1 flex-col px-3 pb-2 pt-3 sm:px-4 sm:pb-2 sm:pt-4">
+          <h3 className="font-serif text-lg leading-snug text-ink line-clamp-2 sm:text-[1.35rem]">
             {product.name}
           </h3>
-
-          {product.description ? (
-            <p className="text-sm text-muted-foreground line-clamp-2 mb-4">
-              {product.description}
+          {product.category && (
+            <p className="mt-0.5 text-sm text-stone-600">
+              {product.category.name}
             </p>
-          ) : (
-            <div className="mb-4" />
+          )}
+          {hasChoices && (
+            <p className="mt-1.5 text-sm tabular-nums text-stone-700">
+              {sortedVariants.map((v) => v.name).join(" · ")}
+            </p>
           )}
 
-          <div className="flex items-end justify-between">
-            <div>
-              <span className="text-xs text-muted-foreground">Desde</span>
-              <div className="flex items-baseline gap-1">
-                <span className="font-serif text-2xl font-bold text-palm">
-                  {formatARS(minPrice)}
-                </span>
-              </div>
-            </div>
-
-            {hasStock && (
-              <div className="flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-palm" aria-hidden="true" />
-                <span className="text-xs text-muted-foreground">
-                  {totalStock} disponibles
-                </span>
-              </div>
+          <div className="mt-auto pt-3">
+            <p className="text-sm text-stone-600">
+              {product.variants && product.variants.length > 1
+                ? "Desde"
+                : "\u00a0"}
+            </p>
+            <p className="font-serif text-2xl tabular-nums text-ink">
+              {formatARS(minPrice)}
+            </p>
+            {minPerKg !== null && (
+              <p className="mt-0.5 text-sm font-semibold tabular-nums text-tierra-700">
+                Kilo desde {formatARS(minPerKg)}
+              </p>
             )}
           </div>
-
-          {product.variants && product.variants.length > 1 && (
-            <div className="mt-4 pt-4 border-t border-border">
-              <div className="flex flex-wrap gap-2">
-                {sortVariantsBySize(product.variants)
-                  .slice(0, 3)
-                  .map((variant) => (
-                    <span
-                      key={variant.id}
-                      className={`text-xs px-2 py-1 rounded-md ${
-                        variant.stock && variant.stock > 0
-                          ? "bg-muted text-shadow"
-                          : "bg-muted/60 text-muted-foreground line-through"
-                      }`}
-                    >
-                      {variant.name}
-                    </span>
-                  ))}
-                {product.variants.length > 3 && (
-                  <span className="text-xs px-2 py-1 text-muted-foreground">
-                    +{product.variants.length - 3} más
-                  </span>
-                )}
-              </div>
-            </div>
-          )}
         </div>
       </Link>
 
-      {/* Capa del tamaño de la imagen para ubicar el botón sobre su esquina. */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 aspect-square">
+      {/* Cósmico-style quick add: stepper + add button. Narrow cards stack the
+          labelled button under the stepper; wider cards fit them in a row. */}
+      <div className="flex flex-col gap-2 px-3 pb-3 sm:px-4 sm:pb-4 @[13rem]:flex-row @[13rem]:items-center">
+        <div className="inline-flex h-11 items-center justify-between rounded-full border border-ink/40 @[13rem]:justify-start">
+          <button
+            type="button"
+            onClick={() => setQty(Math.max(1, shownQty - 1))}
+            disabled={shownQty <= 1}
+            aria-label={`Restar uno de ${product.name}`}
+            className="inline-flex h-11 w-11 items-center justify-center rounded-full text-ink transition-colors hover:bg-canchada-100 disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent"
+          >
+            <Minus className="h-4 w-4" aria-hidden="true" />
+          </button>
+          <span
+            aria-live="polite"
+            aria-atomic="true"
+            className="min-w-6 text-center font-bold tabular-nums"
+          >
+            {shownQty}
+          </span>
+          <button
+            type="button"
+            onClick={() => setQty(Math.min(maxQty, shownQty + 1))}
+            disabled={shownQty >= maxQty}
+            aria-label={`Sumar uno de ${product.name}`}
+            className="inline-flex h-11 w-11 items-center justify-center rounded-full text-ink transition-colors hover:bg-canchada-100 disabled:cursor-not-allowed disabled:opacity-30 disabled:hover:bg-transparent"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+
         <button
+          ref={toggleRef}
           type="button"
-          onClick={handleAddToCart}
-          disabled={!hasStock || isAdding}
-          aria-label={`Agregar ${product.name} al carrito`}
-          // Sobre una foto el anillo oscuro solo no alcanza: el ring cream
-          // llena el hueco del offset y siempre uno de los dos contrasta.
-          className={`pointer-events-auto absolute bottom-4 right-4 inline-flex h-11 w-11 items-center justify-center rounded-full shadow-lg transition-all duration-200 focus-visible:ring-2 focus-visible:ring-cream ${
-            hasStock
-              ? "bg-terra text-shadow hover:bg-terra/90"
-              : "bg-muted text-muted-foreground cursor-not-allowed"
-          }`}
+          onClick={handleAdd}
+          disabled={!activeVariant || maxQty <= 0 || isAdding}
+          aria-label={
+            hasChoices
+              ? `Elegir tamaños de ${product.name}`
+              : `Agregar ${product.name} al carrito`
+          }
+          aria-expanded={hasChoices ? pickerOpen : undefined}
+          aria-controls={hasChoices && pickerOpen ? panelId : undefined}
+          className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-ink px-4 font-bold text-label transition-colors hover:bg-monte-800 disabled:cursor-not-allowed disabled:bg-stone-300 disabled:text-stone-700 @[13rem]:h-11 @[13rem]:w-11 @[13rem]:shrink-0 @[13rem]:px-0"
         >
           {isAdding ? (
-            <Check className="w-5 h-5" aria-hidden="true" />
+            <Check className="h-5 w-5" aria-hidden="true" />
           ) : (
-            <ShoppingCart className="w-5 h-5" aria-hidden="true" />
+            <ShoppingCart className="h-5 w-5" aria-hidden="true" />
           )}
+          <span className="@[13rem]:sr-only">Agregar</span>
         </button>
       </div>
+
+      <AnimatePresence>
+        {pickerOpen && (
+          <QuickAddPanel
+            id={panelId}
+            product={product}
+            variants={sortedVariants}
+            initial={
+              activeVariant
+                ? { variantId: activeVariant.id, quantity: shownQty }
+                : undefined
+            }
+            onClose={closePicker}
+          />
+        )}
+      </AnimatePresence>
     </motion.article>
   );
 }

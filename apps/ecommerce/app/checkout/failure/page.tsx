@@ -26,7 +26,7 @@ export default async function CheckoutFailurePage({
     <div className="min-h-screen flex flex-col">
       <Header />
       <main className="flex-1 bg-cream px-4 py-12 sm:py-16">
-        <div className="max-w-lg w-full mx-auto bg-card border border-border rounded-2xl p-6 sm:p-8 text-center">
+        <div className="max-w-lg w-full mx-auto bg-card border border-border rounded-md p-6 sm:p-8 text-center">
           <div className="w-20 h-20 rounded-full bg-danger/10 text-danger flex items-center justify-center mx-auto mb-6">
             <XCircle className="w-10 h-10" aria-hidden="true" />
           </div>
@@ -67,7 +67,7 @@ export default async function CheckoutFailurePage({
           <div className="space-y-3">
             <Link
               href="/checkout"
-              className="flex min-h-11 items-center justify-center gap-2 w-full bg-palm text-white px-6 py-3 rounded-full font-semibold hover:bg-yerba-700 transition-colors"
+              className="flex min-h-11 items-center justify-center gap-2 w-full bg-ink text-label px-6 py-3 rounded-md font-bold hover:bg-monte-800 transition-colors"
             >
               <RefreshCw className="w-5 h-5" aria-hidden="true" />
               Reintentar el pago

@@ -82,7 +82,7 @@ function RatingsSection({ data }: { data: RatingResult }) {
 
   return (
     <section className="py-8 border-t border-stone-200 mt-8">
-      <h2 className="text-xl font-serif font-semibold text-stone-900 mb-2">
+      <h2 className="text-xl font-serif font-semibold text-ink mb-2">
         Reseñas de clientes
       </h2>
       <div className="flex items-center gap-3 mb-6">
@@ -98,7 +98,7 @@ function RatingsSection({ data }: { data: RatingResult }) {
             />
           ))}
         </div>
-        <span className="text-2xl font-bold text-stone-900">
+        <span className="text-2xl font-bold text-ink">
           {data.avgRating.toFixed(1)}
         </span>
         <span className="text-stone-500 text-sm">
@@ -108,13 +108,13 @@ function RatingsSection({ data }: { data: RatingResult }) {
 
       <div className="space-y-4">
         {data.ratings.map((r) => (
-          <div key={r.id} className="bg-stone-50 rounded-2xl p-5">
+          <div key={r.id} className="bg-label rounded-md p-5">
             <div className="flex items-center gap-3 mb-3">
               <div className="w-9 h-9 bg-yerba-100 rounded-full flex items-center justify-center text-yerba-700 font-semibold text-sm">
                 {(r.user?.name || "A")[0].toUpperCase()}
               </div>
               <div>
-                <p className="text-sm font-semibold text-stone-900">
+                <p className="text-sm font-semibold text-ink">
                   {r.user?.name || "Cliente verificado"}
                 </p>
                 <div className="flex items-center gap-1 mt-0.5">
@@ -183,7 +183,7 @@ function Breadcrumb({
         )}
         <ChevronRight className="h-4 w-4" />
         <li
-          className="text-stone-900 font-medium truncate max-w-[200px]"
+          className="text-ink font-medium truncate max-w-[200px]"
           aria-current="page"
         >
           {productName}

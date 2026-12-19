@@ -51,7 +51,7 @@ const PaymentBrick = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="h-64 w-full bg-stone-100 animate-pulse rounded-xl flex items-center justify-center text-stone-400">
+      <div className="h-64 w-full bg-canchada-100 animate-pulse rounded-md flex items-center justify-center text-stone-400">
         Cargando formulario de pago...
       </div>
     ),
@@ -100,7 +100,7 @@ function CouponInput({ total }: { total: number }) {
 
   if (appliedCode) {
     return (
-      <div className="flex items-center justify-between bg-yerba-50 border border-yerba-200 rounded-xl px-4 py-1">
+      <div className="flex items-center justify-between bg-monte-50 border border-monte-200 rounded-md px-4 py-1">
         <div className="flex items-center gap-2">
           <Tag className="h-4 w-4 text-yerba-600" />
           <span className="text-sm font-semibold text-yerba-700 font-mono">
@@ -140,14 +140,14 @@ function CouponInput({ total }: { total: number }) {
             }}
             onKeyDown={(e) => e.key === "Enter" && apply()}
             placeholder="¿Tenés un cupón?"
-            className={`w-full min-h-11 pl-9 pr-4 py-2.5 rounded-xl text-base ${FIELD_SKIN}`}
+            className={`w-full min-h-11 pl-9 pr-4 py-2.5 rounded-md text-base ${FIELD_SKIN}`}
           />
         </div>
         <button
           type="button"
           onClick={apply}
           disabled={loading || !code.trim()}
-          className="inline-flex min-h-11 items-center gap-1.5 px-4 py-2.5 bg-shadow text-cream rounded-xl text-sm font-medium hover:bg-shadow/90 disabled:opacity-50 transition-colors"
+          className="inline-flex min-h-11 items-center gap-1.5 px-4 py-2.5 bg-ink text-label rounded-md text-sm font-bold hover:bg-monte-800 disabled:opacity-50 transition-colors"
         >
           {loading ? (
             <Loader2 className="h-4 w-4 animate-spin" />
@@ -246,7 +246,7 @@ function StepTotals({
   className: string;
 }) {
   return (
-    <div className={`bg-stone-50 rounded-xl space-y-2 text-sm ${className}`}>
+    <div className={`bg-canchada-100 rounded-md space-y-2 text-sm ${className}`}>
       <div className="flex justify-between gap-4 text-stone-600">
         <span>Subtotal</span>
         <span>{formatARS(subtotal)}</span>
@@ -621,12 +621,12 @@ export function CheckoutForm() {
   if (items.length === 0) {
     return (
       <div className="text-center py-12">
-        <h2 className="text-xl font-semibold text-stone-900 mb-2">
+        <h2 className="text-xl font-semibold text-ink mb-2">
           Tu carrito está vacío
         </h2>
         <button
           onClick={() => router.push("/productos")}
-          className="bg-palm text-white min-h-11 px-6 py-3 rounded-full mt-4"
+          className="bg-ink text-label font-bold min-h-11 px-6 py-3 rounded-md mt-4"
         >
           Ver Productos
         </button>
@@ -670,7 +670,7 @@ export function CheckoutForm() {
       <div className={`${containerMaxW} mx-auto transition-[max-width] duration-300`}>
         {/* Errores de stock */}
         {stockErrors.length > 0 && (
-          <div className="mb-6 bg-red-50 p-4 rounded-xl border border-red-200">
+          <div className="mb-6 bg-red-50 p-4 rounded-md border border-red-200">
             <div className="flex gap-3">
               <AlertTriangle className="text-red-600 w-5 h-5 shrink-0" />
               <div>
@@ -708,13 +708,21 @@ export function CheckoutForm() {
                 <div
                   className={`h-10 w-10 sm:h-11 sm:w-11 rounded-full flex items-center justify-center font-bold transition-colors ${
                     isSkipped
-                      ? "bg-stone-100 text-stone-600 border border-dashed border-stone-400"
-                      : isActive || isCompleted
-                        ? "bg-yerba-600 text-white"
-                        : "bg-stone-200 text-stone-600"
+                      ? "bg-transparent text-stone-600 border border-dashed border-stone-400"
+                      : isActive
+                        ? "bg-ink text-label"
+                        : isCompleted
+                          ? "bg-monte-600 text-label"
+                          : "border border-ink/30 bg-label text-stone-700"
                   }`}
                 >
-                  {isSkipped ? "—" : isCompleted ? "✓" : step.number}
+                  {isSkipped ? (
+                    "—"
+                  ) : isCompleted ? (
+                    <Check className="h-5 w-5" aria-label="Completado" />
+                  ) : (
+                    step.number
+                  )}
                 </div>
                 <span
                   className={`mt-2 max-w-full truncate text-[11px] sm:text-xs ${
@@ -730,7 +738,8 @@ export function CheckoutForm() {
           })}
         </div>
 
-        <div className="bg-card rounded-2xl shadow-lg p-4 sm:p-6 overflow-x-clip">
+        <div className="relative bg-label rounded-md shadow-[0_18px_38px_-22px_rgba(28,42,28,0.5)] p-4 pt-9 sm:p-6 sm:pt-11 overflow-x-clip">
+          <span aria-hidden="true" className="greca absolute inset-x-0 top-0 h-4 text-ink" />
           <AnimatePresence mode="wait">
             <motion.div
               key={currentStep}
@@ -764,7 +773,7 @@ export function CheckoutForm() {
                       <button
                         type="button"
                         onClick={() => void quote.refetch()}
-                        className="inline-flex min-h-11 items-center justify-center px-6 py-3 bg-terra text-shadow rounded-full hover:bg-terra/90"
+                        className="inline-flex min-h-11 items-center justify-center px-6 py-3 bg-ink text-label rounded-md font-bold hover:bg-monte-800"
                       >
                         Reintentar
                       </button>
@@ -812,7 +821,7 @@ export function CheckoutForm() {
                     {/* Payment Brick: Mercado Pago — protagonista visual */}
                     {selectedPaymentMethod === "mercadopago" && (
                       <div>
-                        <h3 className="text-base font-semibold text-stone-900 mb-3">
+                        <h3 className="text-base font-semibold text-ink mb-3">
                           Completá tu pago
                         </h3>
                         <PaymentBrick
@@ -874,7 +883,7 @@ export function CheckoutForm() {
               disabled={
                 currentStep === 0 || isValidatingStock || isBrickInitializing
               }
-              className="inline-flex min-h-11 items-center justify-center px-6 py-3 text-shadow/70 disabled:opacity-50"
+              className="inline-flex min-h-11 items-center justify-center px-6 py-3 text-ink disabled:text-ink/70"
             >
               {currentStep === 0 ? "Cancelar" : "Volver"}
             </button>
@@ -883,7 +892,7 @@ export function CheckoutForm() {
               <button
                 onClick={handleNext}
                 disabled={isValidatingStock || quote.isFetching}
-                className="inline-flex min-h-11 items-center justify-center gap-2 px-8 py-3 bg-terra text-shadow rounded-full hover:bg-terra/90 disabled:opacity-50"
+                className="inline-flex min-h-11 items-center justify-center gap-2 px-8 py-3 bg-ink text-label rounded-md font-bold hover:bg-monte-800 disabled:opacity-50"
               >
                 {isValidatingStock || quote.isFetching ? (
                   <>
