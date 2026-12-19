@@ -9,7 +9,7 @@ import { useCartStore } from "@/stores/cart-store";
 import { formatARS } from "@/lib/format-ars";
 import { pricePerKg } from "@/lib/price-per-kg";
 
-const MAX_PER_ADD = 10;
+export const MAX_PER_ADD = 10;
 
 /**
  * Pick one or more sizes of a product, each with its own quantity, and add
@@ -23,14 +23,19 @@ export function QuickAddPanel({
   id,
   product,
   variants,
+  initial,
   onClose,
 }: {
   id: string;
   product: Product;
   variants: ProductVariant[];
+  /** Size and quantity already chosen on the card's stepper. */
+  initial?: { variantId: string; quantity: number };
   onClose: () => void;
 }) {
-  const [picked, setPicked] = useState<Record<string, number>>({});
+  const [picked, setPicked] = useState<Record<string, number>>(() =>
+    initial ? { [initial.variantId]: initial.quantity } : {},
+  );
   const firstChipRef = useRef<HTMLButtonElement>(null);
   const { items, addItem, removeItem, updateQuantity } = useCartStore();
 
@@ -70,7 +75,9 @@ export function QuickAddPanel({
 
   function handleAdd() {
     const before = rows.map((v) => {
-      const existing = useCartStore.getState().items.find((i) => i.variantId === v.id);
+      const existing = useCartStore
+        .getState()
+        .items.find((i) => i.variantId === v.id);
       return { variantId: v.id, prevQty: existing?.quantity ?? 0 };
     });
     const added: ProductVariant[] = [];
@@ -81,7 +88,9 @@ export function QuickAddPanel({
       }
     } catch (error) {
       toast.error(
-        error instanceof Error ? error.message : "No pudimos agregarlo al carrito",
+        error instanceof Error
+          ? error.message
+          : "No pudimos agregarlo al carrito",
       );
     }
     if (added.length === 0) return;
@@ -119,7 +128,10 @@ export function QuickAddPanel({
       transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
       className="@container absolute inset-0 z-20 flex flex-col rounded-md border border-ink bg-label text-ink shadow-[0_18px_36px_-18px_rgba(28,42,28,0.6)]"
     >
-      <span aria-hidden="true" className="greca h-3.5 shrink-0 rounded-t-md text-ink" />
+      <span
+        aria-hidden="true"
+        className="greca h-3.5 shrink-0 rounded-t-md text-ink"
+      />
 
       <div className="flex items-center justify-between gap-1 pl-3 pr-1 pt-2 sm:pl-4 sm:pr-2">
         <p className="font-hand text-xl">Tamaños</p>
@@ -179,15 +191,23 @@ export function QuickAddPanel({
 
       <div className="mt-2 min-h-0 flex-1 overflow-y-auto px-3 sm:px-4">
         {rows.length === 0 ? (
-          <p className="pt-1 text-sm text-stone-700">Elegí uno o más tamaños.</p>
+          <p className="pt-1 text-sm text-stone-700">
+            Elegí uno o más tamaños.
+          </p>
         ) : (
           <ul className="divide-y divide-ink/15">
             {rows.map((v) => {
               const qty = picked[v.id];
               const max = maxFor(v);
-              const perKg = pricePerKg({ name: v.name, price: Number(v.price) });
+              const perKg = pricePerKg({
+                name: v.name,
+                price: Number(v.price),
+              });
               return (
-                <li key={v.id} className="flex flex-col gap-1 py-2 @[17rem]:flex-row @[17rem]:items-center @[17rem]:justify-between">
+                <li
+                  key={v.id}
+                  className="flex flex-col gap-1 py-2 @[17rem]:flex-row @[17rem]:items-center @[17rem]:justify-between"
+                >
                   <div className="min-w-0">
                     <p className="font-bold leading-tight">{v.name}</p>
                     <p className="text-xs tabular-nums text-stone-700">
@@ -205,7 +225,10 @@ export function QuickAddPanel({
                     >
                       <Minus className="h-4 w-4" aria-hidden="true" />
                     </button>
-                    <span className="w-7 text-center font-bold tabular-nums" aria-live="polite">
+                    <span
+                      className="w-7 text-center font-bold tabular-nums"
+                      aria-live="polite"
+                    >
                       {qty}
                     </span>
                     <button
