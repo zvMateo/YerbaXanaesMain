@@ -7,11 +7,16 @@ import {
   AgroSection,
   CategoryStrip,
   DeliverySection,
+  KitsBand,
   MateGives,
   OriginRoute,
   YerbaGuide,
 } from "@/components/home/sections";
-import { getProducts, getCategories, getFreeShippingThreshold } from "@/lib/api";
+import {
+  getProducts,
+  getCategories,
+  getFreeShippingThreshold,
+} from "@/lib/api";
 import { brand } from "@/lib/brand";
 import type { Product, Category } from "@repo/types";
 import Link from "next/link";
@@ -79,16 +84,31 @@ function OrganizationSchema() {
 }
 
 function isYerba(category?: Category): boolean {
-  return Boolean(category && /yerba/i.test(`${category.slug} ${category.name}`));
+  return Boolean(
+    category && /yerba/i.test(`${category.slug} ${category.name}`),
+  );
+}
+
+/** Kits, combos and sets the owner lists as products; only those in stock. */
+function isKit(product: Product): boolean {
+  return /\b(kits?|combos?|sets?)\b/i.test(
+    `${product.name} ${product.category?.name ?? ""}`,
+  );
 }
 
 function FeaturedProducts({ products }: { products: Product[] }) {
   if (products.length === 0) return null;
   return (
-    <section className="bg-ground py-16 sm:py-24" aria-labelledby="featured-title">
+    <section
+      className="bg-ground py-16 sm:py-24"
+      aria-labelledby="featured-title"
+    >
       <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
         <div className="mb-8 flex items-end justify-between gap-4">
-          <h2 id="featured-title" className="font-serif text-4xl text-ink sm:text-5xl">
+          <h2
+            id="featured-title"
+            className="font-serif text-4xl text-ink sm:text-5xl"
+          >
             Lo más elegido
           </h2>
           <Link
@@ -117,7 +137,10 @@ export default async function Home() {
     getFreeShippingThreshold(),
   ]);
   const featuredByFlag = allProducts.filter((p) => p.isFeatured);
-  const featured = (featuredByFlag.length > 0 ? featuredByFlag : allProducts).slice(0, 4);
+  const featured = (
+    featuredByFlag.length > 0 ? featuredByFlag : allProducts
+  ).slice(0, 4);
+  const kits = allProducts.filter(isKit).slice(0, 3);
   const yerbaCategory = categories.find((c) => isYerba(c));
   const yerbaHref = yerbaCategory
     ? `/productos?category=${yerbaCategory.slug}`
@@ -131,6 +154,7 @@ export default async function Home() {
         <Hero freeShippingFrom={freeShippingFrom} />
         <CategoryStrip categories={categories} />
         <FeaturedProducts products={featured} />
+        <KitsBand kits={kits} />
         <AboutBand />
         <OriginRoute />
         <AgroSection />

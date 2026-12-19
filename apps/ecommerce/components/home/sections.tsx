@@ -1,9 +1,10 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, Leaf } from "lucide-react";
-import type { Category } from "@repo/types";
+import type { Category, Product } from "@repo/types";
 import { brand } from "@/lib/brand";
 import { formatARS } from "@/lib/format-ars";
+import { ProductCard } from "@/components/product-card";
 
 const CONTAINER = "mx-auto max-w-7xl px-4 sm:px-6 lg:px-8";
 
@@ -19,7 +20,10 @@ export function AboutBand() {
       className="relative overflow-hidden bg-ground text-ink"
       aria-labelledby="about-band-title"
     >
-      <span aria-hidden="true" className="guarda-pampa absolute inset-x-0 top-0 h-8" />
+      <span
+        aria-hidden="true"
+        className="guarda-pampa absolute inset-x-0 top-0 h-8"
+      />
       <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 pb-14 pt-16 sm:px-6 sm:pb-16 sm:pt-20 lg:grid-cols-12 lg:gap-16 lg:px-8">
         <div className="text-center lg:col-span-6">
           <p className="font-hand text-xl text-tierra-700">Sobre nosotros</p>
@@ -32,10 +36,9 @@ export function AboutBand() {
           </h2>
           <div aria-hidden="true" className="mx-auto mt-5 h-0.5 w-16 bg-ink" />
           <p className="mx-auto mt-5 max-w-lg text-pretty leading-relaxed text-stone-700">
-            Le compramos la yerba a un productor de Misiones que la cultiva y
-            la cosecha en su campo, de forma agroecológica. La recibimos en
-            Villa del Rosario, Córdoba, y la fraccionamos en paquetes de 500 g
-            a 3 kg.
+            Le compramos la yerba a un productor de Misiones que la cultiva y la
+            cosecha en su campo, de forma agroecológica. La recibimos en Villa
+            del Rosario, Córdoba, y la fraccionamos en paquetes de 500 g a 3 kg.
           </p>
           <Link
             href="/nosotros"
@@ -61,7 +64,68 @@ export function AboutBand() {
           </figcaption>
         </figure>
       </div>
-      <span aria-hidden="true" className="guarda-pampa relative z-0 block h-8" />
+      <span
+        aria-hidden="true"
+        className="guarda-pampa relative z-0 block h-8"
+      />
+    </section>
+  );
+}
+
+/**
+ * Kits and combos inside one label frame, the way Cósmico sets its kits apart:
+ * the title breaks the greca line at the top and the products keep their
+ * quick add. The band only renders when the catalog has a kit or combo.
+ */
+export function KitsBand({ kits }: { kits: Product[] }) {
+  if (kits.length === 0) return null;
+  return (
+    <section className="bg-label py-16 sm:py-24" aria-labelledby="kits-title">
+      <div className={CONTAINER}>
+        <div className="relative">
+          <span
+            aria-hidden="true"
+            className="greca absolute inset-x-0 top-0 h-4 text-ink sm:h-5"
+          />
+          <span
+            aria-hidden="true"
+            className="greca absolute inset-x-0 bottom-0 h-4 text-ink sm:h-5"
+          />
+          <span
+            aria-hidden="true"
+            className="greca-v absolute inset-y-4 left-0 w-4 text-ink sm:inset-y-5 sm:w-5"
+          />
+          <span
+            aria-hidden="true"
+            className="greca-v absolute inset-y-4 right-0 w-4 text-ink sm:inset-y-5 sm:w-5"
+          />
+
+          {/* The title sits on the top greca, on the same cream, so the band
+              reads as if the line opens around it. */}
+          <div className="absolute inset-x-0 top-0 flex -translate-y-1/2 justify-center px-4">
+            <h2
+              id="kits-title"
+              className="bg-label px-5 py-1 text-center font-serif text-3xl text-ink sm:text-4xl"
+            >
+              Kits y combos
+            </h2>
+          </div>
+
+          <div className="px-4 pb-12 pt-16 sm:px-10 sm:pb-14 sm:pt-20">
+            <p className="mx-auto max-w-xl text-center text-pretty leading-relaxed text-stone-700">
+              Para empezar o para regalar: elegí un kit o combo y agregalo desde
+              acá.
+            </p>
+            <div className="mt-8 flex flex-wrap justify-center gap-4 sm:gap-6">
+              {kits.map((kit, index) => (
+                <div key={kit.id} className="w-full max-w-[17rem]">
+                  <ProductCard product={kit} index={index} />
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
     </section>
   );
 }
@@ -71,7 +135,9 @@ export function CategoryStrip({ categories }: { categories: Category[] }) {
   if (categories.length === 0) return null;
   return (
     <nav aria-label="Categorías" className="border-y border-ink/15 bg-ground">
-      <div className={`${CONTAINER} flex gap-2 overflow-x-auto py-3 [scrollbar-width:none]`}>
+      <div
+        className={`${CONTAINER} flex gap-2 overflow-x-auto py-3 [scrollbar-width:none]`}
+      >
         <Link
           href="/productos"
           className="inline-flex min-h-11 shrink-0 items-center rounded-full bg-ink px-4 font-bold text-label hover:bg-monte-800"
@@ -109,7 +175,10 @@ export function OriginRoute() {
     },
   ];
   return (
-    <section className="bg-canchada-100 py-16 sm:py-24" aria-labelledby="origin-route-title">
+    <section
+      className="bg-canchada-100 py-16 sm:py-24"
+      aria-labelledby="origin-route-title"
+    >
       <div className={CONTAINER}>
         <h2
           id="origin-route-title"
@@ -177,11 +246,17 @@ export function AgroSection({ showLink = true }: { showLink?: boolean }) {
   const cares = ["Cuida el suelo", "Cuida el agua", "Cuida el monte"];
   return (
     <section className="relative bg-ink text-label" data-surface="dark">
-      <span aria-hidden="true" className="greca absolute inset-x-0 top-0 h-5 text-ground" />
-      <div className={`${CONTAINER} grid gap-10 pb-10 pt-20 sm:pt-24 lg:grid-cols-12 lg:gap-16`}>
+      <span
+        aria-hidden="true"
+        className="greca absolute inset-x-0 top-0 h-5 text-ground"
+      />
+      <div
+        className={`${CONTAINER} grid gap-10 pb-10 pt-20 sm:pt-24 lg:grid-cols-12 lg:gap-16`}
+      >
         <div className="lg:col-span-7">
           <h2 className="font-serif text-4xl leading-[1.05] sm:text-6xl">
-            ¿Qué quiere decir <span className="text-tierra-300">agroecológica</span>?
+            ¿Qué quiere decir{" "}
+            <span className="text-tierra-300">agroecológica</span>?
           </h2>
           <p className="mt-6 max-w-prose text-lg leading-relaxed text-canchada-200 sm:text-xl">
             Es una forma de cultivar que trabaja con la naturaleza y no contra
@@ -199,8 +274,8 @@ export function AgroSection({ showLink = true }: { showLink?: boolean }) {
             ))}
           </ul>
           <p className="mt-6 max-w-prose leading-relaxed text-canchada-200">
-            Nuestra yerba la cultiva y la cosecha un productor de Misiones en
-            su propio campo, de esa manera. Se la compramos directo, sin
+            Nuestra yerba la cultiva y la cosecha un productor de Misiones en su
+            propio campo, de esa manera. Se la compramos directo, sin
             intermediarios, y acá la fraccionamos para que te llegue fresca.
           </p>
           {showLink && (
@@ -244,10 +319,16 @@ export function YerbaGuide({ yerbaHref }: { yerbaHref: string }) {
     },
   ];
   return (
-    <section className="bg-canchada-100 py-16 sm:py-24" aria-labelledby="guide-title">
+    <section
+      className="bg-canchada-100 py-16 sm:py-24"
+      aria-labelledby="guide-title"
+    >
       <div className={`${CONTAINER} grid gap-10 lg:grid-cols-12`}>
         <div className="lg:col-span-4">
-          <h2 id="guide-title" className="font-serif text-4xl text-ink sm:text-5xl">
+          <h2
+            id="guide-title"
+            className="font-serif text-4xl text-ink sm:text-5xl"
+          >
             ¿Qué yerba elijo?
           </h2>
           <p className="mt-4 max-w-sm leading-relaxed text-stone-700">
@@ -264,7 +345,10 @@ export function YerbaGuide({ yerbaHref }: { yerbaHref: string }) {
         </div>
         <dl className="divide-y divide-ink/20 border-y-2 border-ink lg:col-span-8">
           {kinds.map((k) => (
-            <div key={k.name} className="grid gap-1 py-4 sm:grid-cols-[14rem_1fr] sm:gap-6">
+            <div
+              key={k.name}
+              className="grid gap-1 py-4 sm:grid-cols-[14rem_1fr] sm:gap-6"
+            >
               <dt className="font-serif text-2xl text-tierra-600">{k.name}</dt>
               <dd className="leading-relaxed text-stone-700">{k.text}</dd>
             </div>
@@ -298,14 +382,19 @@ export function MateGives() {
   return (
     <section className="bg-ground py-16 sm:py-24" aria-labelledby="gives-title">
       <div className={CONTAINER}>
-        <h2 id="gives-title" className="font-serif text-4xl text-ink sm:text-5xl">
+        <h2
+          id="gives-title"
+          className="font-serif text-4xl text-ink sm:text-5xl"
+        >
           Lo que aporta el mate
         </h2>
         <dl className="mt-10 grid gap-x-10 gap-y-8 sm:grid-cols-2 lg:grid-cols-4">
           {items.map((item) => (
             <div key={item.title} className="border-t-2 border-ink pt-4">
               <dt className="font-serif text-2xl text-ink">{item.title}</dt>
-              <dd className="mt-2 leading-relaxed text-stone-700">{item.text}</dd>
+              <dd className="mt-2 leading-relaxed text-stone-700">
+                {item.text}
+              </dd>
             </div>
           ))}
         </dl>
@@ -315,22 +404,36 @@ export function MateGives() {
 }
 
 /** Pickup and nationwide shipping as two equal paths. */
-export function DeliverySection({ freeShippingFrom }: { freeShippingFrom: number | null }) {
+export function DeliverySection({
+  freeShippingFrom,
+}: {
+  freeShippingFrom: number | null;
+}) {
   return (
-    <section className="bg-label py-16 sm:py-24" aria-labelledby="delivery-title">
+    <section
+      className="bg-label py-16 sm:py-24"
+      aria-labelledby="delivery-title"
+    >
       <div className={CONTAINER}>
-        <h2 id="delivery-title" className="font-serif text-4xl text-ink sm:text-5xl">
+        <h2
+          id="delivery-title"
+          className="font-serif text-4xl text-ink sm:text-5xl"
+        >
           Retirala o te la mandamos
         </h2>
         <div className="mt-10 grid gap-10 md:grid-cols-2">
           <div>
-            <h3 className="font-serif text-3xl text-tierra-600">Retiro en el local</h3>
+            <h3 className="font-serif text-3xl text-tierra-600">
+              Retiro en el local
+            </h3>
             <p className="mt-2 leading-relaxed text-stone-700">
               {brand.locationLabel}. {brand.hours}.
             </p>
           </div>
           <div>
-            <h3 className="font-serif text-3xl text-tierra-600">Envíos a todo el país</h3>
+            <h3 className="font-serif text-3xl text-tierra-600">
+              Envíos a todo el país
+            </h3>
             <p className="mt-2 leading-relaxed text-stone-700">
               Por Correo Argentino, a domicilio o a sucursal. El costo se
               calcula en la compra con tu código postal.
