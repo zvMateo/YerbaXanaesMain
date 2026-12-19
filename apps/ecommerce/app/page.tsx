@@ -18,7 +18,8 @@ import {
   getFreeShippingThreshold,
 } from "@/lib/api";
 import { brand } from "@/lib/brand";
-import type { Product, Category } from "@repo/types";
+import { isYerbaCategory } from "@/lib/related";
+import type { Product } from "@repo/types";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 
@@ -83,12 +84,6 @@ function OrganizationSchema() {
   );
 }
 
-function isYerba(category?: Category): boolean {
-  return Boolean(
-    category && /yerba/i.test(`${category.slug} ${category.name}`),
-  );
-}
-
 /** Kits, combos and sets the owner lists as products; only those in stock. */
 function isKit(product: Product): boolean {
   return /\b(kits?|combos?|sets?)\b/i.test(
@@ -141,7 +136,7 @@ export default async function Home() {
     featuredByFlag.length > 0 ? featuredByFlag : allProducts
   ).slice(0, 4);
   const kits = allProducts.filter(isKit).slice(0, 3);
-  const yerbaCategory = categories.find((c) => isYerba(c));
+  const yerbaCategory = categories.find((c) => isYerbaCategory(c));
   const yerbaHref = yerbaCategory
     ? `/productos?category=${yerbaCategory.slug}`
     : "/productos";
