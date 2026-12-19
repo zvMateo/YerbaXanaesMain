@@ -84,6 +84,22 @@ function OrganizationSchema() {
   );
 }
 
+/** The yerba that opens the home: featured first, then the one with most sizes in stock. */
+function pickHeroProduct(products: Product[]): Product | null {
+  const yerbas = products.filter(
+    (p) =>
+      isYerbaCategory(p.category) &&
+      (p.variants ?? []).some((v) => v.stock > 0),
+  );
+  const sizes = (p: Product) =>
+    (p.variants ?? []).filter((v) => v.stock > 0).length;
+  const ranked = [...yerbas].sort(
+    (a, b) =>
+      Number(b.isFeatured) - Number(a.isFeatured) || sizes(b) - sizes(a),
+  );
+  return ranked[0] ?? null;
+}
+
 /** Kits, combos and sets the owner lists as products; only those in stock. */
 function isKit(product: Product): boolean {
   return /\b(kits?|combos?|sets?)\b/i.test(
@@ -131,10 +147,13 @@ export default async function Home() {
     getCategories(),
     getFreeShippingThreshold(),
   ]);
-  const featuredByFlag = allProducts.filter((p) => p.isFeatured);
-  const featured = (
-    featuredByFlag.length > 0 ? featuredByFlag : allProducts
-  ).slice(0, 4);
+  const heroProduct = pickHeroProduct(allProducts);
+  const rest = allProducts.filter((p) => p.id !== heroProduct?.id);
+  const featuredByFlag = rest.filter((p) => p.isFeatured);
+  const featured = (featuredByFlag.length > 0 ? featuredByFlag : rest).slice(
+    0,
+    4,
+  );
   const kits = allProducts.filter(isKit).slice(0, 3);
   const yerbaCategory = categories.find((c) => isYerbaCategory(c));
   const yerbaHref = yerbaCategory
@@ -146,7 +165,7 @@ export default async function Home() {
       <OrganizationSchema />
       <Header />
       <main className="flex-1">
-        <Hero freeShippingFrom={freeShippingFrom} />
+        <Hero freeShippingFrom={freeShippingFrom} featured={heroProduct} />
         <CategoryStrip categories={categories} />
         <FeaturedProducts products={featured} />
         <KitsBand kits={kits} />
