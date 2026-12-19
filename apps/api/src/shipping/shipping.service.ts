@@ -4,15 +4,19 @@ import {
   OnModuleInit,
   NotFoundException,
   BadRequestException,
+  ConflictException,
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { MeasurementUnit } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { GetShippingRatesDto } from './dto/get-rates.dto';
 
 // Importación para NestJS/CommonJS según doc de la librería
 import CorreoArgentinoApi from 'ylazzari-correoargentino';
 import { Environment } from 'ylazzari-correoargentino/enums';
+import { fetchWithTimeout } from '../common/fetch-with-timeout';
+import { PAYMENT_AT_RISK } from '../payments/payment-status';
 
 // ============================================================
 // TIPOS DE RESPUESTA
@@ -37,6 +41,10 @@ export interface ShippingRatesResponse {
 // CONSTANTES
 // ============================================================
 
+// Timeout de las llamadas a MiCorreo. Su API no tiene tope propio y una
+// cotización colgada bloquea el checkout entero.
+const MICORREO_TIMEOUT_MS = 8_000;
+
 // Peso por defecto si la variante no tiene peso configurado (en gramos)
 const DEFAULT_WEIGHT_PER_UNIT_GRAMS = 600;
 
@@ -56,11 +64,45 @@ const MICORREO_BASE_URLS = {
   PROD: 'https://api.correoargentino.com.ar/micorreo/v1',
 } as const;
 
+function asNonEmptyString(value: unknown): string | undefined {
+  if (typeof value === 'string' && value.trim()) return value.trim();
+  return undefined;
+}
+
+/**
+ * Extrae tracking / shippingId de la respuesta de POST /shipping/import.
+ * La doc oficial solo documenta `{ createdAt }` — no inventamos un número
+ * si no viene un campo reconocible.
+ */
+function extractTrackingFromImportResponse(data: unknown): {
+  trackingNumber?: string;
+  correoShippingId?: string;
+} {
+  if (!data || typeof data !== 'object' || Array.isArray(data)) return {};
+  const obj = data as Record<string, unknown>;
+
+  const trackingNumber =
+    asNonEmptyString(obj.trackingNumber) ||
+    asNonEmptyString(obj.tracking) ||
+    asNonEmptyString(obj.tn);
+
+  // `id` solo si no es claramente una fecha (createdAt).
+  const rawId =
+    asNonEmptyString(obj.shippingId) ||
+    asNonEmptyString(obj.shipmentId) ||
+    asNonEmptyString(obj.id);
+  const correoShippingId =
+    rawId && !/^\d{4}-\d{2}-\d{2}/.test(rawId) ? rawId : undefined;
+
+  return { trackingNumber, correoShippingId };
+}
+
 @Injectable()
 export class ShippingService implements OnModuleInit {
   private readonly logger = new Logger(ShippingService.name);
   private correoApi: CorreoArgentinoApi | null = null;
   private isInitialized = false;
+  private readonly importsInFlight = new Set<string>();
 
   // Token JWT de MiCorreo (obtenido via HTTP Basic Auth)
   private miCorreoToken: string | null = null;
@@ -123,13 +165,17 @@ export class ShippingService implements OnModuleInit {
       'base64',
     );
 
-    const response = await fetch(`${baseUrl}/token`, {
-      method: 'POST',
-      headers: {
-        Authorization: `Basic ${credentials}`,
-        'Content-Type': 'application/json',
+    const response = await fetchWithTimeout(
+      `${baseUrl}/token`,
+      {
+        method: 'POST',
+        headers: {
+          Authorization: `Basic ${credentials}`,
+          'Content-Type': 'application/json',
+        },
       },
-    });
+      MICORREO_TIMEOUT_MS,
+    );
 
     if (!response.ok) {
       const body = await response.text();
@@ -193,19 +239,23 @@ export class ShippingService implements OnModuleInit {
   private async miCorreoFetch(
     path: string,
     options: RequestInit = {},
-  ): Promise<Record<string, unknown>> {
+  ): Promise<{ ok: boolean; status: number; data: unknown }> {
     const envStr = this.config.get<string>('CA_ENVIRONMENT') || 'PROD';
     const baseUrl = MICORREO_BASE_URLS[envStr === 'TEST' ? 'TEST' : 'PROD'];
     const token = await this.getMiCorreoToken();
 
-    const response = await fetch(`${baseUrl}${path}`, {
-      ...options,
-      headers: {
-        Authorization: `Bearer ${token}`,
-        'Content-Type': 'application/json',
-        ...(options.headers as Record<string, string>),
+    const response = await fetchWithTimeout(
+      `${baseUrl}${path}`,
+      {
+        ...options,
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+          ...(options.headers as Record<string, string>),
+        },
       },
-    });
+      MICORREO_TIMEOUT_MS,
+    );
 
     return {
       ok: response.ok,
@@ -279,10 +329,18 @@ export class ShippingService implements OnModuleInit {
   }
 
   // ============================================================
-  // COTIZAR ENVÍO — HTTP directo a /rates
-  // Sin deliveredType → MiCorreo devuelve ambas tarifas (domicilio + sucursal)
+  // COTIZAR ENVIO — HTTP directo a /rates
   // ============================================================
 
+  /**
+   * Cotiza sin `deliveredType`, asi que MiCorreo devuelve domicilio (D) y
+   * sucursal (S) juntas, para que el checkout las muestre y el comprador elija.
+   *
+   * Quien consuma esto DEBE filtrar por el tipo que eligio el cliente antes de
+   * comparar precios. Tomar el minimo global mezcla D con S, y como sucursal
+   * siempre sale mas barata, rompe el pago a domicilio. El filtrado correcto
+   * vive en CheckoutPricingService.
+   */
   async getRates(dto: GetShippingRatesDto): Promise<ShippingRatesResponse> {
     // 1. Obtener el peso total del paquete desde las variantes del carrito
     const packageWeightGrams = await this.calculatePackageWeight(dto.items);
@@ -337,7 +395,11 @@ export class ShippingService implements OnModuleInit {
         }>;
       };
 
-      const rawRates = data.rates ?? [];
+      // Solo CP: importShippingUnlocked siempre manda productType 'CP', asi que
+      // ofrecer otro servicio cobraria uno y despacharia otro.
+      const rawRates = (data.rates ?? []).filter(
+        (rate) => rate.productType === 'CP',
+      );
       const rates: ShippingRate[] = rawRates.map((rate) => ({
         deliveredType: rate.deliveredType as 'D' | 'S',
         productName: rate.productName,
@@ -363,9 +425,37 @@ export class ShippingService implements OnModuleInit {
   // Usa HTTP directo a la API porque la librería no soporta shipping/import
   // ============================================================
 
-  async importShipping(
-    orderId: string,
-  ): Promise<{ correoImportedAt: Date; message: string }> {
+  /**
+   * Importa la orden a MiCorreo. Un import de más genera un envío real, así
+   * que un segundo import de la misma orden mientras el primero sigue en curso
+   * (doble click, dos pestañas) se rechaza. El lock vive en memoria: alcanza
+   * con la API en una sola instancia, como hoy en Railway.
+   */
+  async importShipping(orderId: string): Promise<{
+    correoImportedAt: Date;
+    message: string;
+    trackingNumber?: string;
+    correoShippingId?: string;
+  }> {
+    if (this.importsInFlight.has(orderId)) {
+      throw new ConflictException(
+        'La importación de esta orden ya está en curso.',
+      );
+    }
+    this.importsInFlight.add(orderId);
+    try {
+      return await this.importShippingUnlocked(orderId);
+    } finally {
+      this.importsInFlight.delete(orderId);
+    }
+  }
+
+  private async importShippingUnlocked(orderId: string): Promise<{
+    correoImportedAt: Date;
+    message: string;
+    trackingNumber?: string;
+    correoShippingId?: string;
+  }> {
     // Validar credenciales mínimas para HTTP directo (no requiere lib inicializada)
     const creds = this.getMiCorreoCredentials();
     if (!creds) {
@@ -382,6 +472,24 @@ export class ShippingService implements OnModuleInit {
     });
 
     if (!order) throw new NotFoundException(`Orden #${orderId} no encontrada`);
+
+    // La UI ya lo limita, pero la API es la frontera: solo se despacha por
+    // correo lo que va a domicilio o sucursal y ya está cobrado.
+    if (order.deliveryType !== 'shipping') {
+      throw new BadRequestException(
+        'La orden es para retirar en el local: no se importa a MiCorreo.',
+      );
+    }
+    if (order.status !== 'PAID' && order.status !== 'PROCESSING') {
+      throw new BadRequestException(
+        `La orden está en estado ${order.status}: solo se importan órdenes pagadas.`,
+      );
+    }
+    if (PAYMENT_AT_RISK.includes(order.paymentStatus)) {
+      throw new BadRequestException(
+        'El cobro de esta orden está en reclamo o se revirtió en Mercado Pago: no la despaches hasta revisarlo.',
+      );
+    }
 
     if (order.correoImportedAt) {
       throw new BadRequestException(
@@ -485,9 +593,6 @@ export class ShippingService implements OnModuleInit {
         }),
       });
 
-      // La respuesta exitosa es { createdAt: "..." } — no devuelve tracking number.
-      // El trackingNumber real lo asigna Correo internamente y aparece en el dashboard
-      // de MiCorreo. El admin lo va a copiar manualmente desde ahí.
       if (!result['ok']) {
         const errData = result['data'] as { message?: string; code?: string };
         const apiMessage = errData?.message ?? 'Unknown';
@@ -495,25 +600,52 @@ export class ShippingService implements OnModuleInit {
         throw new Error(`MiCorreo error ${apiCode}: ${apiMessage}`);
       }
 
-      // Marcamos la orden como "importada" pero sin trackingNumber real.
-      // El admin cargará el trackingNumber manualmente cuando lo tenga visible
-      // en el dashboard de MiCorreo (ver POST /shipping/orders/:id/tracking-number).
+      const payload = result['data'] as Record<string, unknown> | unknown[];
+      const responseKeys = Array.isArray(payload)
+        ? ['[array]']
+        : payload && typeof payload === 'object'
+          ? Object.keys(payload)
+          : [];
+      // Solo keys — nunca valores (pueden incluir tokens / PII).
+      this.logger.log(
+        `MiCorreo /shipping/import keys: ${responseKeys.join(', ') || '(vacío)'}`,
+      );
+
+      const extracted = extractTrackingFromImportResponse(payload);
       const importedAt = new Date();
-      await this.prisma.order.update({
-        where: { id: orderId },
-        data: {
-          correoImportedAt: importedAt,
-        },
-      });
+      const persist: {
+        correoImportedAt: Date;
+        trackingNumber?: string;
+        correoShippingId?: string;
+      } = { correoImportedAt: importedAt };
+      if (extracted.trackingNumber)
+        persist.trackingNumber = extracted.trackingNumber;
+      if (extracted.correoShippingId)
+        persist.correoShippingId = extracted.correoShippingId;
 
       this.logger.log(
-        `Envío importado a MiCorreo: order=${orderId} (tracking pendiente de carga manual)`,
+        `MiCorreo import persist keys: ${Object.keys(persist).join(', ')}`,
+      );
+
+      await this.prisma.order.update({
+        where: { id: orderId },
+        data: persist,
+      });
+
+      const hasTracking = Boolean(extracted.trackingNumber);
+      this.logger.log(
+        hasTracking
+          ? `Envío importado a MiCorreo: order=${orderId} (tracking persistido)`
+          : `Envío importado a MiCorreo: order=${orderId} (sin tracking en la respuesta; carga manual)`,
       );
 
       return {
         correoImportedAt: importedAt,
-        message:
-          'Envío creado en MiCorreo. Imprimí la oblea desde el dashboard y cargá el número de seguimiento cuando lo tengas.',
+        trackingNumber: extracted.trackingNumber,
+        correoShippingId: extracted.correoShippingId,
+        message: hasTracking
+          ? 'Envío creado en MiCorreo. El número de seguimiento ya quedó guardado. Imprimí la oblea desde el dashboard.'
+          : 'Envío creado en MiCorreo. Imprimí la oblea desde el dashboard y cargá el número de seguimiento cuando lo tengas.',
       };
     } catch (error) {
       this.logger.error('No se pudo importar el envío a MiCorreo', error);
@@ -563,7 +695,10 @@ export class ShippingService implements OnModuleInit {
           'Credenciales de Correo Argentino inválidas o vencidas. Revisá CA_USER_TOKEN / CA_PASSWORD_TOKEN en el servidor.',
         );
       }
-      if (lowercased.includes('timeout') || lowercased.includes('econnrefused')) {
+      if (
+        lowercased.includes('timeout') ||
+        lowercased.includes('econnrefused')
+      ) {
         throw new ServiceUnavailableException(
           'MiCorreo no responde en este momento. Reintentá en unos minutos.',
         );
@@ -860,10 +995,29 @@ export class ShippingService implements OnModuleInit {
     const variantIds = items.map((i) => i.variantId);
     const variants = await this.prisma.productVariant.findMany({
       where: { id: { in: variantIds } },
-      select: { id: true, weight: true },
+      select: {
+        id: true,
+        weight: true,
+        ingredients: {
+          select: {
+            quantityRequired: true,
+            inventoryItem: { select: { unit: true } },
+          },
+        },
+      },
     });
 
-    const weightMap = new Map(variants.map((v) => [v.id, v.weight]));
+    // Peso por unidad: el que cargó la dueña; si no, los gramos de la receta
+    // (una variante a granel), calculados acá para que sigan a la receta si
+    // cambia; si no, el default.
+    const weightMap = new Map(
+      variants.map((v) => {
+        const recipeGrams = (v.ingredients ?? [])
+          .filter((i) => i.inventoryItem?.unit === MeasurementUnit.GRAMS)
+          .reduce((sum, i) => sum + i.quantityRequired, 0);
+        return [v.id, v.weight ?? (recipeGrams > 0 ? recipeGrams : null)];
+      }),
+    );
 
     const totalWeight = items.reduce((sum, item) => {
       const weight =

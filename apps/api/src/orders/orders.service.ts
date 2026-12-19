@@ -9,7 +9,38 @@ import { PrismaService } from '../prisma/prisma.service';
 import { CouponsService } from '../coupons/coupons.service';
 import { PaymentsService } from '../payments/payments.service';
 import { NotificationsService } from '../notifications/notifications.service';
-import { OrderStatus, PaymentProvider, Prisma } from '@prisma/client';
+import {
+  InventoryReservationService,
+  STOCK_RELEASING_STATUSES,
+} from '../inventory/inventory-reservation.service';
+import {
+  OrderStatus,
+  PaymentProvider,
+  PaymentStatus,
+  Prisma,
+} from '@prisma/client';
+import { paymentStatusAfterOrderStatus } from '../payments/payment-status';
+
+function composeShippingAddressDisplay(dto: CreateOrderDto): string | null {
+  const street = [
+    dto.shippingStreetName?.trim(),
+    dto.shippingStreetNumber?.trim(),
+  ]
+    .filter(Boolean)
+    .join(' ');
+  const extras = [
+    dto.shippingFloor?.trim() ? `Piso ${dto.shippingFloor.trim()}` : '',
+    dto.shippingApartment?.trim()
+      ? `Depto ${dto.shippingApartment.trim()}`
+      : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+  const composed = [street, extras].filter(Boolean).join(', ');
+  if (composed) return composed;
+  const legacy = dto.shippingAddress?.trim();
+  return legacy || null;
+}
 
 @Injectable()
 export class OrdersService {
@@ -18,6 +49,7 @@ export class OrdersService {
     private readonly coupons: CouponsService,
     private readonly payments: PaymentsService,
     private readonly notifications: NotificationsService,
+    private readonly reservation: InventoryReservationService,
   ) {}
 
   async create(dto: CreateOrderDto) {
@@ -39,92 +71,19 @@ export class OrdersService {
     // TRANSACCIÓN: Asegura consistencia de Stock
     // -------------------------------------------------------------
     const order = await this.prisma.$transaction(async (tx) => {
-      let totalAmount = 0;
-      const orderItemsData: Array<{
-        variantId: string;
-        quantity: number;
-        price: Prisma.Decimal;
-      }> = [];
-
-      // 1. Validar Stock y Calcular Precios
-      for (const item of dto.items) {
-        // Buscamos la variante con sus ingredientes
-        const variant = await tx.productVariant.findUnique({
-          where: { id: item.variantId },
-          include: {
-            ingredients: {
-              include: { inventoryItem: true },
-            },
-            product: true, // Para obtener el nombre del producto si falla
-          },
-        });
-
-        if (!variant) {
-          throw new NotFoundException(
-            `Variante ID ${item.variantId} no encontrada`,
-          );
-        }
-
-        const lineTotal = Number(variant.price) * item.quantity;
-        totalAmount += lineTotal;
-
-        // Preparamos el item para guardar (Snapshot de precio)
-        orderItemsData.push({
-          variantId: item.variantId,
-          quantity: item.quantity,
-          price: variant.price, // Guardamos el precio al momento de la compra
-        });
-
-        // 2. DESCONTAR STOCK (La Lógica de Receta)
-        if (variant.ingredients && variant.ingredients.length > 0) {
-          for (const ingredient of variant.ingredients) {
-            // Cuánto necesitamos en total (ej: 2 paquetes * 500g = 1000g)
-            const totalQuantityNeeded =
-              ingredient.quantityRequired * item.quantity;
-
-            // SELECT FOR UPDATE: bloquea la fila hasta que la transacción termine
-            // Previene race conditions cuando dos pedidos compiten por el mismo stock
-            await tx.$queryRaw`SELECT id FROM "InventoryItem" WHERE id = ${ingredient.inventoryItemId} FOR UPDATE`;
-            const lockedItem = await tx.inventoryItem.findUnique({
-              where: { id: ingredient.inventoryItemId },
-            });
-            const currentStock = lockedItem!.currentStock;
-
-            if (currentStock < totalQuantityNeeded) {
-              throw new BadRequestException(
-                `Stock insuficiente de insumo '${ingredient.inventoryItem.name}' para el producto '${variant.product.name} - ${variant.name}'. Necesitas ${totalQuantityNeeded}, hay ${currentStock}.`,
-              );
-            }
-
-            // Restamos del inventario
-            await tx.inventoryItem.update({
-              where: { id: ingredient.inventoryItemId },
-              data: {
-                currentStock: { decrement: totalQuantityNeeded },
-              },
-            });
-          }
-        } else {
-          // Si es un producto simple (sin receta), descontamos su stock directo
-          // SELECT FOR UPDATE: bloquea la fila de la variante
-          await tx.$queryRaw`SELECT id FROM "ProductVariant" WHERE id = ${variant.id} FOR UPDATE`;
-          const lockedVariant = await tx.productVariant.findUnique({
-            where: { id: variant.id },
-          });
-          const currentVariantStock = lockedVariant!.stock || 0;
-
-          if (currentVariantStock < item.quantity) {
-            throw new BadRequestException(
-              `Stock insuficiente de variante '${variant.product.name} - ${variant.name}'`,
-            );
-          }
-
-          await tx.productVariant.update({
-            where: { id: variant.id },
-            data: { stock: { decrement: item.quantity } },
-          });
-        }
-      }
+      // Misma reserva que el checkout online: un solo orden de locks para
+      // todas las ventas, así una venta manual y una compra web simultáneas
+      // no se traban. Devuelve los precios congelados de cada línea.
+      const lines = await this.reservation.reserve(tx, dto.items);
+      const totalAmount = lines.reduce(
+        (sum, line) => sum + line.price * line.quantity,
+        0,
+      );
+      const orderItemsData = lines.map((line) => ({
+        variantId: line.variantId,
+        quantity: line.quantity,
+        price: new Prisma.Decimal(line.price),
+      }));
 
       // 3. Crear la Orden Final
       // Mapeamos el payment method del DTO (si existe) al Provider de DB
@@ -170,16 +129,31 @@ export class OrdersService {
             paymentProvider === PaymentProvider.CASH
               ? OrderStatus.PAID
               : OrderStatus.PENDING,
+          paymentStatus:
+            paymentProvider === PaymentProvider.CASH
+              ? PaymentStatus.PAID
+              : PaymentStatus.UNPAID,
           total: totalWithShipping,
           ...(paymentProvider === PaymentProvider.CASH
             ? { notifiedPaidAt: null }
             : {}),
           // Datos de entrega
           deliveryType: dto.deliveryType || 'pickup',
-          shippingAddress: dto.shippingAddress,
-          shippingCity: dto.shippingCity,
-          shippingProvinceCode: dto.shippingProvinceCode,
-          shippingZip: dto.shippingZip,
+          shippingStreetName: dto.shippingStreetName?.trim() || null,
+          shippingStreetNumber: dto.shippingStreetNumber?.trim() || null,
+          shippingFloor: dto.shippingFloor?.trim() || null,
+          shippingApartment: dto.shippingApartment?.trim() || null,
+          shippingAddress: composeShippingAddressDisplay(dto),
+          shippingCity: dto.shippingCity?.trim() || null,
+          shippingProvinceCode: dto.shippingProvinceCode?.trim() || null,
+          shippingDeliveryType:
+            dto.shippingDeliveryType === 'S'
+              ? 'S'
+              : dto.shippingDeliveryType === 'D'
+                ? 'D'
+                : null,
+          shippingAgencyCode: dto.shippingAgencyCode?.trim() || null,
+          shippingZip: dto.shippingZip?.trim() || null,
           shippingCost: shippingCost > 0 ? shippingCost : null,
           shippingProvider: dto.shippingProvider,
           items: {
@@ -249,8 +223,8 @@ export class OrdersService {
 
   async update(id: string, updateOrderDto: UpdateOrderDto) {
     // Extraemos campos con lógica especial / no actualizables en una transición directa
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { items, userId, status, note, ...data } = updateOrderDto;
+
+    const { status, note } = updateOrderDto;
 
     const existing = await this.prisma.order.findUnique({
       where: { id },
@@ -294,26 +268,111 @@ export class OrdersService {
       return this.findOne(id);
     }
 
-    // Cambio de status libre (PAID, REJECTED, REFUNDED, etc.) — actualización plana
-    const patch: Prisma.OrderUpdateInput = { ...data };
-    if (status) {
-      patch.status = status as OrderStatus;
-      patch.manualOverrideAt = new Date();
-    }
-    if (note !== undefined) {
-      patch.notes = note;
-    }
+    // Cambio de status libre (PAID, REJECTED, REFUNDED, etc.).
+    // Va en transacción porque llevar una orden a un estado terminal devuelve
+    // mercadería al inventario, y eso tiene que ser atómico con el cambio de
+    // estado: si falla el update, el stock no puede quedar devuelto.
+    return this.prisma.$transaction(async (tx) => {
+      // Relectura bajo lock: `existing` se leyó fuera de la transacción y para
+      // la auditoría hace falta el estado real de origen.
+      await tx.$queryRaw`
+        SELECT id
+        FROM "Order"
+        WHERE id = ${id}
+        FOR UPDATE
+      `;
 
-    return this.prisma.order.update({
-      where: { id },
-      data: patch,
+      const current = await tx.order.findUnique({
+        where: { id },
+        select: {
+          id: true,
+          status: true,
+          stockReleasedAt: true,
+          paymentStatus: true,
+          paymentProvider: true,
+          items: { select: { variantId: true, quantity: true } },
+        },
+      });
+
+      if (!current) {
+        throw new NotFoundException(`Orden ${id} no encontrada`);
+      }
+
+      const patch: Prisma.OrderUpdateInput = {};
+      if (status && STOCK_RELEASING_STATUSES.includes(status)) {
+        await this.reservation.release(tx, id, status);
+      } else if (status && current.stockReleasedAt) {
+        // Reactivar una orden que ya devolvió su mercadería (CANCELLED → PAID):
+        // el stock vuelve a salir, o el cambio falla si ya no alcanza.
+        await this.reservation.reserve(tx, current.items);
+        patch.stockReleasedAt = null;
+      }
+
+      if (status) {
+        patch.status = status;
+        patch.manualOverrideAt = new Date();
+        const nextPaymentStatus = paymentStatusAfterOrderStatus(
+          status,
+          current.paymentStatus,
+          current.paymentProvider,
+        );
+        if (nextPaymentStatus) patch.paymentStatus = nextPaymentStatus;
+      }
+      if (note !== undefined) {
+        patch.notes = note;
+      }
+
+      const updated = await tx.order.update({ where: { id }, data: patch });
+
+      if (status) {
+        await tx.orderStateChange.create({
+          data: {
+            orderId: id,
+            fromStatus: current.status,
+            toStatus: status,
+            source: 'MANUAL_OVERRIDE',
+            reason: note?.trim() || 'backoffice_status_change',
+          },
+        });
+      }
+
+      return updated;
     });
   }
 
+  /**
+   * Soft delete. Devuelve el stock antes de archivar la orden: una orden
+   * borrada no la va a liberar nadie después. `release()` es idempotente, así
+   * que borrar algo ya cancelado no duplica la devolución.
+   */
   remove(id: string) {
-    return this.prisma.order.update({
-      where: { id },
-      data: { deletedAt: new Date() },
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`
+        SELECT id
+        FROM "Order"
+        WHERE id = ${id}
+        FOR UPDATE
+      `;
+
+      const current = await tx.order.findUnique({
+        where: { id },
+        select: { id: true, deletedAt: true },
+      });
+
+      if (!current) {
+        throw new NotFoundException(`Orden ${id} no encontrada`);
+      }
+
+      if (current.deletedAt) {
+        return tx.order.findUnique({ where: { id } });
+      }
+
+      await this.reservation.release(tx, id, 'ORDER_DELETED');
+
+      return tx.order.update({
+        where: { id },
+        data: { deletedAt: new Date() },
+      });
     });
   }
 

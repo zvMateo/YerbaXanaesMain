@@ -1,115 +1,74 @@
-import Link from "next/link";
 import Image from "next/image";
-import { ArrowRight, Truck, Leaf } from "lucide-react";
-import { HeroAnimations } from "@/components/hero-animations";
+import Link from "next/link";
+import { ArrowRight } from "lucide-react";
+import type { Product } from "@repo/types";
+import { formatARS } from "@/lib/format-ars";
+import { HeroBuyBox } from "@/components/home/hero-buy-box";
 
-export function Hero() {
+/**
+ * Opening screen on the logo's paper. A photo of the yerba takes the whole
+ * width first (the pala close-up while the horizontal lineup is pending); for
+ * now it is the best real shot we have. Under it, the pitch and the featured
+ * yerba's pack label buy box share one band, so the repeat buyer can pick a
+ * size and add without leaving the first screen.
+ *
+ * `freeShippingFrom`: the store setting, or null when there is no free
+ * shipping (or it failed to load): then nothing is promised.
+ * `featured`: the yerba shown in the buy box, or null when none is in stock.
+ */
+export function Hero({
+  freeShippingFrom,
+  featured,
+}: {
+  freeShippingFrom: number | null;
+  featured: Product | null;
+}) {
   return (
-    <section className="relative overflow-hidden bg-gradient-to-br from-yerba-50 via-white to-earth-50 py-20 lg:py-28 min-h-[600px] flex items-center">
-      {/* Decorative background circles */}
-      <div
-        aria-hidden="true"
-        className="absolute -top-32 -right-32 w-96 h-96 rounded-full bg-yerba-100/50 blur-3xl pointer-events-none"
-      />
-      <div
-        aria-hidden="true"
-        className="absolute -bottom-20 -left-20 w-72 h-72 rounded-full bg-earth-100/60 blur-3xl pointer-events-none"
-      />
+    <section className="bg-ground text-ink">
+      <div className="relative h-[50svh] min-h-[19rem] max-h-[34rem] w-full overflow-hidden sm:h-[56svh] lg:h-[47vh] lg:max-h-[40rem]">
+        <Image
+          src="/brand/hero.jpg"
+          alt="Yerba mate agroecológica en una pala de acero, con el verde del yerbal de fondo"
+          fill
+          sizes="100vw"
+          className="object-cover object-[50%_20%]"
+          priority
+        />
+      </div>
 
-      <div className="container mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-        <div className="grid lg:grid-cols-2 gap-12 items-center">
-          {/* Content — server-rendered for best LCP */}
-          <div className="text-center lg:text-left">
-            <div className="inline-flex items-center gap-2 bg-yerba-100 text-yerba-800 px-4 py-2 rounded-full text-sm font-medium mb-6">
-              <Leaf className="h-4 w-4" aria-hidden="true" />
-              <span>Yerba Mate Premium Argentina</span>
-            </div>
+      <div className="mx-auto grid max-w-7xl gap-x-12 gap-y-5 px-4 pb-8 pt-6 sm:px-6 lg:grid-cols-12 lg:items-center lg:px-8 lg:pb-10">
+        <h1 className="font-serif text-[clamp(2.2rem,4.4vw,3.75rem)] leading-[1.04] lg:col-span-7 lg:col-start-1 lg:row-start-1">
+          Yerba agroecológica{" "}
+          <span className="text-tierra-600">
+            de Misiones, directo del productor.
+          </span>
+        </h1>
 
-            <h1 className="font-serif text-4xl sm:text-5xl lg:text-6xl font-bold text-stone-900 leading-tight mb-6">
-              Descubrí el auténtico{" "}
-              <span className="text-yerba-600">sabor argentino</span>
-            </h1>
-
-            <p className="text-lg text-stone-600 mb-8 max-w-xl mx-auto lg:mx-0 leading-relaxed">
-              Seleccionamos las mejores yerbas mate, mates artesanales y
-              accesorios para que disfrutes de la tradición en cada sorbo.
-              Calidad que se siente.
-            </p>
-
-            <div className="flex flex-col sm:flex-row gap-4 justify-center lg:justify-start">
-              <Link
-                href="/productos"
-                className="inline-flex items-center justify-center gap-2 bg-yerba-600 text-white px-8 py-4 rounded-full font-semibold hover:bg-yerba-700 transition-colors shadow-lg shadow-yerba-600/20"
-              >
-                Ver Productos
-                <ArrowRight className="h-5 w-5" aria-hidden="true" />
-              </Link>
-              <Link
-                href="/nosotros"
-                className="inline-flex items-center justify-center gap-2 bg-white text-stone-700 border-2 border-stone-200 px-8 py-4 rounded-full font-semibold hover:border-yerba-600 hover:text-yerba-600 transition-colors"
-              >
-                Conocenos
-              </Link>
-            </div>
-
-            {/* Stats — solo claims honestos (sin números inventados) */}
-            <div className="mt-12 grid grid-cols-3 gap-8 border-t border-stone-200 pt-8">
-              <div>
-                <div className="font-serif text-3xl font-bold text-yerba-600">
-                  100%
-                </div>
-                <div className="text-sm text-stone-600">Natural</div>
-              </div>
-              <div>
-                <div className="font-serif text-2xl sm:text-3xl font-bold text-yerba-600">
-                  AR
-                </div>
-                <div className="text-sm text-stone-600">Origen Córdoba</div>
-              </div>
-              <div>
-                <div className="font-serif text-2xl sm:text-3xl font-bold text-yerba-600">
-                  País
-                </div>
-                <div className="text-sm text-stone-600">Envíos a todo el país</div>
-              </div>
-            </div>
+        {featured && (
+          <div className="lg:col-span-5 lg:col-start-8 lg:row-span-2 lg:row-start-1 lg:self-center">
+            <HeroBuyBox product={featured} />
           </div>
+        )}
 
-          {/* Visual — foto real de yerba agroecológica */}
-          <HeroAnimations>
-            <div className="relative aspect-square max-w-md mx-auto rounded-3xl overflow-hidden shadow-2xl border border-stone-200">
-              <Image
-                src="/brand/hero.jpg"
-                alt="Yerba mate agroecológica de Yerba Xanaes"
-                fill
-                priority
-                className="object-cover"
-                sizes="(max-width: 768px) 90vw, 28rem"
-              />
-
-              {/* Floating badge: envío gratis */}
-              <div className="absolute top-6 left-6 bg-white rounded-xl px-4 py-3 shadow-lg border border-stone-100">
-                <div className="flex items-center gap-2">
-                  <Truck
-                    className="h-5 w-5 text-yerba-600 flex-shrink-0"
-                    aria-hidden="true"
-                  />
-                  <div>
-                    <p className="text-xs font-bold text-stone-900">
-                      Envío gratis
-                    </p>
-                    <p className="text-xs text-stone-500">+$15.000</p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Floating badge: natural */}
-              <div className="absolute bottom-6 right-6 bg-yerba-600 text-white rounded-xl px-4 py-3 shadow-lg">
-                <p className="text-sm font-bold">100% Natural</p>
-                <p className="text-xs opacity-85">Sin conservantes</p>
-              </div>
-            </div>
-          </HeroAnimations>
+        <div className="lg:col-span-7 lg:col-start-1 lg:row-start-2">
+          <p className="max-w-md text-lg leading-relaxed text-stone-700">
+            La fraccionamos en Villa del Rosario, Córdoba. Cuanto más llevás,
+            menos pagás el kilo.
+          </p>
+          <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2">
+            <Link
+              href="/productos"
+              className="inline-flex min-h-12 items-center gap-2 rounded-md bg-ink px-6 font-bold text-label hover:bg-monte-800"
+            >
+              Ver las yerbas
+              <ArrowRight className="h-5 w-5" aria-hidden="true" />
+            </Link>
+            <p className="font-hand text-lg text-tierra-700">
+              {freeShippingFrom !== null
+                ? `Envío gratis desde ${formatARS(freeShippingFrom)}`
+                : "Retiro en el local o envío a todo el país"}
+            </p>
+          </div>
         </div>
       </div>
     </section>

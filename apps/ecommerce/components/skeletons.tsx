@@ -1,43 +1,37 @@
 "use client";
 
-import { motion } from "motion/react";
-
 // Skeleton para tarjeta de producto
 export function ProductCardSkeleton() {
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      className="bg-white rounded-2xl overflow-hidden shadow-sm border border-stone-100"
-    >
+    <div className="bg-card rounded-2xl overflow-hidden border border-border">
       {/* Imagen */}
-      <div className="aspect-square bg-stone-200 animate-pulse" />
+      <div className="aspect-square bg-muted animate-pulse" />
 
       {/* Contenido */}
       <div className="p-4 space-y-3">
         {/* Categoría */}
-        <div className="h-4 bg-stone-200 rounded animate-pulse w-1/3" />
+        <div className="h-4 bg-muted rounded animate-pulse w-1/3" />
 
         {/* Título */}
-        <div className="h-6 bg-stone-200 rounded animate-pulse" />
+        <div className="h-6 bg-muted rounded animate-pulse" />
 
         {/* Precio y stock */}
         <div className="flex items-center justify-between">
-          <div className="h-6 bg-stone-200 rounded animate-pulse w-24" />
-          <div className="h-4 bg-stone-200 rounded animate-pulse w-16" />
+          <div className="h-6 bg-muted rounded animate-pulse w-24" />
+          <div className="h-4 bg-muted rounded animate-pulse w-16" />
         </div>
 
         {/* Botón */}
-        <div className="h-10 bg-stone-200 rounded-full animate-pulse" />
+        <div className="h-10 bg-muted rounded-full animate-pulse" />
       </div>
-    </motion.div>
+    </div>
   );
 }
 
 // Skeleton para grid de productos
 export function ProductGridSkeleton({ count = 8 }: { count?: number }) {
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
+    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
       {Array.from({ length: count }).map((_, i) => (
         <ProductCardSkeleton key={i} />
       ))}
@@ -50,62 +44,59 @@ export function ProductDetailSkeleton() {
   return (
     <div className="grid lg:grid-cols-2 gap-8 lg:gap-12 mb-16">
       {/* Imagen */}
-      <div className="aspect-square bg-stone-200 rounded-2xl animate-pulse" />
+      <div className="aspect-square bg-muted rounded-2xl animate-pulse" />
 
       {/* Info */}
       <div className="space-y-6">
         {/* Categoría */}
-        <div className="h-5 bg-stone-200 rounded animate-pulse w-32" />
+        <div className="h-5 bg-muted rounded animate-pulse w-32" />
 
         {/* Título */}
-        <div className="h-10 bg-stone-200 rounded animate-pulse" />
-        <div className="h-10 bg-stone-200 rounded animate-pulse w-2/3" />
+        <div className="h-10 bg-muted rounded animate-pulse" />
+        <div className="h-10 bg-muted rounded animate-pulse w-2/3" />
 
         {/* Descripción */}
         <div className="space-y-2">
-          <div className="h-4 bg-stone-200 rounded animate-pulse" />
-          <div className="h-4 bg-stone-200 rounded animate-pulse" />
-          <div className="h-4 bg-stone-200 rounded animate-pulse w-3/4" />
+          <div className="h-4 bg-muted rounded animate-pulse" />
+          <div className="h-4 bg-muted rounded animate-pulse" />
+          <div className="h-4 bg-muted rounded animate-pulse w-3/4" />
         </div>
 
         {/* Variantes */}
         <div className="space-y-3 pt-4">
-          <div className="h-5 bg-stone-200 rounded animate-pulse w-32" />
+          <div className="h-5 bg-muted rounded animate-pulse w-32" />
           <div className="flex gap-3">
-            <div className="h-14 bg-stone-200 rounded-xl animate-pulse w-24" />
-            <div className="h-14 bg-stone-200 rounded-xl animate-pulse w-24" />
-            <div className="h-14 bg-stone-200 rounded-xl animate-pulse w-24" />
+            <div className="h-14 bg-muted rounded-xl animate-pulse w-24" />
+            <div className="h-14 bg-muted rounded-xl animate-pulse w-24" />
+            <div className="h-14 bg-muted rounded-xl animate-pulse w-24" />
           </div>
         </div>
 
         {/* Precio y botón */}
         <div className="pt-4 space-y-4">
-          <div className="h-8 bg-stone-200 rounded animate-pulse w-32" />
-          <div className="h-14 bg-stone-200 rounded-full animate-pulse" />
+          <div className="h-8 bg-muted rounded animate-pulse w-32" />
+          <div className="h-14 bg-muted rounded-full animate-pulse" />
         </div>
       </div>
     </div>
   );
 }
 
-// Skeleton para filtros
+// Skeleton para filtros: misma forma que la barra real (búsqueda, categorías,
+// orden y conteo) para que no salte el layout al cargar.
 export function ProductFiltersSkeleton() {
   return (
-    <div className="space-y-6">
-      <div className="h-6 bg-stone-200 rounded animate-pulse w-32" />
-
-      {/* Categorías */}
-      <div className="space-y-2">
-        <div className="h-4 bg-stone-200 rounded animate-pulse" />
-        <div className="h-4 bg-stone-200 rounded animate-pulse w-5/6" />
-        <div className="h-4 bg-stone-200 rounded animate-pulse w-4/6" />
-        <div className="h-4 bg-stone-200 rounded animate-pulse w-5/6" />
-      </div>
-
-      {/* Precio */}
-      <div className="space-y-2 pt-4">
-        <div className="h-4 bg-stone-200 rounded animate-pulse w-24" />
-        <div className="h-8 bg-stone-200 rounded animate-pulse" />
+    <div className="border-b border-border">
+      <div className="container mx-auto px-4 sm:px-6 lg:px-8 py-4">
+        <div className="flex flex-col lg:flex-row gap-4 lg:items-center lg:justify-between">
+          <div className="h-11 w-full max-w-md bg-muted rounded-full animate-pulse" />
+          <div className="flex items-center gap-3">
+            <div className="hidden md:block h-11 w-20 bg-muted rounded-full animate-pulse" />
+            <div className="hidden md:block h-11 w-24 bg-muted rounded-full animate-pulse" />
+            <div className="h-11 w-40 bg-muted rounded-full animate-pulse" />
+          </div>
+        </div>
+        <div className="mt-4 h-5 w-40 bg-muted rounded animate-pulse" />
       </div>
     </div>
   );

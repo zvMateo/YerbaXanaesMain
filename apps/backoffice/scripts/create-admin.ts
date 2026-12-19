@@ -3,6 +3,9 @@ import { auth } from "../lib/auth";
 // ============================================================
 // Script para crear el primer usuario ADMIN en producción.
 //
+// NOTA: no definas NODE_ENV=production al correrlo: en producción el alta por
+// email/contraseña está cerrada (lib/auth.ts) y este script fallaría.
+//
 // Uso (ADMIN_EMAIL y ADMIN_PASSWORD son OBLIGATORIOS — sin defaults inseguros):
 //   1. Copiá el DATABASE_URL de Railway (desde las variables del servicio PostgreSQL)
 //   2. Ejecutá:
@@ -54,8 +57,12 @@ async function main() {
     console.log(
       "⚠️  Guardá la contraseña en tu gestor; no se vuelve a mostrar.",
     );
-  } catch (error: any) {
-    if (error?.message?.includes("already exists") || error?.status === 422) {
+  } catch (error) {
+    const { message, status } = (error ?? {}) as {
+      message?: string;
+      status?: unknown;
+    };
+    if (message?.includes("already exists") || status === 422) {
       console.log("ℹ️  El usuario ya existe en la base de datos.");
       console.log(
         "   Si necesitás resetear la contraseña, hacelo desde el panel de login.",

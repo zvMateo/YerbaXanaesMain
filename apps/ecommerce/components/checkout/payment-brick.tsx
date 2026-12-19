@@ -9,6 +9,8 @@ import { Loader2 } from "lucide-react";
 import { useCartStore } from "@/stores/cart-store";
 import { CheckoutFormData } from "@/schemas/checkout-schema";
 import { ApiEnvelope, BrickPaymentResult } from "@repo/types";
+import { mapMpErrorToSpanish, rejectionMessage } from "@/lib/payment-errors";
+import { buildPublicCheckoutPayload } from "@/lib/checkout-payload";
 
 type BrickSelectedPaymentMethod =
   | "credit_card"
@@ -28,8 +30,18 @@ interface PaymentBrickProps {
   existingOrderId?: string | null;
   /** preferenceId de un brick-init previo (hoisted desde el padre) */
   existingPreferenceId?: string | null;
+  /**
+   * Order from an earlier brick-init that this one replaces because the buyer
+   * changed the delivery. The server cancels it so it stops holding stock.
+   */
+  replacesOrderId?: string | null;
   /** Callback que notifica al padre cuando se completa el brick-init */
   onInit?: (data: { orderId: string; preferenceId: string }) => void;
+  /**
+   * Avisa al padre si el brick-init está en vuelo, para que bloquee la
+   * navegación: irse en ese hueco deja la orden a medio reportar.
+   */
+  onInitializingChange?: (isInitializing: boolean) => void;
   onSuccess?: (data: { orderId: string; status: string }) => void;
   onError?: (error: Error) => void;
   /** Callback para editar datos de envío desde el review step del Brick */
@@ -75,35 +87,76 @@ interface BrickSdkError {
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:3001";
 
-/** Mapea códigos de error de MP a mensajes en español comprensibles */
-function mapMpErrorToSpanish(raw: string): string {
-  const map: Record<string, string> = {
-    cc_rejected_insufficient_amount: "Fondos insuficientes en la tarjeta",
-    cc_rejected_bad_filled_card_number: "Número de tarjeta incorrecto",
-    cc_rejected_bad_filled_date: "Fecha de vencimiento incorrecta",
-    cc_rejected_bad_filled_security_code:
-      "Código de seguridad (CVV) incorrecto",
-    cc_rejected_bad_filled_other: "Revisá los datos de la tarjeta",
-    cc_rejected_call_for_authorize:
-      "Comunicate con tu banco para autorizar el pago",
-    cc_rejected_card_disabled: "La tarjeta está deshabilitada",
-    cc_rejected_duplicated_payment: "Este pago ya fue procesado anteriormente",
-    cc_rejected_high_risk:
-      "El pago fue rechazado por seguridad. Probá con otra tarjeta",
-    cc_rejected_max_attempts:
-      "Superaste el límite de intentos. Probá más tarde",
-    cc_rejected_other_reason:
-      "El banco rechazó el pago. Comunicate con tu banco",
-    pending_review_manual: "El pago está en revisión. Te avisamos por email",
-    pending_contingency: "El pago está siendo procesado. Te avisamos por email",
-  };
+type PaymentProps = React.ComponentProps<typeof Payment>;
 
-  for (const [code, message] of Object.entries(map)) {
-    if (raw.toLowerCase().includes(code)) return message;
-  }
-
-  return raw || "Revisá los datos e intentá de nuevo";
-}
+/** Estático: si cambiara de identidad, el SDK recrearía el Brick. */
+const BRICK_CUSTOMIZATION: PaymentProps["customization"] = {
+  visual: {
+    style: {
+      theme: "default",
+      customVariables: {
+        // The storefront world (globals.css): ink button, label-cream form.
+        baseColor: "#1C2A1C",
+        textPrimaryColor: "#1C2A1C",
+        textSecondaryColor: "#594D3F",
+        buttonTextColor: "#FDF6EE",
+        borderRadiusMedium: "0.375rem",
+        formBackgroundColor: "#FDF6EE",
+        outlinePrimaryColor: "#1C2A1C",
+      },
+    },
+    defaultPaymentOption: {
+      creditCardForm: true,
+    },
+    texts: {
+      payerFirstName: {
+        label: "Nombre",
+        placeholder: "Tu nombre",
+      },
+      payerLastName: {
+        label: "Apellido",
+        placeholder: "Tu apellido",
+      },
+      zipCode: {
+        label: "Código postal",
+        placeholder: "Ej: 1000",
+      },
+      addressState: {
+        label: "Provincia",
+      },
+      addressCity: {
+        label: "Ciudad",
+      },
+      addressStreet: {
+        label: "Calle",
+      },
+      addressNumber: {
+        label: "Altura",
+      },
+      // reviewConfirm: soportado en runtime pero aún no tipado en el SDK
+      reviewConfirm: {
+        componentTitle: "Revisá tu compra",
+        paymentMethodDetailsTitle: "Medio de pago",
+        shippingDetailsTitle: "Datos de entrega",
+        summaryItemsTitle: "Productos",
+        summaryShippingTitle: "Envío",
+        summaryDiscountTitle: "Descuento",
+        summaryYouPayTitle: "Total a pagar",
+      },
+    } as Record<string, unknown>,
+  },
+  enableReviewStep: true,
+  reviewCardsOrder: ["payment_method", "shipping"],
+  paymentMethods: {
+    creditCard: "all",
+    debitCard: "all",
+    prepaidCard: "all",
+    ticket: "all",
+    mercadoPago: "all",
+    minInstallments: 1,
+    maxInstallments: 12,
+  },
+};
 
 function splitFullName(fullName: string): {
   firstName?: string;
@@ -137,6 +190,9 @@ function normalizeMpErrorMessage(error: unknown): string {
   return "Error al inicializar el formulario de pago";
 }
 
+/** Cota del brick-init. Ver el comentario del fetch: bloquea la navegación. */
+const BRICK_INIT_TIMEOUT_MS = 15_000;
+
 function createCorrelationId(): string {
   if (
     typeof crypto !== "undefined" &&
@@ -152,7 +208,9 @@ export function PaymentBrick({
   amount,
   existingOrderId,
   existingPreferenceId,
+  replacesOrderId,
   onInit,
+  onInitializingChange,
   onSuccess,
   onError,
   onGoToDelivery,
@@ -169,10 +227,24 @@ export function PaymentBrick({
   const { update } = usePaymentBrick();
 
   // Estado de inicialización: crea orden + preferencia para habilitar Wallet y Cuotas
-  const [preferenceId, setPreferenceId] = useState<string | null>(null);
-  const [brickOrderId, setBrickOrderId] = useState<string | null>(null);
-  const [isInitializing, setIsInitializing] = useState(true);
+  // A brick-init from a previous visit to this step (hoisted to the parent) is
+  // restored through the initial state, so the init effect skips the backend.
+  const hasExistingInit = Boolean(existingOrderId && existingPreferenceId);
+  const [preferenceId, setPreferenceId] = useState<string | null>(
+    hasExistingInit ? (existingPreferenceId ?? null) : null,
+  );
+  const [brickOrderId, setBrickOrderId] = useState<string | null>(
+    hasExistingInit ? (existingOrderId ?? null) : null,
+  );
+  const [isInitializing, setIsInitializing] = useState(!hasExistingInit);
   const [initError, setInitError] = useState<string | null>(null);
+
+  // Espejo del estado hacia el padre. Al desmontar se reporta false para no
+  // dejarle el botón "Volver" trabado.
+  useEffect(() => {
+    onInitializingChange?.(isInitializing);
+    return () => onInitializingChange?.(false);
+  }, [isInitializing, onInitializingChange]);
 
   const {
     customerName,
@@ -192,9 +264,16 @@ export function PaymentBrick({
     couponCode,
     couponDiscount,
     customerPhone,
+    notes,
   } = getValues();
 
-  const hasAddress = !!(streetName || streetNumber || city || zipCode || shippingProvinceCode);
+  const hasAddress = !!(
+    streetName ||
+    streetNumber ||
+    city ||
+    zipCode ||
+    shippingProvinceCode
+  );
 
   const payerInitialization: BrickInitialization["payer"] = {
     email: customerEmail,
@@ -248,7 +327,16 @@ export function PaymentBrick({
             },
           }
         : undefined,
-    [deliveryType, streetName, streetNumber, city, zipCode, shippingCost, shippingProvider, shippingProvinceCode],
+    [
+      deliveryType,
+      streetName,
+      streetNumber,
+      city,
+      zipCode,
+      shippingCost,
+      shippingProvider,
+      shippingProvinceCode,
+    ],
   );
 
   // Descuentos para el review step — también estabilizado con useMemo
@@ -272,49 +360,43 @@ export function PaymentBrick({
   // El preferenceId habilita "Mercado Pago Wallet" y "Cuotas sin Tarjeta" en el Brick.
   // Si el padre ya tiene una orden inicializada, restauramos el estado local y salimos
   // sin llamar al backend — así evitamos crear órdenes PENDING duplicadas al volver al paso.
+  // Montado real: StrictMode (dev) hace mount → cleanup → mount. Si usáramos un flag
+  // `cancelled` por efecto, el fetch del primer mount se descartaría y el segundo no
+  // reintenta (brickInitStartedRef), dejando el Brick cargando para siempre.
+  const isMountedRef = useRef(false);
   useEffect(() => {
-    if (existingOrderId && existingPreferenceId) {
-      setPreferenceId(existingPreferenceId);
-      setBrickOrderId(existingOrderId);
-      setIsInitializing(false);
-      return;
-    }
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (hasExistingInit) return;
 
     // Guard: sin esto, StrictMode (dev) dispara el efecto 2 veces y crea
     // 2 órdenes PENDING antes de que el primer fetch resuelva.
     if (brickInitStartedRef.current) return;
     brickInitStartedRef.current = true;
 
-    let cancelled = false;
-
     const initBrick = async () => {
       try {
         const res = await fetch(`${API_URL}/payments/brick-init`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
+          // Con timeout porque mientras esto está en vuelo el padre bloquea
+          // el botón "Volver": sin cota, una request colgada deja al
+          // comprador encerrado en el paso de pago.
+          signal: AbortSignal.timeout(BRICK_INIT_TIMEOUT_MS),
           body: JSON.stringify({
-            customerEmail,
-            customerName,
-            customerPhone: customerPhone || undefined,
-            orderItems: items.map((item) => ({
-              variantId: item.variantId,
-              quantity: item.quantity,
-            })),
-            deliveryType: deliveryType || undefined,
-            // Dirección estructurada (preferida — para MiCorreo)
-            shippingStreetName: streetName || undefined,
-            shippingStreetNumber: streetNumber || undefined,
-            shippingFloor: floor || undefined,
-            shippingApartment: apartment || undefined,
-            shippingCity: city || undefined,
-            shippingProvinceCode: shippingProvinceCode || undefined,
-            shippingZip: zipCode || undefined,
-            shippingCost: shippingCost ?? 0,
-            shippingProvider: shippingProvider || undefined,
-            // D/S + sucursal (si retira en sucursal)
-            shippingDeliveryType: shippingDeliveryType || undefined,
-            shippingAgencyCode: shippingAgencyCode || undefined,
-            couponCode: couponCode || undefined,
+            ...buildPublicCheckoutPayload(
+              getValues(),
+              items.map((item) => ({
+                variantId: item.variantId,
+                quantity: item.quantity,
+              })),
+            ),
+            ...(replacesOrderId ? { replacesOrderId } : {}),
           }),
         });
 
@@ -323,14 +405,22 @@ export function PaymentBrick({
         }
 
         const json = await res.json();
-        if (!cancelled) {
+
+        // El hoist va ANTES del guard de desmontaje: la orden ya existe en la
+        // base y el stock ya se descontó. Si el comprador volvió atrás
+        // mientras esto viajaba, perder el id acá lo obliga a crear otra.
+        onInit?.({
+          orderId: json.data.orderId,
+          preferenceId: json.data.preferenceId,
+        });
+
+        if (isMountedRef.current) {
           setPreferenceId(json.data.preferenceId);
           setBrickOrderId(json.data.orderId);
           setIsInitializing(false);
-          onInit?.({ orderId: json.data.orderId, preferenceId: json.data.preferenceId });
         }
       } catch {
-        if (!cancelled) {
+        if (isMountedRef.current) {
           setInitError(
             "No se pudo inicializar el pago. Por favor recargá la página.",
           );
@@ -340,16 +430,14 @@ export function PaymentBrick({
     };
 
     void initBrick();
-    return () => {
-      cancelled = true;
-    };
     // Solo ejecutar una vez al montar — los valores del form están fijos en este paso
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Actualizar el Brick cuando cambia el monto, descuentos o envío
-  // (ej: cupón aplicado post-render). useMemo en brickDiscounts/brickShipping
-  // previene loops de re-render por referencias de objeto nuevas.
+  // Mantener el monto del Brick montado al día. Mercado Pago solo aplica
+  // `amount` en update(): un cambio de descuento recrea el Brick (ver
+  // brickInitialization). useMemo en brickDiscounts/brickShipping previene
+  // loops de re-render por referencias de objeto nuevas.
   useEffect(() => {
     if (!isBrickReady) return;
     update({
@@ -358,6 +446,69 @@ export function PaymentBrick({
       ...(brickShipping ? { shipping: brickShipping } : {}),
     });
   }, [amount, brickDiscounts, brickShipping, isBrickReady, update]);
+
+  // El SDK recrea el Brick entero cada vez que initialization, customization o
+  // un callback cambian de identidad (su efecto depende de ellos) y, al hacerlo,
+  // desmonta el controlador global anterior. Con props en línea, cada render del
+  // checkout destruía el Brick, y un segundo desmontaje del controlador viejo
+  // tiraba "Field 'cardNumber' already unmounted". Se inicializa una vez por
+  // preferenceId; monto, descuentos y envío siguen por update() (efecto de arriba).
+  const brickInitialization = useMemo<PaymentProps["initialization"]>(
+    () => ({
+      amount,
+      preferenceId: preferenceId ?? undefined,
+      payer: payerInitialization,
+      items: brickItems,
+      ...(brickShipping ? { shipping: brickShipping } : {}),
+      ...(brickDiscounts ? { discounts: brickDiscounts } : {}),
+    }),
+    // Mercado Pago solo deja actualizar el monto: un cupón aplicado o quitado
+    // en este paso tiene que recrear el Brick, si no su resumen de revisión
+    // muestra un descuento que ya no existe. Lo demás no cambia en este paso.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [preferenceId, brickDiscounts],
+  );
+
+  // Los callbacks del Brick son estables y leen los handlers vigentes de acá.
+  const handlersRef = useRef<{
+    handleSubmit: typeof handleSubmit;
+    onError: typeof onError;
+    onGoToDelivery: typeof onGoToDelivery;
+  } | null>(null);
+
+  const brickCallbacks = useMemo(
+    () => ({
+      onReady: () => setIsBrickReady(true),
+      onSubmit: async ({
+        selectedPaymentMethod,
+        formData,
+      }: {
+        selectedPaymentMethod: unknown;
+        formData: unknown;
+      }) => {
+        await handlersRef.current?.handleSubmit(
+          selectedPaymentMethod as BrickSelectedPaymentMethod,
+          formData as BrickFormData,
+        );
+      },
+      onBinChange: (bin: unknown) => {
+        const cleanedBin =
+          typeof bin === "string" ? bin.replace(/\D/g, "") : "";
+        currentBinRef.current =
+          cleanedBin.length >= 6 ? cleanedBin.slice(0, 6) : null;
+      },
+      onError: (error: unknown) => {
+        const raw = normalizeMpErrorMessage(error);
+        const detail = mapMpErrorToSpanish(raw);
+        toast.error("Error en el pago", { description: detail });
+        handlersRef.current?.onError?.(new Error(detail));
+      },
+      onClickEditShippingData: () => handlersRef.current?.onGoToDelivery?.(),
+      // El usuario avanzó al review step: scroll al top del Brick.
+      onRenderNextStep: () => window.scrollTo({ top: 0, behavior: "smooth" }),
+    }),
+    [],
+  );
 
   const handleSubmit = async (
     selectedPaymentMethod: BrickSelectedPaymentMethod,
@@ -395,10 +546,13 @@ export function PaymentBrick({
         shippingDeliveryType,
         shippingAgencyCode,
         couponCode,
+        notes,
       } = getValues();
 
       const controller = new AbortController();
-      timeoutId = setTimeout(() => controller.abort(), 30000);
+      // Above the server's worst case (MiCorreo quote ~16 s + Mercado Pago
+      // 15 s): aborting first left the buyer guessing whether they were charged.
+      timeoutId = setTimeout(() => controller.abort(), 60000);
 
       const response = await fetch(`${API_URL}/payments/brick`, {
         method: "POST",
@@ -441,6 +595,7 @@ export function PaymentBrick({
           shippingDeliveryType: shippingDeliveryType || undefined,
           shippingAgencyCode: shippingAgencyCode || undefined,
           couponCode: couponCode || undefined,
+          notes: notes || undefined,
           orderItems: items.map((item) => ({
             variantId: item.variantId,
             quantity: item.quantity,
@@ -455,12 +610,16 @@ export function PaymentBrick({
         .json()
         .catch(() => ({}))) as ApiEnvelope<BrickPaymentResult> & {
         message?: string;
+        detail?: string;
       };
 
       if (!response.ok) {
-        throw new Error(
-          `[${correlationId}] ${data.message || "Error al procesar el pago"}`,
+        // El id de correlación sirve para soporte y logs, no para el comprador.
+        console.warn(
+          `[checkout] pago rechazado (cid ${correlationId}, HTTP ${response.status})`,
+          data.detail ?? data.message,
         );
+        throw new Error(rejectionMessage(data));
       }
 
       const result = data.data;
@@ -513,7 +672,7 @@ export function PaymentBrick({
 
       if (error.name === "AbortError") {
         error.message =
-          "La operación tardó demasiado. Revisá tu conexión e intentá nuevamente.";
+          "No pudimos confirmar el pago a tiempo. Antes de volver a intentar, revisá tu email: si el cobro entró, te llega la confirmación.";
       }
 
       toast.error("Error en el pago", {
@@ -527,6 +686,11 @@ export function PaymentBrick({
       setIsProcessing(false);
     }
   };
+
+  // Después de declarar handleSubmit y antes de cualquier return temprano.
+  useEffect(() => {
+    handlersRef.current = { handleSubmit, onError, onGoToDelivery };
+  });
 
   if (amount <= 0) {
     return (
@@ -600,113 +764,17 @@ export function PaymentBrick({
 
       {/* El Brick solo se monta una vez que brick-init devuelve el preferenceId */}
       {!isInitializing && preferenceId && (
-      <Payment
-        initialization={{
-          amount,
-          preferenceId,
-          payer: payerInitialization,
-          items: brickItems,
-          ...(brickShipping ? { shipping: brickShipping } : {}),
-          ...(brickDiscounts ? { discounts: brickDiscounts } : {}),
-        }}
-        customization={{
-          visual: {
-            style: {
-              theme: "default",
-              customVariables: {
-                baseColor: "#365314",
-                textPrimaryColor: "#292524",
-                textSecondaryColor: "#57534e",
-                buttonTextColor: "#fafaf9",
-                borderRadiusMedium: "0.75rem",
-                formBackgroundColor: "#ffffff",
-                outlinePrimaryColor: "#84cc16",
-              },
-            },
-            defaultPaymentOption: {
-              creditCardForm: true,
-            },
-            // eslint-disable-next-line @typescript-eslint/no-explicit-any
-            texts: {
-              payerFirstName: {
-                label: "Nombre",
-                placeholder: "Tu nombre",
-              },
-              payerLastName: {
-                label: "Apellido",
-                placeholder: "Tu apellido",
-              },
-              zipCode: {
-                label: "Código postal",
-                placeholder: "Ej: 1000",
-              },
-              addressState: {
-                label: "Provincia",
-              },
-              addressCity: {
-                label: "Ciudad",
-              },
-              addressStreet: {
-                label: "Calle",
-              },
-              addressNumber: {
-                label: "Altura",
-              },
-              // reviewConfirm: soportado en runtime pero aún no tipado en el SDK
-              reviewConfirm: {
-                componentTitle: "Revisá tu compra",
-                paymentMethodDetailsTitle: "Medio de pago",
-                shippingDetailsTitle: "Datos de entrega",
-                summaryItemsTitle: "Productos",
-                summaryShippingTitle: "Envío",
-                summaryDiscountTitle: "Descuento",
-                summaryYouPayTitle: "Total a pagar",
-              },
-            } as Record<string, unknown>,
-          },
-          enableReviewStep: true,
-          reviewCardsOrder: ["payment_method", "shipping"],
-          paymentMethods: {
-            creditCard: "all",
-            debitCard: "all",
-            prepaidCard: "all",
-            ticket: "all",
-            mercadoPago: "all",
-            minInstallments: 1,
-            maxInstallments: 12,
-          },
-        }}
-        locale="es-AR"
-        onReady={() => setIsBrickReady(true)}
-        onSubmit={async ({ selectedPaymentMethod, formData }) => {
-          await handleSubmit(
-            selectedPaymentMethod as BrickSelectedPaymentMethod,
-            formData as BrickFormData,
-          );
-        }}
-        onBinChange={(bin) => {
-          const cleanedBin =
-            typeof bin === "string" ? bin.replace(/\D/g, "") : "";
-          currentBinRef.current =
-            cleanedBin.length >= 6 ? cleanedBin.slice(0, 6) : null;
-        }}
-        onError={(error) => {
-          const raw = normalizeMpErrorMessage(error);
-          const detail = mapMpErrorToSpanish(raw);
-          toast.error("Error en el pago", { description: detail });
-          if (onError) {
-            onError(new Error(detail));
-          }
-        }}
-        onClickEditShippingData={onGoToDelivery}
-        onRenderNextStep={() => {
-          // El usuario avanzó al review step — scroll al top del brick
-          window.scrollTo({ top: 0, behavior: "smooth" });
-        }}
-        onRenderPreviousStep={() => {
-          // El usuario volvió al formulario de pago desde el review
-        }}
-      />
+        <Payment
+          initialization={brickInitialization}
+          customization={BRICK_CUSTOMIZATION}
+          locale="es-AR"
+          onReady={brickCallbacks.onReady}
+          onSubmit={brickCallbacks.onSubmit}
+          onBinChange={brickCallbacks.onBinChange}
+          onError={brickCallbacks.onError}
+          onClickEditShippingData={brickCallbacks.onClickEditShippingData}
+          onRenderNextStep={brickCallbacks.onRenderNextStep}
+        />
       )}
     </div>
   );

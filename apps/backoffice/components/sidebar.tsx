@@ -13,8 +13,8 @@ import {
   Menu,
   X,
   Leaf,
-  ChevronLeft,
-  ChevronRight,
+  PanelLeftClose,
+  PanelLeftOpen,
   Bell,
   Settings,
   HelpCircle,
@@ -23,12 +23,8 @@ import {
   FolderOpen,
   Tag,
   Star,
+  type LucideIcon,
 } from "lucide-react";
-import {
-  TbLayoutSidebarLeftCollapseFilled,
-  TbLayoutSidebarRightCollapseFilled,
-} from "react-icons/tb";
-
 import {
   useState,
   useEffect,
@@ -42,6 +38,8 @@ import { createPortal } from "react-dom";
 import { useOrders } from "@/hooks/use-orders";
 import { useInventory } from "@/hooks/use-inventory";
 import { useRatings } from "@/hooks/use-ratings";
+import { useMounted } from "@/hooks/use-mounted";
+import { MobileTabBar } from "@/components/mobile-tab-bar";
 
 // ============================================
 // HOOK PARA PERSISTIR ESTADO DE SIDEBAR
@@ -91,6 +89,16 @@ function useSidebarCollapsed() {
 // ============================================
 // CONFIGURACIÓN DE NAVEGACIÓN
 // ============================================
+/** Entrada del menu lateral. `description`, `shortcut` e `id` solo los trae
+ *  la navegacion principal; el menu secundario no. */
+interface NavigationItem {
+  name: string;
+  href: string;
+  icon: LucideIcon;
+  description?: string;
+  shortcut?: string;
+  id?: string;
+}
 
 const navigation = [
   {
@@ -166,11 +174,13 @@ function NavItem({
   isCollapsed,
   isActive,
   badgeCount,
+  onNavigate,
 }: {
-  item: any;
+  item: NavigationItem;
   isCollapsed: boolean;
   isActive: boolean;
   badgeCount?: number;
+  onNavigate?: () => void;
 }) {
   const [isHovered, setIsHovered] = useState(false);
   const [tooltipPos, setTooltipPos] = useState({ top: 0, left: 0 });
@@ -197,6 +207,7 @@ function NavItem({
     >
       <Link
         href={item.href}
+        onClick={onNavigate}
         className={`
           relative flex items-center gap-3 px-3 py-2.5 rounded-xl
           transition-all duration-200 group
@@ -239,7 +250,7 @@ function NavItem({
             <div className="flex items-center justify-between">
               <span className="font-medium text-sm truncate">{item.name}</span>
               {item.shortcut && (
-                <span className="text-[10px] text-stone-400 bg-stone-100 px-1.5 py-0.5 rounded">
+                <span className="text-[10px] text-stone-400 bg-stone-100 px-1.5 py-0.5 rounded pointer-coarse:hidden">
                   {item.shortcut}
                 </span>
               )}
@@ -300,6 +311,7 @@ function NavItem({
   );
 }
 
+
 /**
  * Avatar del usuario — renderizado solo en el cliente para evitar
  * el hydration mismatch entre SSR (sin sesión) y cliente (con Google image).
@@ -311,8 +323,7 @@ function UserAvatar({
   user: { name?: string | null; image?: string | null } | null;
   userInitials: string;
 }) {
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  const mounted = useMounted();
 
   if (mounted && user?.image) {
     return (
@@ -337,6 +348,7 @@ function SidebarContent({
   setIsCollapsed,
   user,
   userInitials,
+  onNavigate,
 }: {
   isCollapsed: boolean;
   logout: () => void;
@@ -349,6 +361,7 @@ function SidebarContent({
     image?: string;
   } | null;
   userInitials: string;
+  onNavigate?: () => void;
 }) {
   const pathname = usePathname();
 
@@ -358,20 +371,23 @@ function SidebarContent({
   const { data: ratings = [] } = useRatings();
 
   // Cálculos de notificaciones
-  const pendingOrders = orders.filter((o) => o.status === "PENDING").length;
+  // Paid orders still to pack or ship: unpaid checkouts (PENDING) are not work.
+  const ordersToShip = orders.filter(
+    (o) => o.status === "PAID" || o.status === "PROCESSING",
+  ).length;
   const lowStockItems = inventory.filter(
     (i) => i.minStockAlert !== null && i.currentStock <= i.minStockAlert,
   ).length;
   const pendingRatings = ratings.filter((r) => !r.isApproved).length;
 
   const getBadgeCount = (id?: string) => {
-    if (id === "orders") return pendingOrders;
+    if (id === "orders") return ordersToShip;
     if (id === "inventory") return lowStockItems;
     if (id === "ratings") return pendingRatings;
     return 0;
   };
 
-  const totalNotifications = pendingOrders + lowStockItems + pendingRatings;
+  const totalNotifications = ordersToShip + lowStockItems + pendingRatings;
 
   const [showNotifications, setShowNotifications] = useState(false);
   const notifRef = useRef<HTMLDivElement>(null);
@@ -400,7 +416,7 @@ function SidebarContent({
             className="w-full flex items-center justify-center p-2 rounded-xl bg-stone-50 hover:bg-yerba-50 text-stone-500 hover:text-yerba-600 transition-all duration-200 group"
             title="Expandir menú"
           >
-            <TbLayoutSidebarRightCollapseFilled className="h-5 w-5 group-hover:scale-110 transition-transform" />
+            <PanelLeftOpen className="h-5 w-5 group-hover:scale-110 transition-transform" />
           </button>
         </div>
       )}
@@ -420,7 +436,7 @@ function SidebarContent({
                 YerbaXanaes
               </h1>
               <p className="text-[10px] text-stone-500 uppercase tracking-wider font-medium truncate">
-                Admin Panel
+                Administración
               </p>
             </div>
           )}
@@ -437,9 +453,6 @@ function SidebarContent({
               placeholder="Buscar..."
               className="w-full pl-9 pr-4 py-2 bg-stone-50 border border-stone-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-yerba-500/20 focus:border-yerba-500 transition-all"
             />
-            <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-stone-400 bg-stone-100 px-1.5 py-0.5 rounded">
-              ⌘K
-            </span>
           </div>
         </div>
       )}
@@ -460,6 +473,7 @@ function SidebarContent({
               pathname === item.href || pathname.startsWith(`${item.href}/`)
             }
             badgeCount={getBadgeCount(item.id)}
+            onNavigate={onNavigate}
           />
         ))}
       </nav>
@@ -477,6 +491,7 @@ function SidebarContent({
             <Link
               key={item.name}
               href={item.href}
+              onClick={onNavigate}
               className={`
                 flex items-center gap-3 px-3 py-2.5 rounded-xl
                 text-stone-600 hover:bg-stone-50 hover:text-stone-900
@@ -542,7 +557,7 @@ function SidebarContent({
                       </h3>
                     </div>
                     <div className="p-2 space-y-1">
-                      {pendingOrders > 0 && (
+                      {ordersToShip > 0 && (
                         <Link
                           href="/ordenes"
                           onClick={() => setShowNotifications(false)}
@@ -553,12 +568,12 @@ function SidebarContent({
                           </div>
                           <div>
                             <p className="text-sm font-medium text-stone-900">
-                              Órdenes pendientes
+                              Pedidos para despachar
                             </p>
                             <p className="text-xs text-stone-500">
-                              Tenés {pendingOrders}{" "}
-                              {pendingOrders === 1 ? "orden" : "órdenes"} por
-                              revisar
+                              Tenés {ordersToShip}{" "}
+                              {ordersToShip === 1 ? "pedido pagado" : "pedidos pagados"}{" "}
+                              por preparar
                             </p>
                           </div>
                         </Link>
@@ -616,7 +631,7 @@ function SidebarContent({
         <button
           onClick={logout}
           className={`
-            flex items-center gap-3 mt-3 px-3 py-2.5 w-full
+            flex items-center gap-3 mt-3 px-3 min-h-11 py-2.5 w-full
             text-stone-600 hover:text-red-600 hover:bg-red-50 
             rounded-xl transition-colors
             ${isCollapsed ? "justify-center" : ""}
@@ -639,10 +654,10 @@ function SidebarContent({
 
 export function Sidebar() {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const [isCollapsed, setIsCollapsed] = useSidebarCollapsed(); // Hook persistente
+  const [isCollapsed, setIsCollapsed] = useSidebarCollapsed();
   const { logout, user } = useAuth();
+  const pathname = usePathname();
 
-  // Iniciales del usuario para el avatar fallback
   const userInitials = user?.name
     ? user.name
         .split(" ")
@@ -652,9 +667,26 @@ export function Sidebar() {
         .slice(0, 2)
     : "U";
 
-  // Keyboard shortcuts
+  // Cerrar el menu al navegar. Va durante el render y no en un efecto: un
+  // efecto alcanza a pintar el menu abierto sobre la pagina nueva y recien
+  // despues lo cierra. El click en un item ya llama a closeMobileMenu; esto
+  // cubre los atajos de teclado y el boton atras del browser.
+  const [lastPathname, setLastPathname] = useState(pathname);
+  if (pathname !== lastPathname) {
+    setLastPathname(pathname);
+    setIsMobileMenuOpen(false);
+  }
+
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      // Ctrl+C on a selected tracking number or address must copy, not jump
+      // to another page and drop what is being typed.
+      const target = e.target as HTMLElement | null;
+      const isTyping =
+        !!target &&
+        (target.isContentEditable ||
+          ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName));
+      if (isTyping || window.getSelection()?.toString()) return;
       if (e.metaKey || e.ctrlKey) {
         const key = e.key.toLowerCase();
         const item = navigation.find((n) =>
@@ -670,18 +702,56 @@ export function Sidebar() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
 
+  useEffect(() => {
+    if (!isMobileMenuOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [isMobileMenuOpen]);
+
+  const pageTitle =
+    [...navigation, ...secondaryNavigation].find((item) =>
+      item.href === "/"
+        ? pathname === "/"
+        : pathname === item.href || pathname.startsWith(`${item.href}/`),
+    )?.name ?? "YerbaXanaes";
+
+  const closeMobileMenu = () => setIsMobileMenuOpen(false);
+
   return (
     <>
-      {/* MOBILE TRIGGER */}
-      <button
-        onClick={() => setIsMobileMenuOpen(true)}
-        className="lg:hidden fixed top-4 left-4 z-50 p-2.5 bg-white rounded-xl shadow-lg border border-stone-200 hover:bg-stone-50 transition-colors"
-        aria-label="Abrir menú"
-      >
-        <Menu className="h-5 w-5 text-stone-700" />
-      </button>
+      <header className="sticky top-0 z-30 flex h-14 items-center gap-1 border-b border-stone-200 bg-white px-2 lg:hidden">
+        <button
+          type="button"
+          onClick={() => setIsMobileMenuOpen(true)}
+          className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-stone-700 hover:bg-stone-50"
+          aria-label="Abrir menú"
+        >
+          <Menu className="h-5 w-5" />
+        </button>
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-semibold text-stone-900">
+            {pageTitle}
+          </p>
+          <p className="truncate text-[10px] font-medium uppercase tracking-wider text-stone-500">
+            YerbaXanaes
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={logout}
+          className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-stone-600 hover:bg-red-50 hover:text-red-600"
+          aria-label="Cerrar sesión"
+          title="Cerrar sesión"
+        >
+          <LogOut className="h-5 w-5" />
+        </button>
+      </header>
 
-      {/* MOBILE OVERLAY & DRAWER */}
+      <MobileTabBar onOpenMenu={() => setIsMobileMenuOpen(true)} />
+
       <AnimatePresence>
         {isMobileMenuOpen && (
           <>
@@ -689,20 +759,22 @@ export function Sidebar() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              onClick={() => setIsMobileMenuOpen(false)}
-              className="lg:hidden fixed inset-0 bg-black/50 backdrop-blur-sm z-40"
+              onClick={closeMobileMenu}
+              className="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm lg:hidden"
             />
             <motion.aside
               initial={{ x: "-100%" }}
               animate={{ x: 0 }}
               exit={{ x: "-100%" }}
               transition={{ type: "spring", damping: 25, stiffness: 200 }}
-              className="fixed inset-y-0 left-0 z-50 w-72 bg-white shadow-2xl lg:hidden"
+              className="fixed inset-y-0 left-0 z-50 w-[min(18rem,100vw)] bg-white shadow-2xl lg:hidden"
             >
               <div className="relative h-full">
                 <button
-                  onClick={() => setIsMobileMenuOpen(false)}
-                  className="absolute top-4 right-4 p-1 text-stone-400 hover:text-stone-600"
+                  type="button"
+                  onClick={closeMobileMenu}
+                  className="absolute top-3 right-3 inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-stone-400 hover:bg-stone-50 hover:text-stone-600"
+                  aria-label="Cerrar menú"
                 >
                   <X className="h-6 w-6" />
                 </button>
@@ -712,6 +784,7 @@ export function Sidebar() {
                   setIsCollapsed={setIsCollapsed}
                   user={user}
                   userInitials={userInitials}
+                  onNavigate={closeMobileMenu}
                 />
               </div>
             </motion.aside>
@@ -719,13 +792,12 @@ export function Sidebar() {
         )}
       </AnimatePresence>
 
-      {/* DESKTOP SIDEBAR (Sticky) */}
       <motion.aside
         animate={{ width: isCollapsed ? 80 : 280 }}
         transition={{ type: "spring", damping: 25, stiffness: 200 }}
-        className="hidden lg:flex flex-col sticky top-0 h-screen bg-white border-r border-stone-200 shadow-sm z-40"
+        className="sticky top-0 z-40 hidden h-screen flex-col border-r border-stone-200 bg-white shadow-sm lg:flex"
       >
-        <div className="flex-1 flex flex-col overflow-hidden relative">
+        <div className="relative flex flex-1 flex-col overflow-hidden">
           <SidebarContent
             isCollapsed={isCollapsed}
             logout={logout}
@@ -734,15 +806,14 @@ export function Sidebar() {
             userInitials={userInitials}
           />
 
-          {/* Collapse Button - Floating (Only when expanded) */}
           {!isCollapsed && (
             <button
               onClick={() => setIsCollapsed(true)}
-              className="absolute top-6 right-2 z-50 flex items-center justify-center w-8 h-8 rounded-lg bg-white border border-stone-200 shadow-md text-stone-500 hover:text-yerba-600 hover:border-yerba-300 hover:bg-yerba-50 transition-all duration-200 hover:scale-105 focus:outline-none focus:ring-2 focus:ring-yerba-500/20"
+              className="absolute top-6 right-2 z-50 flex h-8 w-8 items-center justify-center rounded-lg border border-stone-200 bg-white text-stone-500 shadow-md transition-all duration-200 hover:scale-105 hover:border-yerba-300 hover:bg-yerba-50 hover:text-yerba-600 focus:outline-none focus:ring-2 focus:ring-yerba-500/20"
               aria-label="Colapsar menú"
               title="Colapsar menú"
             >
-              <TbLayoutSidebarLeftCollapseFilled className="h-4 w-4" />
+              <PanelLeftClose className="h-4 w-4" />
             </button>
           )}
         </div>
@@ -761,6 +832,8 @@ export function QuickActions() {
     { icon: Package, label: "Nuevo Producto", color: "bg-yerba-500" },
     { icon: Sparkles, label: "Campaña", color: "bg-purple-500" },
   ];
+
+  return null;
 
   return (
     <div className="fixed bottom-6 right-6 z-50 flex flex-col gap-2 lg:hidden">

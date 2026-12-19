@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Sidebar } from "@/components/sidebar";
+import { AppShell } from "@/components/app-shell";
 import {
   Store,
   Truck,
@@ -22,6 +22,7 @@ import {
   type StoreSettings,
   type UpdateSettingsDto,
 } from "@/hooks/use-settings";
+import { AmountInput } from "@/components/amount-input";
 
 // ============================================================
 // TIPOS LOCALES
@@ -177,12 +178,9 @@ function ShippingSection({
               <DollarSign className="h-4 w-4 inline mr-1" />
               Tarifa plana de envío ($)
             </label>
-            <input
-              type="number"
+            <AmountInput
               value={settings.shippingFlatRate}
-              onChange={(e) =>
-                onChange({ shippingFlatRate: Number(e.target.value) })
-              }
+              onValueChange={(n) => onChange({ shippingFlatRate: n ?? 0 })}
               className="w-full px-4 py-2.5 rounded-xl border border-stone-200 focus:border-yerba-500 focus:ring-2 focus:ring-yerba-100 transition-all focus:outline-none"
             />
           </div>
@@ -191,12 +189,9 @@ function ShippingSection({
               <Package className="h-4 w-4 inline mr-1" />
               Envío gratis a partir de ($)
             </label>
-            <input
-              type="number"
+            <AmountInput
               value={settings.freeShippingThreshold}
-              onChange={(e) =>
-                onChange({ freeShippingThreshold: Number(e.target.value) })
-              }
+              onValueChange={(n) => onChange({ freeShippingThreshold: n ?? 0 })}
               className="w-full px-4 py-2.5 rounded-xl border border-stone-200 focus:border-yerba-500 focus:ring-2 focus:ring-yerba-100 transition-all focus:outline-none"
             />
           </div>
@@ -362,12 +357,9 @@ function NotificationsSection({
           <label className="block text-sm font-medium text-stone-700 mb-1.5">
             Umbral de stock bajo (unidades)
           </label>
-          <input
-            type="number"
+          <AmountInput
             value={settings.lowStockThreshold}
-            onChange={(e) =>
-              onChange({ lowStockThreshold: Number(e.target.value) })
-            }
+            onValueChange={(n) => onChange({ lowStockThreshold: n ?? 0 })}
             className="w-full px-4 py-2.5 rounded-xl border border-stone-200 focus:border-yerba-500 focus:ring-2 focus:ring-yerba-100 transition-all focus:outline-none"
           />
         </div>
@@ -420,11 +412,8 @@ export default function ConfiguracionPage() {
   ];
 
   return (
-    <div className="flex min-h-screen bg-stone-50/50">
-      <Sidebar />
-
-      <main className="flex-1 overflow-y-auto">
-        <div className="max-w-4xl mx-auto py-8 px-6">
+    <AppShell>
+        <div className="max-w-4xl mx-auto py-6 px-4 sm:px-6 sm:py-8">
           {/* Header */}
           <div className="mb-8">
             <h1 className="text-2xl font-bold text-stone-900">Configuración</h1>
@@ -509,7 +498,6 @@ export default function ConfiguracionPage() {
             </div>
           )}
         </div>
-      </main>
-    </div>
+    </AppShell>
   );
 }

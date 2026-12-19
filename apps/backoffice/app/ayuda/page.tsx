@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Sidebar } from "@/components/sidebar";
+import { AppShell } from "@/components/app-shell";
 import {
   HelpCircle,
   Keyboard,
@@ -225,6 +225,31 @@ function QuickGuide() {
   );
 }
 
+/** Fuera de SystemInfo a proposito: definido adentro se recreaba en cada
+ *  render y React remontaba el badge en vez de actualizarlo. */
+function StatusBadge({ status }: { status: string }) {
+  if (status === "healthy")
+    return (
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-green-100 text-green-700 text-xs font-medium rounded-full">
+        <CheckCircle2 className="h-3 w-3" />
+        Operativo
+      </span>
+    );
+  if (status === "unhealthy")
+    return (
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-red-100 text-red-700 text-xs font-medium rounded-full">
+        <XCircle className="h-3 w-3" />
+        Error
+      </span>
+    );
+  return (
+    <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-amber-100 text-amber-700 text-xs font-medium rounded-full">
+      <Loader2 className="h-3 w-3 animate-spin" />
+      Verificando...
+    </span>
+  );
+}
+
 function SystemInfo() {
   const [health, setHealth] = useState<HealthStatus>({
     api: { status: "checking", url: "" },
@@ -271,29 +296,6 @@ Base de datos: ${health.database.status}
     setCopied(true);
     toast.success("Info copiada al portapapeles");
     setTimeout(() => setCopied(false), 2000);
-  };
-
-  const StatusBadge = ({ status }: { status: string }) => {
-    if (status === "healthy")
-      return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-green-100 text-green-700 text-xs font-medium rounded-full">
-          <CheckCircle2 className="h-3 w-3" />
-          Operativo
-        </span>
-      );
-    if (status === "unhealthy")
-      return (
-        <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-red-100 text-red-700 text-xs font-medium rounded-full">
-          <XCircle className="h-3 w-3" />
-          Error
-        </span>
-      );
-    return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-amber-100 text-amber-700 text-xs font-medium rounded-full">
-        <Loader2 className="h-3 w-3 animate-spin" />
-        Verificando...
-      </span>
-    );
   };
 
   return (
@@ -436,11 +438,8 @@ function SupportContact() {
 
 export default function AyudaPage() {
   return (
-    <div className="flex min-h-screen bg-stone-50/50">
-      <Sidebar />
-
-      <main className="flex-1 overflow-y-auto">
-        <div className="max-w-4xl mx-auto py-8 px-6 space-y-10">
+    <AppShell>
+        <div className="max-w-4xl mx-auto py-6 px-4 sm:px-6 sm:py-8 space-y-10">
           {/* Header */}
           <div>
             <div className="flex items-center gap-3 mb-2">
@@ -471,7 +470,6 @@ export default function AyudaPage() {
             <SupportContact />
           </div>
         </div>
-      </main>
-    </div>
+    </AppShell>
   );
 }

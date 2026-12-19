@@ -94,7 +94,7 @@ export default function FaqPage() {
       <div className="space-y-8 not-prose">
         {FAQS.map((item) => (
           <div key={item.q}>
-            <h2 className="font-serif text-xl font-bold text-stone-900 mb-2">
+            <h2 className="font-serif text-xl font-bold text-ink mb-2">
               {item.q}
             </h2>
             <p className="text-stone-700 leading-relaxed">{item.a}</p>

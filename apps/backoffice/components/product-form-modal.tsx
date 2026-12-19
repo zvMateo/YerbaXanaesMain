@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { X, Plus, Trash2, Package, Scale, Loader2, Check, Lock, ShoppingCart } from "lucide-react";
-import { motion, AnimatePresence } from "motion/react";
+import { useRef, useState } from "react";
+import { X, Plus, Trash2, Package, Scale, Loader2, Check, Lock } from "lucide-react";
+import { motion } from "motion/react";
 import {
   useCreateProduct,
   useUpdateProduct,
@@ -10,9 +10,14 @@ import {
   type Product,
   type ProductVariant,
 } from "@/hooks/use-products";
-import { useInventory, type InventoryItem } from "@/hooks/use-inventory";
+import { useInventory } from "@/hooks/use-inventory";
 
 import { ImageUploader } from "./image-uploader";
+import { AmountInput } from "@/components/amount-input";
+import {
+  buildVariantPayload,
+  type VariantFormValues,
+} from "@/lib/variant-payload";
 
 interface ProductFormModalProps {
   open: boolean;
@@ -27,13 +32,7 @@ interface ProductFormModalProps {
 
 type ProductType = "packaged" | "bulk";
 
-interface VariantForm {
-  name: string;
-  price: number;
-  stock: number; // Para pre-empacados
-  inventoryItemId: string; // Para a granel
-  quantityRequired: number; // Gramos que consume del insumo
-}
+type VariantForm = VariantFormValues;
 
 // ============================================================
 // COMPONENTE
@@ -46,6 +45,7 @@ export function ProductFormModal({
   onProductCreated,
 }: ProductFormModalProps) {
   const [createdProduct, setCreatedProduct] = useState<Product | null>(null);
+  const imagesRef = useRef<HTMLDivElement>(null);
 
   // Use createdProduct if we just created one, otherwise use passed product
   const activeProduct = createdProduct || product;
@@ -72,7 +72,19 @@ export function ProductFormModal({
   // Filtrar solo insumos a granel (GRAMS)
   const bulkItems = inventory.filter((item) => item.unit === "GRAMS");
 
-  useEffect(() => {
+  // Re-sync the form whenever the product being edited or `open` changes.
+  // State is adjusted during render (React's "adjusting state when a prop
+  // changes" pattern) instead of in an effect, with the same triggers.
+  const [syncedWith, setSyncedWith] = useState<{
+    product: Product | null | undefined;
+    open: boolean;
+  } | null>(null);
+  if (
+    syncedWith === null ||
+    syncedWith.product !== activeProduct ||
+    syncedWith.open !== open
+  ) {
+    setSyncedWith({ product: activeProduct, open });
     if (activeProduct) {
       setName(activeProduct.name);
       setDescription(activeProduct.description || "");
@@ -88,11 +100,16 @@ export function ProductFormModal({
       setImages(activeProduct.images || []);
 
       const mappedVariants = activeProduct.variants.map((v: ProductVariant) => ({
+        id: v.id,
+        // Bulk variants show a stock computed from the recipe, not a stored
+        // one: leave the baseline unset so switching to packaged saves it.
+        originalStock: v.ingredients?.length ? undefined : v.stock || 0,
         name: v.name,
         price: Number(v.price),
         stock: v.stock || 0,
         inventoryItemId: v.ingredients?.[0]?.inventoryItemId || "",
         quantityRequired: v.ingredients?.[0]?.quantityRequired || 0,
+        weight: v.weight ?? undefined,
       }));
       setVariants(mappedVariants);
 
@@ -122,32 +139,14 @@ export function ProductFormModal({
       setLockedVariantIndices(new Set());
       setCreatedProduct(null);
     }
-  }, [activeProduct, open]);
+  }
 
   if (!open) return null;
 
   const isPending = createProduct.isPending || updateProduct.isPending;
 
   const buildVariantsPayload = () =>
-    variants.map((v) => {
-      if (
-        productType === "bulk" &&
-        v.inventoryItemId &&
-        v.quantityRequired > 0
-      ) {
-        return {
-          name: v.name,
-          price: v.price,
-          ingredients: [
-            {
-              inventoryItemId: v.inventoryItemId,
-              quantityRequired: v.quantityRequired,
-            },
-          ],
-        };
-      }
-      return { name: v.name, price: v.price, stock: v.stock };
-    });
+    variants.map((v) => buildVariantPayload(v, productType));
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -181,6 +180,14 @@ export function ProductFormModal({
         {
           onSuccess: (newProduct) => {
             setCreatedProduct(newProduct);
+            // On a phone the photo section sits below the fold: bring it into
+            // view so the next step (adding photos) is obvious.
+            requestAnimationFrame(() =>
+              imagesRef.current?.scrollIntoView({
+                behavior: "smooth",
+                block: "start",
+              }),
+            );
             if (onProductCreated) {
               onProductCreated(newProduct);
             }
@@ -241,22 +248,25 @@ export function ProductFormModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 sm:p-6">
+    <div className="fixed inset-0 z-50 flex items-stretch justify-center bg-black/50 backdrop-blur-sm p-0 sm:items-center sm:p-6">
       <motion.div
         data-testid="product-form-modal"
         initial={{ opacity: 0, scale: 0.95, y: 20 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
         exit={{ opacity: 0, scale: 0.95, y: 20 }}
-        className="bg-white rounded-2xl shadow-xl w-full max-w-4xl flex flex-col max-h-[90vh]"
+        // Full screen on phones so the keyboard cannot hide the save button.
+        className="bg-white shadow-xl w-full max-w-4xl flex flex-col h-dvh sm:h-auto sm:max-h-[90vh] sm:rounded-2xl"
       >
         {/* Header */}
-        <div className="flex items-center justify-between p-6 border-b border-stone-200 shrink-0">
+        <div className="flex items-center justify-between px-4 py-3 sm:p-6 border-b border-stone-200 shrink-0">
           <h2 className="text-lg font-semibold text-stone-900">
             {isEditing ? "Editar producto" : "Nuevo producto"}
           </h2>
           <button
+            type="button"
             onClick={onClose}
-            className="p-1 hover:bg-stone-100 rounded-lg transition-colors"
+            aria-label="Cerrar"
+            className="inline-flex min-h-11 min-w-11 items-center justify-center hover:bg-stone-100 rounded-lg transition-colors"
           >
             <X className="h-5 w-5 text-stone-500" />
           </button>
@@ -264,9 +274,9 @@ export function ProductFormModal({
 
         <form
           onSubmit={handleSubmit}
-          className="flex flex-col overflow-hidden min-h-0"
+          className="flex flex-1 flex-col overflow-hidden min-h-0"
         >
-          <div className="p-6 overflow-y-auto space-y-6">
+          <div className="flex-1 p-4 sm:p-6 overflow-y-auto space-y-6">
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
               {/* Columna Izquierda: Info Básica */}
               <div className="space-y-4">
@@ -281,7 +291,9 @@ export function ProductFormModal({
                     onChange={(e) => setName(e.target.value)}
                     placeholder="Ej: Yerba Mate Entrefina"
                     className="w-full px-4 py-3 border border-stone-200 rounded-xl focus:ring-2 focus:ring-yerba-500 focus:border-transparent transition-all focus:outline-none"
-                    autoFocus
+                    // Editing usually means a price or stock change: opening the
+                    // keyboard on the name would cover the form on a phone.
+                    autoFocus={!isEditing}
                     required
                   />
                 </div>
@@ -417,7 +429,7 @@ export function ProductFormModal({
                     </button>
                   </div>
 
-                  <div className="space-y-3 max-h-[300px] overflow-y-auto pr-1">
+                  <div className="space-y-3 sm:max-h-[300px] sm:overflow-y-auto sm:pr-1">
                     {variants.map((variant, idx) => {
                       const availableStock = getAvailableStock(variant);
                       const selectedItem = inventory.find(
@@ -436,9 +448,12 @@ export function ProductFormModal({
                         >
                           {/* Badge de bloqueado */}
                           {isLocked && (
-                            <div className="absolute top-2 right-2 flex items-center gap-1 px-2 py-0.5 bg-blue-100 text-blue-600 rounded-md text-xs font-medium">
-                              <ShoppingCart className="h-3 w-3" />
-                              Con órdenes
+                            <div
+                              className="mb-2 inline-flex items-center gap-1 px-2 py-0.5 bg-blue-100 text-blue-700 rounded-md text-xs font-medium"
+                              title="No se puede eliminar: tiene órdenes asociadas"
+                            >
+                              <Lock className="h-3 w-3" aria-hidden />
+                              Tiene ventas: no se puede eliminar
                             </div>
                           )}
 
@@ -447,24 +462,17 @@ export function ProductFormModal({
                             <button
                               type="button"
                               onClick={() => removeVariant(idx)}
-                              className="absolute top-2 right-2 p-1.5 text-stone-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors opacity-0 group-hover:opacity-100"
+                              aria-label="Eliminar variante"
+                              className="absolute top-2 right-2 p-1.5 text-stone-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors opacity-100 pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 focus-visible:opacity-100!"
                             >
                               <Trash2 className="h-4 w-4" />
                             </button>
                           )}
 
-                          {/* Ícono de lock para variantes bloqueadas */}
-                          {isLocked && variants.length > 1 && (
-                            <div
-                              className="absolute top-2 left-2 p-1.5 text-blue-400 rounded-lg"
-                              title="No se puede eliminar: tiene órdenes asociadas"
-                            >
-                              <Lock className="h-3.5 w-3.5" />
-                            </div>
-                          )}
-
                           {/* Nombre y Precio */}
-                          <div className={`grid grid-cols-2 gap-3 ${isLocked ? "pr-28" : "pr-8"}`}>
+                          <div
+                            className={`grid grid-cols-2 gap-3 ${!isLocked && variants.length > 1 ? "pr-8" : ""}`}
+                          >
                             <div>
                               <label className="text-xs text-stone-500 mb-1 block">
                                 Nombre *
@@ -476,7 +484,7 @@ export function ProductFormModal({
                                   updateVariant(idx, "name", e.target.value)
                                 }
                                 required
-                                className="w-full px-3 py-2 text-sm border border-stone-200 rounded-lg focus:ring-1 focus:ring-yerba-500 focus:outline-none"
+                                className="w-full px-3 py-2 text-base sm:text-sm border border-stone-200 rounded-lg focus:ring-1 focus:ring-yerba-500 focus:outline-none"
                                 placeholder="Ej: 500g, 1kg..."
                               />
                             </div>
@@ -484,20 +492,14 @@ export function ProductFormModal({
                               <label className="text-xs text-stone-500 mb-1 block">
                                 Precio de venta ($) *
                               </label>
-                              <input
-                                type="number"
-                                min={0}
+                              <AmountInput
                                 data-testid="variant-price"
-                                value={variant.price || ""}
-                                onChange={(e) =>
-                                  updateVariant(
-                                    idx,
-                                    "price",
-                                    Number(e.target.value),
-                                  )
+                                value={variant.price || undefined}
+                                onValueChange={(n) =>
+                                  updateVariant(idx, "price", n ?? 0)
                                 }
                                 required
-                                className="w-full px-3 py-2 text-sm border border-stone-200 rounded-lg focus:ring-1 focus:ring-yerba-500 focus:outline-none"
+                                className="w-full px-3 py-2 text-base sm:text-sm border border-stone-200 rounded-lg focus:ring-1 focus:ring-yerba-500 focus:outline-none"
                                 placeholder="Ej: 3500"
                               />
                             </div>
@@ -521,7 +523,7 @@ export function ProductFormModal({
                                     )
                                   }
                                   required
-                                  className="w-full px-3 py-2 text-sm border border-stone-200 rounded-lg bg-white focus:ring-1 focus:ring-yerba-500 focus:outline-none"
+                                  className="w-full px-3 py-2 text-base sm:text-sm border border-stone-200 rounded-lg bg-white focus:ring-1 focus:ring-yerba-500 focus:outline-none"
                                 >
                                   <option value="">Seleccionar...</option>
                                   {bulkItems.map((item) => (
@@ -539,19 +541,13 @@ export function ProductFormModal({
                                 <label className="text-xs text-stone-500 mb-1 block">
                                   Peso ud. (gramos) *
                                 </label>
-                                <input
-                                  type="number"
-                                  min={1}
-                                  value={variant.quantityRequired || ""}
-                                  onChange={(e) =>
-                                    updateVariant(
-                                      idx,
-                                      "quantityRequired",
-                                      Number(e.target.value),
-                                    )
+                                <AmountInput
+                                  value={variant.quantityRequired || undefined}
+                                  onValueChange={(n) =>
+                                    updateVariant(idx, "quantityRequired", n ?? 0)
                                   }
                                   required
-                                  className="w-full px-3 py-2 text-sm border border-stone-200 rounded-lg focus:ring-1 focus:ring-yerba-500 focus:outline-none"
+                                  className="w-full px-3 py-2 text-base sm:text-sm border border-stone-200 rounded-lg focus:ring-1 focus:ring-yerba-500 focus:outline-none"
                                   placeholder="Ej: 500"
                                 />
                               </div>
@@ -560,25 +556,51 @@ export function ProductFormModal({
                             /* Stock fijo para pre-empacados */
                             <div>
                               <label className="text-xs text-stone-500 mb-1 block">
-                                Stock inicial (unidades)
+                                {variant.id ? "Stock (unidades)" : "Stock inicial (unidades)"}
                               </label>
-                              <input
-                                type="number"
-                                min={0}
+                              <AmountInput
                                 data-testid="variant-stock"
-                                value={variant.stock || ""}
-                                onChange={(e) =>
-                                  updateVariant(
-                                    idx,
-                                    "stock",
-                                    Number(e.target.value),
-                                  )
+                                value={variant.stock || undefined}
+                                onValueChange={(n) =>
+                                  updateVariant(idx, "stock", n ?? 0)
                                 }
-                                className="w-full px-3 py-2 text-sm border border-stone-200 rounded-lg focus:ring-1 focus:ring-yerba-500 focus:outline-none"
+                                className="w-full px-3 py-2 text-base sm:text-sm border border-stone-200 rounded-lg focus:ring-1 focus:ring-yerba-500 focus:outline-none"
                                 placeholder="Ej: 50"
                               />
                             </div>
                           )}
+
+                          {/* Peso para cotizar el envío con Correo */}
+                          <div>
+                            <label
+                              htmlFor={`variant-weight-${idx}`}
+                              className="text-xs text-stone-500 mb-1 block"
+                            >
+                              Peso para el envío (gramos)
+                            </label>
+                            <AmountInput
+                              id={`variant-weight-${idx}`}
+                              data-testid="variant-weight"
+                              value={variant.weight || undefined}
+                              onValueChange={(n) =>
+                                updateVariant(idx, "weight", n ?? 0)
+                              }
+                              aria-describedby={`variant-weight-hint-${idx}`}
+                              className="w-full px-3 py-2 text-base sm:text-sm border border-stone-200 rounded-lg focus:ring-1 focus:ring-yerba-500 focus:outline-none"
+                              placeholder="Ej: 1.050"
+                            />
+                            <p
+                              id={`variant-weight-hint-${idx}`}
+                              className="mt-1 text-xs text-stone-500"
+                            >
+                              {variant.weight
+                                ? "Con el envase: así se cotiza el envío."
+                                : productType === "bulk" &&
+                                    variant.quantityRequired > 0
+                                  ? `Con el envase. Vacío: se usa el peso de la receta (${variant.quantityRequired.toLocaleString("es-AR")} g).`
+                                  : "Con el envase. Vacío: el envío se cotiza como si pesara 600 g."}
+                            </p>
+                          </div>
 
                           {/* Info de stock calculado (solo granel) */}
                           {productType === "bulk" &&
@@ -600,7 +622,10 @@ export function ProductFormModal({
             </div>
 
             {/* Sección Inferior de Imágenes (Abarca todo el ancho) */}
-            <div className="mt-8 pt-6 border-t border-stone-200">
+            <div
+              ref={imagesRef}
+              className="mt-8 pt-6 border-t border-stone-200 scroll-mt-4"
+            >
               {isEditing && activeProduct ? (
                 <div>
                   {createdProduct && (
@@ -638,7 +663,7 @@ export function ProductFormModal({
           </div>
 
           {/* Footer Fijo con Acciones */}
-          <div className="p-6 border-t border-stone-200 bg-stone-50 shrink-0 flex gap-3 justify-end">
+          <div className="px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:p-6 border-t border-stone-200 bg-stone-50 shrink-0 flex gap-3 justify-end">
             <button
               type="button"
               onClick={onClose}

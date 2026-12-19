@@ -5,7 +5,7 @@ import type { ProductVariant } from "@repo/types";
  * "500g" → 500, "1kg" → 1000, "1,5kg"/"1.5kg" → 1500, "Barbacuá 2kg" → 2000.
  * Devuelve null si el nombre no contiene un token de peso reconocible.
  */
-function parseWeightGrams(name: string): number | null {
+export function parseWeightGrams(name: string): number | null {
   const match = name.match(/(\d+(?:[.,]\d+)?)\s*(kg|g)\b/i);
   if (!match) return null;
 

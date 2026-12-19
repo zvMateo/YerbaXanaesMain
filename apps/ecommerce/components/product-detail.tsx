@@ -1,9 +1,18 @@
 "use client";
 
-import { useState } from "react";
-import { motion, AnimatePresence } from "motion/react";
+import { useId, useRef, useState } from "react";
+import {
+  motion,
+  AnimatePresence,
+  useReducedMotion,
+  useScroll,
+  useTransform,
+} from "motion/react";
 import { Product, ProductVariant } from "@repo/types";
-import { sortVariantsBySize } from "@/lib/variant-order";
+import { parseWeightGrams, sortVariantsBySize } from "@/lib/variant-order";
+import { perKgSaving, pricePerKg } from "@/lib/price-per-kg";
+import { PackImage } from "@/components/home/pack-image";
+import { GrecaFrame } from "@/components/home/greca-frame";
 import {
   ShoppingCart,
   Check,
@@ -11,17 +20,28 @@ import {
   Plus,
   AlertCircle,
   Package,
-  Truck,
-  Shield,
+  Leaf,
 } from "lucide-react";
 import { toast } from "sonner";
 import Image from "next/image";
 import Link from "next/link";
 import { useCartStore } from "@/stores/cart-store";
 import { BrandBrick } from "@/components/checkout/brand-brick";
+import { brand } from "@/lib/brand";
+import { formatARS } from "@/lib/format-ars";
+import { useStoreSettings } from "@/hooks/use-store-settings";
 
 interface ProductDetailProps {
   product: Product;
+}
+
+// Umbral de envío gratis desde la configuración de la tienda, la misma que usa
+// el server al cotizar (domicilio o sucursal, subtotal >= umbral). Mientras
+// carga, si falla o si está apagado (<= 0) devuelve null: no se promete nada.
+function useFreeShippingThreshold(): number | null {
+  const { data } = useStoreSettings();
+  const threshold = data?.freeShippingThreshold ?? 0;
+  return threshold > 0 ? threshold : null;
 }
 
 // Human-Core: Galería con zoom orgánico
@@ -35,6 +55,13 @@ function ImageGallery({
   const [selectedImage, setSelectedImage] = useState(0);
   const [isZoomed, setIsZoomed] = useState(false);
   const [mousePosition, setMousePosition] = useState({ x: 0, y: 0 });
+  const reduceMotion = useReducedMotion() === true;
+  const frameRef = useRef<HTMLDivElement>(null);
+  const { scrollYProgress } = useScroll({
+    target: frameRef,
+    offset: ["start end", "end start"],
+  });
+  const imageY = useTransform(scrollYProgress, [0, 1], [-18, 18]);
 
   const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
@@ -48,21 +75,27 @@ function ImageGallery({
 
   return (
     <div className="space-y-4">
-      {/* Main Image - Human-Core: Zoom suave */}
+      {/* Main image, framed in the logo's greca like the home photos. */}
+      <GrecaFrame>
       <div
-        className="relative aspect-square bg-stone-100 rounded-2xl overflow-hidden cursor-zoom-in group"
-        onMouseEnter={() => setIsZoomed(true)}
+        ref={frameRef}
+        className="relative aspect-square bg-canchada-100 overflow-hidden cursor-zoom-in motion-reduce:cursor-default group"
+        onMouseEnter={() => {
+          if (!reduceMotion) setIsZoomed(true);
+        }}
         onMouseLeave={() => setIsZoomed(false)}
         onMouseMove={handleMouseMove}
       >
         {displayImages[selectedImage] ? (
+          // Parallax y zoom van siempre en el style para que server y cliente
+          // rendericen lo mismo; con "reducir movimiento" el CSS anula el
+          // transform y el zoom ni se activa.
           <motion.div
-            className="w-full h-full"
-            animate={{
-              scale: isZoomed ? 1.5 : 1,
-            }}
+            className="relative w-full h-full motion-reduce:transform-none!"
+            animate={{ scale: isZoomed ? 1.5 : 1 }}
             transition={{ duration: 0.3, ease: "easeOut" }}
             style={{
+              y: imageY,
               transformOrigin: `${mousePosition.x}% ${mousePosition.y}%`,
             }}
           >
@@ -70,13 +103,14 @@ function ImageGallery({
               src={displayImages[selectedImage]}
               alt={productName}
               fill
+              sizes="(max-width: 1024px) 100vw, 50vw"
               className="object-cover"
               priority
             />
           </motion.div>
         ) : (
-          <div className="w-full h-full flex items-center justify-center">
-            <span className="text-8xl">🧉</span>
+          <div className="w-full h-full flex items-center justify-center text-palm">
+            <Leaf className="h-24 w-24" aria-hidden="true" />
           </div>
         )}
 
@@ -87,13 +121,14 @@ function ImageGallery({
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              className="absolute top-4 right-4 bg-white/90 backdrop-blur px-3 py-1 rounded-full text-xs font-medium text-stone-600"
+              className="absolute top-4 right-4 bg-label px-3 py-1 rounded-full font-hand text-sm text-ink shadow-[0_6px_14px_-8px_rgba(28,42,28,0.5)]"
             >
               Zoom activo
             </motion.div>
           )}
         </AnimatePresence>
       </div>
+      </GrecaFrame>
 
       {/* Thumbnails - Generative UI: Navegación intuitiva */}
       {displayImages.length > 1 && (
@@ -102,9 +137,9 @@ function ImageGallery({
             <button
               key={index}
               onClick={() => setSelectedImage(index)}
-              className={`relative w-20 h-20 rounded-lg overflow-hidden flex-shrink-0 transition-all ${
+              className={`relative h-14 w-14 min-h-11 min-w-11 sm:h-20 sm:w-20 rounded-md overflow-hidden flex-shrink-0 transition-all ${
                 selectedImage === index
-                  ? "ring-2 ring-yerba-600 ring-offset-2"
+                  ? "ring-2 ring-ink ring-offset-2 ring-offset-ground"
                   : "opacity-60 hover:opacity-100"
               }`}
             >
@@ -113,11 +148,12 @@ function ImageGallery({
                   src={image}
                   alt={`${productName} - Vista ${index + 1}`}
                   fill
+                  sizes="80px"
                   className="object-cover"
                 />
               ) : (
-                <div className="w-full h-full flex items-center justify-center bg-stone-200">
-                  <span className="text-2xl">🧉</span>
+                <div className="w-full h-full flex items-center justify-center bg-muted text-palm">
+                  <Leaf className="h-6 w-6" aria-hidden="true" />
                 </div>
               )}
             </button>
@@ -128,7 +164,12 @@ function ImageGallery({
   );
 }
 
-// Generative UI: Selector de variantes adaptativo
+// Mismo token de peso que reconoce lib/variant-order.ts ("500g", "1kg", "1,5kg").
+const SIZE_PATTERN = /\d+(?:[.,]\d+)?\s*(kg|g)\b/i;
+
+// Selector de variantes: con una sola opción no hay nada que elegir, así que
+// no se muestra (si es un tamaño, queda como dato). El rótulo nombra lo que
+// cambia: tamaños ("500g", "1kg") o una opción genérica (colores, modelos).
 function VariantSelector({
   variants,
   selectedVariant,
@@ -138,66 +179,80 @@ function VariantSelector({
   selectedVariant: ProductVariant;
   onSelect: (variant: ProductVariant) => void;
 }) {
+  const labelId = useId();
+  const isSizes = variants.every((v) => SIZE_PATTERN.test(v.name));
+
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between">
-        <span className="text-sm font-medium text-stone-700">
-          Seleccioná el tamaño
-        </span>
-        {selectedVariant.isVirtualStock && (
-          <span className="text-xs text-yerba-600 flex items-center gap-1">
-            <Package className="h-3 w-3" />
-            Stock calculado
-          </span>
-        )}
-      </div>
+      {variants.length > 1 ? (
+        <>
+          <p id={labelId} className="text-sm font-bold text-ink">
+            {isSizes ? "Elegí el tamaño" : "Elegí una opción"}
+          </p>
 
-      <div className="flex flex-wrap gap-3">
-        {sortVariantsBySize(variants).map((variant) => {
-          const isSelected = selectedVariant.id === variant.id;
-          const hasStock = variant.stock > 0;
-          const isLowStock = variant.stock > 0 && variant.stock < 5;
+          <div
+            role="group"
+            aria-labelledby={labelId}
+            className={
+              isSizes
+                ? `grid gap-2 ${variants.length >= 4 ? "grid-cols-2 sm:grid-cols-4" : variants.length === 3 ? "grid-cols-3" : "grid-cols-2 sm:max-w-sm"}`
+                : "flex flex-wrap gap-2"
+            }
+          >
+            {sortVariantsBySize(variants).map((variant) => {
+              const isSelected = selectedVariant.id === variant.id;
+              const hasStock = variant.stock > 0;
+              const perKg = isSizes
+                ? pricePerKg({ name: variant.name, price: Number(variant.price) })
+                : null;
 
-          return (
-            <motion.button
-              key={variant.id}
-              onClick={() => hasStock && onSelect(variant)}
-              disabled={!hasStock}
-              whileHover={hasStock ? { scale: 1.02 } : {}}
-              whileTap={hasStock ? { scale: 0.98 } : {}}
-              className={`relative px-5 py-3 rounded-xl border-2 transition-all ${
-                isSelected
-                  ? "border-yerba-600 bg-yerba-50 text-yerba-800"
-                  : hasStock
-                    ? "border-stone-200 bg-white text-stone-700 hover:border-yerba-300"
-                    : "border-stone-100 bg-stone-50 text-stone-400 cursor-not-allowed"
-              }`}
-            >
-              <div className="text-sm font-medium">{variant.name}</div>
-              <div className="text-xs opacity-80">
-                ${variant.price.toLocaleString()}
-              </div>
-
-              {/* Stock Indicator - Human-Core: Estado vivo */}
-              {hasStock && isLowStock && (
-                <motion.span
-                  animate={{ opacity: [1, 0.6, 1] }}
-                  transition={{ duration: 2, repeat: Infinity }}
-                  className="absolute -top-1 -right-1 w-3 h-3 bg-earth-500 rounded-full"
-                />
-              )}
-
-              {!hasStock && (
-                <span className="absolute inset-0 flex items-center justify-center bg-white/80 rounded-xl">
-                  <span className="text-xs font-medium text-stone-500">
-                    Sin stock
+              return (
+                <button
+                  type="button"
+                  key={variant.id}
+                  onClick={() => hasStock && onSelect(variant)}
+                  disabled={!hasStock}
+                  aria-pressed={isSelected}
+                  className={`relative flex min-h-11 flex-col rounded-md border text-left transition-colors ${
+                    isSizes ? "px-3 pb-2.5 pt-3" : "px-4 py-2.5"
+                  } ${
+                    isSelected
+                      ? "border-ink bg-canchada-100 ring-1 ring-ink"
+                      : hasStock
+                        ? "border-stone-300 bg-label hover:border-ink"
+                        : "border-stone-300 bg-label cursor-not-allowed opacity-55"
+                  }`}
+                >
+                  {isSizes && (
+                    <span className="flex h-14 items-end">
+                      <PackImage grams={parseWeightGrams(variant.name)} raised={isSelected} />
+                    </span>
+                  )}
+                  <span className={`font-bold text-ink ${isSizes ? "mt-2" : ""}`}>
+                    {variant.name}
                   </span>
-                </span>
-              )}
-            </motion.button>
-          );
-        })}
-      </div>
+                  <span className="text-sm tabular-nums text-stone-700">
+                    {!hasStock ? "Sin stock" : formatARS(variant.price)}
+                  </span>
+                  {hasStock && perKg !== null && (
+                    <span className="text-sm tabular-nums text-stone-600">
+                      {formatARS(perKg)} el kilo
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+          {isSizes && <PerKgNote variants={variants} selected={selectedVariant} />}
+        </>
+      ) : (
+        isSizes && (
+          <p className="text-sm text-shadow/80">
+            Presentación:{" "}
+            <span className="font-medium text-shadow">{variants[0].name}</span>
+          </p>
+        )
+      )}
 
       {/* Stock Info - Generative UI: Contexto de disponibilidad */}
       {selectedVariant.stock > 0 && (
@@ -206,29 +261,52 @@ function VariantSelector({
           animate={{ opacity: 1, y: 0 }}
           className="flex items-center gap-2 text-sm"
         >
-          <motion.span
-            animate={
-              selectedVariant.stock < 5
-                ? { scale: [1, 1.2, 1], opacity: [1, 0.6, 1] }
-                : {}
-            }
-            transition={{ duration: 2, repeat: Infinity }}
+          <span
             className={`w-2 h-2 rounded-full ${
-              selectedVariant.stock < 5 ? "bg-earth-500" : "bg-yerba-500"
+              selectedVariant.stock < 5
+                ? "bg-earth-500 motion-safe:animate-pulse"
+                : "bg-yerba-500"
             }`}
           />
-          <span
-            className={
-              selectedVariant.stock < 5 ? "text-earth-600" : "text-stone-600"
-            }
-          >
-            {selectedVariant.stock < 5
-              ? `¡Solo quedan ${selectedVariant.stock} unidades!`
-              : `${selectedVariant.stock} unidades disponibles`}
+          <span className="text-shadow/70">
+            {selectedVariant.stock} unidades disponibles
           </span>
         </motion.div>
       )}
     </div>
+  );
+}
+
+// The per-kilo saving against the smallest pack, only when the numbers back
+// it (same rule as the home's pack label).
+function PerKgNote({
+  variants,
+  selected,
+}: {
+  variants: ProductVariant[];
+  selected: ProductVariant;
+}) {
+  const sorted = sortVariantsBySize(variants);
+  const priced = sorted.map((v) => ({ id: v.id, name: v.name, price: Number(v.price) }));
+  const saving = perKgSaving(priced, selected.id);
+  const best = sorted
+    .filter((v) => v.stock > 0)
+    .map((v) => ({ v, saving: perKgSaving(priced, v.id) }))
+    .filter((x) => x.saving !== null)
+    .sort((a, b) => (b.saving ?? 0) - (a.saving ?? 0))[0];
+
+  return (
+    <p className="min-h-5 text-sm" aria-live="polite">
+      {saving ? (
+        <span className="font-bold text-tierra-700">
+          Pagás {formatARS(saving)} menos por kilo que en {sorted[0].name}.
+        </span>
+      ) : best && best.v.id !== selected.id ? (
+        <span className="text-stone-700">
+          En {best.v.name} el kilo te sale {formatARS(best.saving ?? 0)} menos.
+        </span>
+      ) : null}
+    </p>
   );
 }
 
@@ -242,7 +320,8 @@ function AddToCartSection({
 }) {
   const [quantity, setQuantity] = useState(1);
   const [isAdding, setIsAdding] = useState(false);
-  const { addItem, openCart } = useCartStore();
+  const { addItem, removeItem, updateQuantity } = useCartStore();
+  const freeShippingThreshold = useFreeShippingThreshold();
 
   const handleAddToCart = () => {
     if (variant.stock === 0) {
@@ -260,15 +339,32 @@ function AddToCartSection({
 
     try {
       // Systems-Oriented: Agregar al store global
+      const existing = useCartStore
+        .getState()
+        .items.find((item) => item.variantId === variant.id);
+      const prevQty = existing?.quantity ?? 0;
+      const prevId = existing?.id;
+
       addItem(product, variant, quantity);
+
+      const added = useCartStore
+        .getState()
+        .items.find((item) => item.variantId === variant.id);
 
       setTimeout(() => {
         setIsAdding(false);
         toast.success(`${product.name} agregado`, {
-          description: `${variant.name} x${quantity} = $${(variant.price * quantity).toLocaleString()}`,
+          description: `${variant.name} x${quantity} = ${formatARS(variant.price * quantity)}`,
           action: {
-            label: "Ver carrito",
-            onClick: () => openCart(),
+            label: "Deshacer",
+            onClick: () => {
+              if (!added) return;
+              if (prevQty <= 0) {
+                removeItem(added.id);
+              } else if (prevId) {
+                updateQuantity(prevId, prevQty);
+              }
+            },
           },
         });
       }, 400);
@@ -284,44 +380,48 @@ function AddToCartSection({
     <div className="space-y-4">
       {/* Quantity Selector - Human-Core: Controles intuitivos */}
       <div className="flex items-center gap-4">
-        <span className="text-sm font-medium text-stone-700">Cantidad</span>
-        <div className="flex items-center border border-stone-200 rounded-full">
+        <span className="text-sm font-bold text-ink">Cantidad</span>
+        <div className="flex items-center rounded-md border border-ink/30 bg-label">
           <button
+            type="button"
             onClick={() => setQuantity(Math.max(1, quantity - 1))}
             disabled={quantity <= 1}
-            className="w-10 h-10 flex items-center justify-center text-stone-600 hover:text-yerba-600 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+            aria-label="Restar una unidad"
+            className="inline-flex h-11 w-11 items-center justify-center text-shadow/70 hover:text-palm disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
           >
-            <Minus className="h-4 w-4" />
+            <Minus className="h-4 w-4" aria-hidden="true" />
           </button>
-          <span className="w-12 text-center font-medium text-stone-900">
+          <span className="w-12 text-center font-medium text-shadow">
             {quantity}
           </span>
           <button
+            type="button"
             onClick={() => setQuantity(Math.min(maxQuantity, quantity + 1))}
             disabled={quantity >= maxQuantity}
-            className="w-10 h-10 flex items-center justify-center text-stone-600 hover:text-yerba-600 disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
+            aria-label="Sumar una unidad"
+            className="inline-flex h-11 w-11 items-center justify-center text-shadow/70 hover:text-palm disabled:opacity-30 disabled:cursor-not-allowed transition-colors"
           >
-            <Plus className="h-4 w-4" />
+            <Plus className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
       </div>
 
       {/* Price Display - Generative UI: Precio total actualizado */}
-      <div className="bg-yerba-50 rounded-xl p-4">
+      <div className="rounded-md border border-ink/15 bg-label p-4">
         <div className="flex items-baseline justify-between">
-          <span className="text-stone-600">Total</span>
+          <span className="text-stone-700">Total</span>
 
           <motion.span
             key={variant.price * quantity}
             initial={{ opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
-            className="font-serif text-3xl font-bold text-yerba-700"
+            className="font-serif text-3xl tabular-nums text-tierra-600"
           >
-            ${(variant.price * quantity).toLocaleString()}
+            {formatARS(variant.price * quantity)}
           </motion.span>
         </div>
-        <div className="text-xs text-stone-500 mt-1">
-          {variant.price.toLocaleString()} c/u
+        <div className="text-xs text-shadow/75 mt-1">
+          {formatARS(variant.price)} c/u
         </div>
       </div>
 
@@ -331,12 +431,12 @@ function AddToCartSection({
         disabled={variant.stock === 0 || isAdding}
         whileHover={{ scale: variant.stock > 0 ? 1.02 : 1 }}
         whileTap={{ scale: variant.stock > 0 ? 0.98 : 1 }}
-        className={`w-full py-4 rounded-full font-semibold text-lg flex items-center justify-center gap-2 transition-all ${
+        className={`hidden lg:flex w-full min-h-12 py-4 rounded-md font-bold text-lg items-center justify-center gap-2 transition-colors ${
           variant.stock === 0
-            ? "bg-stone-200 text-stone-400 cursor-not-allowed"
+            ? "bg-muted text-shadow/60 cursor-not-allowed"
             : isAdding
-              ? "bg-yerba-700 text-white"
-              : "bg-yerba-600 text-white hover:bg-yerba-700 shadow-lg hover:shadow-xl"
+              ? "bg-monte-800 text-label"
+              : "bg-ink text-label hover:bg-monte-800"
         }`}
       >
         <AnimatePresence mode="wait">
@@ -365,199 +465,108 @@ function AddToCartSection({
         </AnimatePresence>
       </motion.button>
 
-      {/* Trust Badges - Systems-Oriented: Reducir fricción */}
-      <div className="grid grid-cols-3 gap-2 text-center text-xs text-stone-500">
-        <div className="flex flex-col items-center gap-1">
-          <Truck className="h-5 w-5 text-yerba-600" />
-          <span>
-            Envío gratis
-            <br />
-            +$15.000
-          </span>
-        </div>
-        <div className="flex flex-col items-center gap-1">
-          <Shield className="h-5 w-5 text-yerba-600" />
-          <span>
-            Garantía de
-            <br />
-            calidad
-          </span>
-        </div>
-        <div className="flex flex-col items-center gap-1">
-          <Package className="h-5 w-5 text-yerba-600" />
-          <span>
-            Entrega en
-            <br />
-            24-48hs
-          </span>
+      {/* Único bloque de envío de la ficha (antes repetido en una pestaña). */}
+      <div className="space-y-3 rounded-md border border-ink/15 bg-label p-4 text-sm text-stone-700 [&_p]:max-w-prose">
+        <p className="font-serif text-xl text-ink">Cómo lo recibís</p>
+        <p>
+          Retiro en {brand.locationLabel}. Coordinamos el retiro al confirmar
+          el pago.
+        </p>
+        <p>
+          Envío a todo el país con Correo Argentino; el costo se cotiza en el
+          checkout según tu código postal y el peso del pedido, y el plazo lo
+          informa Correo. Si no hay tarifa, coordinamos por WhatsApp.
+        </p>
+        {freeShippingThreshold !== null && (
+          <p>
+            Envío gratis a domicilio o a sucursal en compras desde{" "}
+            {formatARS(freeShippingThreshold)}.
+          </p>
+        )}
+        <Link
+          href="/envios"
+          className="inline-flex min-h-11 items-center font-bold text-ink underline decoration-tierra-600 decoration-2 underline-offset-8 hover:text-tierra-700"
+        >
+          Ver envíos y retiro
+        </Link>
+      </div>
+
+      <div className="fixed inset-x-0 bottom-0 z-30 bg-label px-4 pt-5 lg:hidden pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-10px_24px_-16px_rgba(28,42,28,0.5)]">
+        <span aria-hidden="true" className="greca absolute inset-x-0 top-0 h-3 text-ink" />
+        <div className="mx-auto flex max-w-lg items-center gap-3">
+          <div className="min-w-0">
+            <p className="font-serif text-2xl tabular-nums text-ink">
+              {formatARS(variant.price * quantity)}
+            </p>
+            <p className="text-xs text-shadow/75">{variant.name}</p>
+          </div>
+          <button
+            type="button"
+            onClick={handleAddToCart}
+            disabled={variant.stock === 0 || isAdding}
+            className={`inline-flex min-h-12 flex-1 items-center justify-center gap-2 rounded-md px-4 font-bold ${
+              variant.stock === 0
+                ? "bg-muted text-muted-foreground cursor-not-allowed"
+                : "bg-ink text-label"
+            }`}
+          >
+            {isAdding ? (
+              <>
+                <Check className="h-5 w-5" />
+                Agregado
+              </>
+            ) : variant.stock === 0 ? (
+              "Sin stock"
+            ) : (
+              <>
+                <ShoppingCart className="h-5 w-5" />
+                Agregar
+              </>
+            )}
+          </button>
         </div>
       </div>
     </div>
   );
 }
 
-// Tabs - Agents-Ready: Información estructurada
-function ProductTabs({ product }: { product: Product }) {
-  const [activeTab, setActiveTab] = useState<
-    "description" | "details" | "shipping"
-  >("description");
-
-  const tabs = [
-    { id: "description", label: "Descripción" },
-    { id: "details", label: "Detalles" },
-    { id: "shipping", label: "Envío" },
-  ] as const;
-
+// Único dato de "Detalles" que le sirve al comprador: que el producto se
+// prepara a pedido (variantes con receta) y qué significa el stock que ve.
+function MadeToOrderNote() {
   return (
-    <div className="mt-8">
-      {/* Tab Buttons */}
-      <div className="flex gap-6 border-b border-stone-200">
-        {tabs.map((tab) => (
-          <button
-            key={tab.id}
-            onClick={() => setActiveTab(tab.id)}
-            className={`pb-3 text-sm font-medium transition-colors relative ${
-              activeTab === tab.id
-                ? "text-yerba-600"
-                : "text-stone-500 hover:text-stone-700"
-            }`}
-          >
-            {tab.label}
-            {activeTab === tab.id && (
-              <motion.div
-                layoutId="activeTab"
-                className="absolute bottom-0 left-0 right-0 h-0.5 bg-yerba-600"
-              />
-            )}
-          </button>
-        ))}
-      </div>
-
-      {/* Tab Content - Generative UI: Contenido contextual */}
-      <AnimatePresence mode="wait">
-        <motion.div
-          key={activeTab}
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -10 }}
-          transition={{ duration: 0.2 }}
-          className="py-6 text-stone-600 leading-relaxed"
-        >
-          {activeTab === "description" && (
-            <div className="prose prose-stone max-w-none">
-              {product.description ? (
-                <p>{product.description}</p>
-              ) : (
-                <>
-                  <p>
-                    Descubrí la excelencia de {product.name}. Seleccionada
-                    cuidadosamente para ofrecerte la mejor experiencia en cada
-                    mate.
-                  </p>
-                  <p>
-                    Nuestros productos son elaborados con los más altos
-                    estándares de calidad, garantizando frescura y sabor en cada
-                    sorbo. Ideal para compartir momentos especiales o disfrutar
-                    en soledad.
-                  </p>
-                </>
-              )}
-            </div>
-          )}
-
-          {activeTab === "details" && (
-            <div className="space-y-4">
-              <div className="grid grid-cols-2 gap-4">
-                <div className="bg-stone-50 p-4 rounded-lg">
-                  <span className="text-sm text-stone-500">Categoría</span>
-                  <p className="font-medium text-stone-900">
-                    {product.category?.name}
-                  </p>
-                </div>
-                <div className="bg-stone-50 p-4 rounded-lg">
-                  <span className="text-sm text-stone-500">SKU</span>
-                  <p className="font-medium text-stone-900">{product.slug}</p>
-                </div>
-                <div className="bg-stone-50 p-4 rounded-lg">
-                  <span className="text-sm text-stone-500">Estado</span>
-                  <p className="font-medium text-yerba-600">
-                    {product.isActive ? "Disponible" : "No disponible"}
-                  </p>
-                </div>
-                <div className="bg-stone-50 p-4 rounded-lg">
-                  <span className="text-sm text-stone-500">Variantes</span>
-                  <p className="font-medium text-stone-900">
-                    {product.variants?.length || 0} opciones
-                  </p>
-                </div>
-              </div>
-
-              {/* Variantes con receta */}
-              {product.variants?.some(
-                (v) => v.ingredients && v.ingredients.length > 0,
-              ) && (
-                <div className="mt-6 p-4 bg-yerba-50 rounded-lg border border-yerba-100">
-                  <h4 className="font-medium text-yerba-800 mb-2 flex items-center gap-2">
-                    <Package className="h-4 w-4" />
-                    Stock Calculado
-                  </h4>
-                  <p className="text-sm text-yerba-700">
-                    Este producto se elabora bajo pedido utilizando materia
-                    prima fresca. El stock mostrado es el máximo que podemos
-                    preparar con nuestra disponibilidad actual.
-                  </p>
-                </div>
-              )}
-            </div>
-          )}
-
-          {activeTab === "shipping" && (
-            <div className="space-y-4">
-              <div className="flex items-start gap-3">
-                <Truck className="h-5 w-5 text-yerba-600 mt-0.5" />
-                <div>
-                  <h4 className="font-medium text-stone-900">
-                    Envío a todo el país
-                  </h4>
-                  <p className="text-sm mt-1">
-                    Entregamos en 24-48hs hábiles en CABA y GBA. Al interior del
-                    país el tiempo varía según la zona.
-                  </p>
-                </div>
-              </div>
-              <div className="flex items-start gap-3">
-                <Shield className="h-5 w-5 text-yerba-600 mt-0.5" />
-                <div>
-                  <h4 className="font-medium text-stone-900">Envío gratis</h4>
-                  <p className="text-sm mt-1">
-                    En compras mayores a $15.000 el envío es completamente
-                    gratis. Para compras menores, el costo se calcula en el
-                    checkout.
-                  </p>
-                </div>
-              </div>
-            </div>
-          )}
-        </motion.div>
-      </AnimatePresence>
+    <div className="rounded-md border border-ink/15 bg-label p-4">
+      <p className="font-bold text-ink mb-1 flex items-center gap-2">
+        <Package className="h-4 w-4 text-palm" aria-hidden="true" />
+        Se prepara a pedido
+      </p>
+      <p className="text-sm text-shadow/80">
+        Este producto se elabora bajo pedido utilizando materia prima fresca. El
+        stock mostrado es el máximo que podemos preparar con nuestra
+        disponibilidad actual.
+      </p>
     </div>
   );
 }
 
 // Main Component - Human-Core: Experiencia completa
 export function ProductDetail({ product }: ProductDetailProps) {
-  const [selectedVariant, setSelectedVariant] = useState<ProductVariant>(
-    product.variants?.find((v) => v.stock > 0) || product.variants?.[0]!,
-  );
+  // Sin `!`: si el producto no tiene variantes esto es undefined de verdad, y
+  // el guard de abajo lo cubre. La asercion anterior mentia sobre el tipo.
+  const [selectedVariant, setSelectedVariant] = useState<
+    ProductVariant | undefined
+  >(product.variants?.find((v) => v.stock > 0) ?? product.variants?.[0]);
 
-  if (!product.variants || product.variants.length === 0) {
+  if (!product.variants || product.variants.length === 0 || !selectedVariant) {
     return (
       <div className="text-center py-12">
-        <AlertCircle className="h-12 w-12 text-stone-400 mx-auto mb-4" />
-        <h2 className="text-xl font-semibold text-stone-900">
+        <AlertCircle
+          className="h-12 w-12 text-palm mx-auto mb-4"
+          aria-hidden="true"
+        />
+        <h2 className="font-serif text-xl font-semibold text-shadow">
           Producto no disponible
         </h2>
-        <p className="text-stone-500 mt-2">
+        <p className="text-shadow/75 mt-2">
           Este producto no tiene variantes disponibles.
         </p>
       </div>
@@ -565,7 +574,7 @@ export function ProductDetail({ product }: ProductDetailProps) {
   }
 
   return (
-    <div className="grid lg:grid-cols-2 gap-8 lg:gap-12 mb-16">
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-12 mb-16 pb-24 lg:pb-0">
       {/* Left Column - Images */}
       <div className="lg:sticky lg:top-24 lg:self-start">
         <ImageGallery images={product.images} productName={product.name} />
@@ -574,26 +583,16 @@ export function ProductDetail({ product }: ProductDetailProps) {
       {/* Right Column - Info */}
       <div className="space-y-6">
         {/* Header */}
-        <div>
-          <Link
-            href={`/productos?category=${product.category?.slug}`}
-            className="text-sm text-yerba-600 font-medium hover:underline"
-          >
-            {product.category?.name}
-          </Link>
-          <h1 className="font-serif text-3xl md:text-4xl font-bold text-stone-900 mt-2">
-            {product.name}
-          </h1>
-        </div>
+        <h1 className="font-serif text-4xl leading-tight text-ink md:text-5xl">
+          {product.name}
+        </h1>
 
-        {/* Short Description */}
-        <p className="text-stone-600 leading-relaxed">
-          {product.description ||
-            "Producto premium seleccionado con los más altos estándares de calidad."}
-        </p>
+        {/* Descripción: se muestra una sola vez, junto al nombre. */}
+        {product.description ? (
+          <p className="max-w-prose text-lg leading-relaxed text-stone-700">{product.description}</p>
+        ) : null}
 
-        {/* Divider */}
-        <div className="border-t border-stone-200" />
+        <div className="border-t border-ink/15" />
 
         {/* Variant Selector - Generative UI */}
         <VariantSelector
@@ -602,17 +601,17 @@ export function ProductDetail({ product }: ProductDetailProps) {
           onSelect={setSelectedVariant}
         />
 
-        {/* Divider */}
-        <div className="border-t border-stone-200" />
+        {product.variants.some((v) => (v.ingredients?.length ?? 0) > 0) && (
+          <MadeToOrderNote />
+        )}
+
+        <div className="border-t border-ink/15" />
 
         {/* Add to Cart - Systems-Oriented */}
         <AddToCartSection product={product} variant={selectedVariant} />
 
         {/* Brand Brick - Medios de pago aceptados */}
         <BrandBrick variant="full" />
-
-        {/* Tabs - Agents-Ready */}
-        <ProductTabs product={product} />
       </div>
     </div>
   );

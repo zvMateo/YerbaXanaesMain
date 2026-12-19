@@ -1,6 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
-import { OrderStatus } from '@prisma/client';
+import { OrderStatus, PaymentStatus, Prisma } from '@prisma/client';
+import {
+  LIVE_ORDER_STATUSES,
+  PAYMENT_AT_RISK,
+} from '../payments/payment-status';
 
 export interface Alert {
   type: 'warning' | 'error' | 'info';
@@ -17,6 +21,16 @@ export interface WeeklySale {
 }
 
 const DAY_LABELS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
+
+/**
+ * Una venta es un pedido vivo con el cobro en mano. Sin este filtro las
+ * métricas sumaban todas las órdenes: carritos abandonados del checkout,
+ * canceladas, reembolsadas y con contracargo.
+ */
+const SOLD_ORDER: Prisma.OrderWhereInput = {
+  status: { in: LIVE_ORDER_STATUSES },
+  paymentStatus: PaymentStatus.PAID,
+};
 
 @Injectable()
 export class DashboardService {
@@ -52,26 +66,38 @@ export class DashboardService {
       hourlySales,
     ] = await Promise.all([
       this.prisma.order.aggregate({
-        where: { createdAt: { gte: today }, deletedAt: null },
+        where: { ...SOLD_ORDER, createdAt: { gte: today }, deletedAt: null },
         _sum: { total: true },
         _count: true,
       }),
       this.prisma.order.aggregate({
-        where: { createdAt: { gte: yesterday, lt: today }, deletedAt: null },
+        where: {
+          ...SOLD_ORDER,
+          createdAt: { gte: yesterday, lt: today },
+          deletedAt: null,
+        },
         _sum: { total: true },
       }),
       this.prisma.order.aggregate({
-        where: { createdAt: { gte: sevenDaysAgo }, deletedAt: null },
+        where: {
+          ...SOLD_ORDER,
+          createdAt: { gte: sevenDaysAgo },
+          deletedAt: null,
+        },
         _sum: { total: true },
       }),
       this.prisma.order.aggregate({
-        where: { createdAt: { gte: thirtyDaysAgo }, deletedAt: null },
+        where: {
+          ...SOLD_ORDER,
+          createdAt: { gte: thirtyDaysAgo },
+          deletedAt: null,
+        },
         _sum: { total: true },
       }),
       this.prisma.order.count({
         where: { status: OrderStatus.PENDING, deletedAt: null },
       }),
-      this.prisma.order.count({ where: { deletedAt: null } }),
+      this.prisma.order.count({ where: { ...SOLD_ORDER, deletedAt: null } }),
       this.prisma.user.count({ where: { role: 'USER' } }),
       this.prisma.user.count({
         where: { role: 'USER', createdAt: { gte: thirtyDaysAgo } },
@@ -153,7 +179,7 @@ export class DashboardService {
       alerts.push({
         type: pendingCount > 5 ? 'info' : 'info',
         title: 'Órdenes pendientes de pago',
-        message: `${pendingCount} orden${pendingCount === 1 ? '' : 'es'} en PENDING (web u offline)`,
+        message: `${pendingCount} orden${pendingCount === 1 ? '' : 'es'} esperando el pago (Mercado Pago o transferencia)`,
         action: 'Ver órdenes',
         link: '/ordenes',
       });
@@ -167,6 +193,8 @@ export class DashboardService {
         deletedAt: null,
         createdAt: { gte: startOfToday },
         trackingNumber: null,
+        // Un cobro en reclamo o revertido no se despacha.
+        paymentStatus: PaymentStatus.PAID,
       },
     });
 
@@ -175,6 +203,25 @@ export class DashboardService {
         type: 'warning',
         title: 'Pedidos pagados para despachar',
         message: `${paidTodayToShip} pagado${paidTodayToShip === 1 ? '' : 's'} hoy sin tracking`,
+        action: 'Ver órdenes',
+        link: '/ordenes',
+      });
+    }
+
+    const paymentAtRisk = await this.prisma.order.count({
+      where: {
+        deletedAt: null,
+        status: { in: LIVE_ORDER_STATUSES },
+        paymentStatus: { in: PAYMENT_AT_RISK },
+      },
+    });
+
+    if (paymentAtRisk > 0) {
+      // Primero: es plata en juego y mercadería que no debería salir.
+      alerts.unshift({
+        type: 'error',
+        title: 'Cobros en reclamo o revertidos',
+        message: `${paymentAtRisk} pedido${paymentAtRisk === 1 ? '' : 's'} con reclamo, reembolso o contracargo en Mercado Pago: revisalos antes de despachar`,
         action: 'Ver órdenes',
         link: '/ordenes',
       });
@@ -190,7 +237,11 @@ export class DashboardService {
 
     // Una sola query en lugar de 7 queries en loop
     const orders = await this.prisma.order.findMany({
-      where: { createdAt: { gte: sevenDaysAgo }, deletedAt: null },
+      where: {
+        ...SOLD_ORDER,
+        createdAt: { gte: sevenDaysAgo },
+        deletedAt: null,
+      },
       select: { createdAt: true, total: true },
     });
 
@@ -231,6 +282,7 @@ export class DashboardService {
     const orderItems = await this.prisma.orderItem.findMany({
       where: {
         order: {
+          ...SOLD_ORDER,
           deletedAt: null,
           createdAt: { gte: thirtyDaysAgo },
         },
@@ -270,7 +322,7 @@ export class DashboardService {
   private async getTopSellingProducts() {
     // take: 200 en lugar de 1000 — suficiente para elegir top 5 con margen
     const orderItems = await this.prisma.orderItem.findMany({
-      where: { order: { deletedAt: null } },
+      where: { order: { ...SOLD_ORDER, deletedAt: null } },
       include: {
         variant: {
           include: { product: true },
@@ -311,15 +363,8 @@ export class DashboardService {
 
     const orders = await this.prisma.order.findMany({
       where: {
+        ...SOLD_ORDER,
         createdAt: { gte: today, lt: tomorrow },
-        status: {
-          in: [
-            OrderStatus.PAID,
-            OrderStatus.PROCESSING,
-            OrderStatus.SHIPPED,
-            OrderStatus.DELIVERED,
-          ],
-        },
         deletedAt: null,
       },
       select: { createdAt: true },

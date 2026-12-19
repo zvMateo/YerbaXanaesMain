@@ -547,7 +547,8 @@ export function ProductsManager() {
                 {/* Info */}
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <h3 className="font-semibold text-stone-900 truncate">
+                    {/* Full name on phones: several products share the first words ("Yerba Mate …"). */}
+                    <h3 className="w-full font-semibold text-stone-900 line-clamp-2 break-words sm:w-auto sm:truncate">
                       {product.name}
                     </h3>
                     {/* Badge de estado — clickeable para toggle rápido */}
@@ -613,6 +614,12 @@ export function ProductsManager() {
                   </p>
                   <p className="text-xs text-stone-500">
                     {product.variants.length} variantes
+                  </p>
+                  {/* Stock column is hidden on phones; keep the number visible. */}
+                  <p
+                    className={`text-xs sm:hidden ${totalStock < 10 ? "font-medium text-red-600" : "text-stone-500"}`}
+                  >
+                    Stock: {totalStock}
                   </p>
                 </div>
 

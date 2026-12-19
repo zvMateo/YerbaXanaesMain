@@ -68,6 +68,8 @@ Todo lo que necesita su login (Gmail, MP, OAuth, Cloudinary, MiCorreo):
 ## QA pagos
 
 Ver `apps/ecommerce/PAYMENTS_QA_MANUAL.md`.
+Entorno local aislado para correr la matriz sin staging: `docs/qa-local-staging.md` (`scripts/qa-local.sh`).
+Sin GitHub Actions: `scripts/verify-local.sh [--e2e]` replica el CI.
 
 ## Variables prod
 

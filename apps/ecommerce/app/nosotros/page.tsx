@@ -1,252 +1,150 @@
 import type { Metadata } from "next";
-import { Header } from "@/components/header";
 import Image from "next/image";
-import { Footer } from "@/components/footer";
 import Link from "next/link";
-import {
-  Leaf,
-  Heart,
-  Users,
-  ArrowRight,
-  Package,
-  Star,
-  Truck,
-} from "lucide-react";
+import { ArrowRight } from "lucide-react";
+import { Header } from "@/components/header";
+import { Footer } from "@/components/footer";
+import { GrecaFrame } from "@/components/home/greca-frame";
+import { PackImage } from "@/components/home/pack-image";
+import { AgroSection, OriginRoute } from "@/components/home/sections";
+import { brand } from "@/lib/brand";
 
 export const metadata: Metadata = {
-  title: "Nuestra Historia",
+  title: "Cómo trabajamos",
   description:
-    "Conocé la historia detrás de YerbaXanaes. Somos una marca argentina apasionada por el mate, comprometida con la calidad y la tradición.",
+    "Yerba agroecológica de un productor de Misiones, comprada directo y fraccionada por nosotros en Villa del Rosario, Córdoba.",
   openGraph: {
-    title: "Nuestra Historia | YerbaXanaes",
+    title: "Cómo trabajamos | YerbaXanaes",
     description:
-      "Conocé la historia detrás de YerbaXanaes. Una marca argentina apasionada por el mate.",
+      "Yerba agroecológica de Misiones, fraccionada por nosotros en Villa del Rosario, Córdoba.",
   },
 };
 
-const VALUES = [
-  {
-    icon: Star,
-    title: "Calidad sin compromiso",
-    description:
-      "Cada producto que ofrecemos pasa por una selección rigurosa. Solo lo mejor llega a tu puerta.",
-  },
-  {
-    icon: Heart,
-    title: "Tradición con pasión",
-    description:
-      "El mate es mucho más que una bebida: es una forma de vida. Eso nos inspira todos los días.",
-  },
-  {
-    icon: Users,
-    title: "Cercanía real",
-    description:
-      "Somos un emprendimiento familiar. Conocemos a nuestros clientes y los tratamos como parte de la familia.",
-  },
+const CONTAINER = "mx-auto max-w-7xl px-4 sm:px-6 lg:px-8";
+
+// The pack sizes the shop assembles (PRODUCT.md: 500 g, 1 kg, 2 kg, 3 kg).
+const PACKS = [
+  { label: "500 g", grams: 500 },
+  { label: "1 kg", grams: 1000 },
+  { label: "2 kg", grams: 2000 },
+  { label: "3 kg", grams: 3000 },
 ];
 
-const FLOW_STEPS = [
-  {
-    number: "01",
-    title: "Compramos al proveedor",
-    description:
-      "Seleccionamos bolsas de yerba de la más alta calidad directamente de productores confiables. Distintas variedades: tradicional, entre fina, con palo y más.",
-  },
-  {
-    number: "02",
-    title: "Racionamos a medida",
-    description:
-      "Preparamos paquetes de diferentes tamaños (500g, 1kg, 2kg, 3kg) según los pedidos. Cada bolsa se arma con cuidado para mantener la frescura.",
-  },
-  {
-    number: "03",
-    title: "Packaging premium",
-    description:
-      "Usamos envases diseñados para proteger la calidad y el aroma. Tu yerba llega como la pediste, en perfectas condiciones.",
-  },
-  {
-    number: "04",
-    title: "Lo llevamos a tu puerta",
-    description:
-      "Despachamos a todo el país con envío rápido. Seguís tu pedido en tiempo real hasta que llega a tus manos.",
-  },
-];
-
+/**
+ * Only confirmed facts (PRODUCT.md): the producer in Misiones grows it
+ * agroecologically on their own land, the shop buys direct and packs it in
+ * Villa del Rosario, and ships or hands it over at the shop. The shop's own
+ * origin story is not told until the owner writes it.
+ */
 export default function NosotrosPage() {
   return (
     <div className="min-h-screen flex flex-col">
       <Header />
       <main className="flex-1">
-        {/* Hero */}
-        <section className="relative bg-gradient-to-br from-yerba-50 via-white to-earth-50 py-24 overflow-hidden">
-          <div
-            aria-hidden="true"
-            className="absolute -top-24 -right-24 w-80 h-80 rounded-full bg-yerba-100/50 blur-3xl pointer-events-none"
-          />
-          <div className="container mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-            <div className="max-w-3xl mx-auto text-center">
-              <div className="inline-flex items-center gap-2 bg-yerba-100 text-yerba-800 px-4 py-2 rounded-full text-sm font-medium mb-6">
-                <Leaf className="h-4 w-4" aria-hidden="true" />
-                <span>Un emprendimiento con alma</span>
-              </div>
-              <h1 className="font-serif text-4xl sm:text-5xl font-bold text-stone-900 leading-tight mb-6">
-                Nuestra Historia
+        <section className="bg-ground text-ink">
+          <div className={`${CONTAINER} grid items-center gap-10 py-12 sm:py-16 lg:grid-cols-12 lg:gap-16 lg:py-20`}>
+            <div className="lg:col-span-7">
+              <h1 className="font-serif text-[clamp(2.4rem,5vw,4.25rem)] leading-[1.04]">
+                Yerba de un productor de Misiones,{" "}
+                <span className="text-tierra-600">armada por nosotros.</span>
               </h1>
-              <p className="text-xl text-stone-600 leading-relaxed">
-                Somos una marca argentina que nació del amor por el mate. Desde
-                el primer día, nuestra misión es llevar calidad real a cada
-                rincón del país.
+              <p className="mt-6 max-w-xl text-lg leading-relaxed text-stone-700 sm:text-xl">
+                Se la compramos directo a quien la cultiva y la cosecha, y la
+                fraccionamos acá, en Villa del Rosario, Córdoba.
+              </p>
+              <p className="mt-4 max-w-xl leading-relaxed text-stone-700">
+                No somos un depósito anónimo: cada bolsa la armamos nosotros,
+                sabiendo que del otro lado hay alguien esperándola para tomar
+                un buen mate.
               </p>
             </div>
+            <figure className="lg:col-span-5">
+              <GrecaFrame className="aspect-[4/5] sm:aspect-[4/3] lg:aspect-[4/5]">
+                <Image
+                  src="/brand/nosotros-mate.jpg"
+                  alt="Con un mate en una mano y una bolsa de YerbaXanaes en la otra"
+                  fill
+                  sizes="(min-width: 1024px) 36vw, 92vw"
+                  className="object-cover object-[50%_32%]"
+                  priority
+                />
+              </GrecaFrame>
+              <figcaption className="mt-2 text-right font-hand text-xl text-tierra-700">
+                Bolsa en mano, mate listo
+              </figcaption>
+            </figure>
           </div>
         </section>
 
-        {/* Historia */}
-        <section className="py-20 bg-white">
-          <div className="container mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="grid lg:grid-cols-2 gap-16 items-center">
-              {/* Foto real */}
-              <div className="order-2 lg:order-1">
-                <div className="relative aspect-[4/3] rounded-3xl overflow-hidden shadow-lg border border-stone-200">
-                  <Image
-                    src="/brand/nosotros.jpg"
-                    alt="Mate y termo de Yerba Xanaes en Villa del Rosario"
-                    fill
-                    className="object-cover"
-                    sizes="(max-width: 1024px) 100vw, 50vw"
-                  />
-                </div>
-              </div>
+        <OriginRoute />
 
-              {/* Texto */}
-              <div className="order-1 lg:order-2">
-                <p className="text-yerba-600 font-semibold text-sm uppercase tracking-wider mb-3">
-                  Cómo empezó todo
-                </p>
-                <h2 className="font-serif text-3xl md:text-4xl font-bold text-stone-900 mb-6">
-                  Una pasión que se convirtió en negocio
-                </h2>
-                <div className="space-y-4 text-stone-600 leading-relaxed">
-                  <p>
-                    YerbaXanaes nació de una pasión genuina por el mate y por
-                    compartir esa tradición argentina con más personas. Lo que
-                    empezó como un proyecto personal creció gracias al apoyo de
-                    nuestros clientes y a las ganas de hacer las cosas bien.
-                  </p>
-                  <p>
-                    Trabajamos con productores de confianza, seleccionando
-                    yerbas de distintas variedades y preparando cada pedido a
-                    medida. No somos un depósito anónimo: cada bolsa la armamos
-                    nosotros, sabiendo que hay alguien del otro lado esperándola
-                    con ganas de tomar un buen mate.
-                  </p>
-                  <p>
-                    Hoy llegamos a todo el país y seguimos creciendo, pero sin
-                    perder lo que nos define: calidad, cercanía y amor por lo
-                    que hacemos.
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
+        <AgroSection showLink={false} />
 
-        {/* Valores */}
-        <section className="py-20 bg-yerba-50">
-          <div className="container mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="text-center mb-16">
-              <p className="text-yerba-600 font-semibold text-sm uppercase tracking-wider mb-2">
-                Lo que nos mueve
-              </p>
-              <h2 className="font-serif text-3xl md:text-4xl font-bold text-stone-900 mb-4">
-                Nuestros Valores
+        <section className="bg-ground py-16 sm:py-24" aria-labelledby="packs-title">
+          <div className={`${CONTAINER} grid gap-10 lg:grid-cols-12 lg:items-end`}>
+            <div className="lg:col-span-5">
+              <h2 id="packs-title" className="font-serif text-4xl text-ink sm:text-5xl">
+                La fraccionamos nosotros
               </h2>
+              <p className="mt-5 max-w-prose text-lg leading-relaxed text-stone-700">
+                Recibimos la yerba del productor y la armamos en paquetes de
+                cuatro tamaños. Cuanto más grande el paquete, menos pagás el
+                kilo.
+              </p>
             </div>
+            <ul className="flex items-end justify-between gap-4 border-b-2 border-ink pb-4 sm:justify-start sm:gap-10 lg:col-span-7">
+              {PACKS.map((pack) => (
+                <li key={pack.label} className="flex flex-col items-center gap-2">
+                  <PackImage grams={pack.grams} maxHeight={104} />
+                  <span className="font-hand text-xl text-ink">{pack.label}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        </section>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-              {VALUES.map((v) => (
-                <div
-                  key={v.title}
-                  className="bg-white rounded-2xl p-8 border border-stone-200 text-center hover:shadow-md transition-shadow"
+        <section className="bg-label py-16 sm:py-24" aria-labelledby="visit-title">
+          <div className={`${CONTAINER} grid items-center gap-10 md:grid-cols-12 lg:gap-16`}>
+            <div className="md:col-span-7 md:col-start-6 md:row-start-1">
+              <h2 id="visit-title" className="font-serif text-4xl text-ink sm:text-5xl">
+                Retirala o te la mandamos
+              </h2>
+              <p className="mt-5 max-w-prose text-lg leading-relaxed text-stone-700">
+                Podés pasar a buscarla por {brand.locationLabel} ({brand.hours}),
+                o te la mandamos por Correo Argentino a tu casa o a una
+                sucursal, en cualquier punto del país.
+              </p>
+              <div className="mt-8 flex flex-col items-start gap-3">
+                <Link
+                  href="/productos"
+                  className="inline-flex min-h-12 items-center gap-2 rounded-md bg-ink px-6 font-bold text-label hover:bg-monte-800"
                 >
-                  <div className="inline-flex items-center justify-center w-16 h-16 bg-yerba-100 rounded-2xl mb-6">
-                    <v.icon className="h-8 w-8 text-yerba-600" aria-hidden="true" />
-                  </div>
-                  <h3 className="font-serif text-xl font-bold text-stone-900 mb-3">
-                    {v.title}
-                  </h3>
-                  <p className="text-stone-600 leading-relaxed">
-                    {v.description}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        {/* Cómo trabajamos */}
-        <section className="py-20 bg-white">
-          <div className="container mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="text-center mb-16">
-              <p className="text-yerba-600 font-semibold text-sm uppercase tracking-wider mb-2">
-                Nuestro proceso
-              </p>
-              <h2 className="font-serif text-3xl md:text-4xl font-bold text-stone-900 mb-4">
-                Del proveedor a tu puerta
-              </h2>
-              <p className="text-stone-600 max-w-2xl mx-auto">
-                Así funciona YerbaXanaes: con honestidad, cuidado y las ganas de
-                que tu yerba llegue perfecta.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
-              {FLOW_STEPS.map((step) => (
-                <div key={step.number} className="relative">
-                  <div className="text-5xl font-serif font-bold text-yerba-100 mb-4 leading-none select-none">
-                    {step.number}
-                  </div>
-                  <h3 className="font-semibold text-stone-900 text-lg mb-3">
-                    {step.title}
-                  </h3>
-                  <p className="text-stone-600 text-sm leading-relaxed">
-                    {step.description}
-                  </p>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-
-        {/* CTA */}
-        <section className="py-20 bg-stone-50">
-          <div className="container mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="max-w-2xl mx-auto text-center">
-              <div className="flex items-center justify-center gap-6 mb-8">
-                <div className="flex items-center gap-2 text-stone-600">
-                  <Package className="h-5 w-5 text-yerba-600" aria-hidden="true" />
-                  <span className="text-sm">Packaging premium</span>
-                </div>
-                <div className="flex items-center gap-2 text-stone-600">
-                  <Truck className="h-5 w-5 text-yerba-600" aria-hidden="true" />
-                  <span className="text-sm">Envío a todo el país</span>
-                </div>
+                  Ver las yerbas
+                  <ArrowRight className="h-5 w-5" aria-hidden="true" />
+                </Link>
+                <Link
+                  href="/envios"
+                  className="inline-flex min-h-11 items-center gap-2 font-bold text-ink underline decoration-tierra-600 decoration-2 underline-offset-8 hover:text-tierra-700"
+                >
+                  Todo sobre envíos y retiro
+                </Link>
               </div>
-              <h2 className="font-serif text-3xl md:text-4xl font-bold text-stone-900 mb-4">
-                ¿Listo para probar la diferencia?
-              </h2>
-              <p className="text-stone-600 mb-8">
-                Explorá nuestra selección de yerbas, mates artesanales y
-                accesorios. Tu próximo mate favorito te está esperando.
-              </p>
-              <Link
-                href="/productos"
-                className="inline-flex items-center justify-center gap-2 bg-yerba-600 text-white px-8 py-4 rounded-full font-semibold hover:bg-yerba-700 transition-colors shadow-lg shadow-yerba-600/20"
-              >
-                Ver nuestros productos
-                <ArrowRight className="h-5 w-5" aria-hidden="true" />
-              </Link>
             </div>
+            {/* A loose print, like the mate print in the home hero. */}
+            <figure className="mx-auto w-full max-w-sm bg-ground p-2.5 pb-3 shadow-[0_18px_34px_-16px_rgba(28,42,28,0.55)] md:col-span-5 md:col-start-1 md:row-start-1">
+              <div className="relative aspect-[3/4] overflow-hidden">
+                <Image
+                  src="/brand/nosotros-bolsas.jpg"
+                  alt="Con una bolsa de YerbaXanaes en alto y otra en la mano"
+                  fill
+                  sizes="(min-width: 768px) 24rem, 92vw"
+                  className="object-cover object-[50%_30%]"
+                />
+              </div>
+              <figcaption className="mt-2 text-center font-hand text-xl text-ink">
+                Así te llega
+              </figcaption>
+            </figure>
           </div>
         </section>
       </main>

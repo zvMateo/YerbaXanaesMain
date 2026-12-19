@@ -4,6 +4,8 @@ import { useState } from "react";
 import { useFormContext } from "react-hook-form";
 import { CheckoutFormData } from "@/schemas/checkout-schema";
 import { CartItem } from "@/stores/cart-store";
+import type { CheckoutQuote } from "@/hooks/use-checkout-quote";
+import { formatARS } from "@/lib/format-ars";
 import {
   Package,
   Truck,
@@ -15,10 +17,12 @@ import {
 import Image from "next/image";
 import { motion, AnimatePresence } from "motion/react";
 import { MercadoPagoLogo } from "@/components/checkout/mercado-pago-logo";
+import { brand } from "@/lib/brand";
 
 interface OrderSummaryProps {
   items: CartItem[];
-  total: number;
+  /** Cotización del server: es lo que se cobra, así que es lo que se muestra. */
+  quote: CheckoutQuote;
   /**
    * Si es true, arranca colapsado mostrando solo el total y un resumen
    * de una línea (cantidad de productos + método de entrega). El usuario
@@ -33,12 +37,12 @@ const paymentMethodLabels: Record<
 > = {
   mercadopago: { label: "Mercado Pago", icon: CreditCard },
   cash: { label: "Efectivo", icon: Banknote },
-  transfer: { label: "Transferencia Bancaria", icon: Landmark },
+  transfer: { label: "Transferencia bancaria", icon: Landmark },
 };
 
 export function OrderSummary({
   items,
-  total,
+  quote,
   collapsible = false,
 }: OrderSummaryProps) {
   const { watch } = useFormContext<CheckoutFormData>();
@@ -47,20 +51,16 @@ export function OrderSummary({
 
   const formData = watch();
 
-  // El shippingCost lo setea el delivery-step tras cotizar con Correo Argentino
-  // 0 = retiro en local (gratis) | null/undefined = aún no cotizado | >0 = costo real
-  const shippingCostRaw = formData.shippingCost;
+  // Envío, descuento y total salen de la cotización, igual que el monto del
+  // Brick. Sumar acá el costo de Correo del formulario mostraba un envío que el
+  // server no cobra cuando aplica el envío gratis.
   const isPickup = formData.deliveryType === "pickup";
-  const shippingCost: number | null = isPickup
-    ? 0
-    : typeof shippingCostRaw === "number"
-      ? shippingCostRaw
-      : null;
-  const couponDiscount = formData.couponDiscount ?? 0;
-  const finalTotal: number =
-    shippingCost === null
-      ? total - couponDiscount
-      : total + shippingCost - couponDiscount;
+  const {
+    itemsSubtotal,
+    shippingCost,
+    couponDiscount,
+    total: finalTotal,
+  } = quote;
 
   const PaymentIcon =
     paymentMethodLabels[formData.paymentMethod]?.icon || CreditCard;
@@ -81,7 +81,7 @@ export function OrderSummary({
         <button
           type="button"
           onClick={() => setExpanded((v) => !v)}
-          className="w-full bg-yerba-600 text-white rounded-xl p-4 flex items-center justify-between gap-3 hover:bg-yerba-700 transition-colors text-left"
+          className="w-full min-h-11 bg-ink text-label rounded-md p-4 flex items-center justify-between gap-3 hover:bg-monte-800 transition-colors text-left"
           aria-expanded={expanded}
         >
           <div className="flex items-center gap-3 min-w-0">
@@ -90,16 +90,16 @@ export function OrderSummary({
               <p className="text-sm font-semibold">
                 Total a pagar:{" "}
                 <span className="text-base font-bold">
-                  ${finalTotal.toLocaleString("es-AR")}
+                  {formatARS(finalTotal)}
                 </span>
               </p>
-              <p className="text-xs text-yerba-100 truncate">
+              <p className="text-xs text-white truncate">
                 {productCountLabel} · {deliveryLabel}
               </p>
             </div>
           </div>
           <div className="flex items-center gap-2 shrink-0">
-            <span className="text-xs text-yerba-100 hidden sm:inline">
+            <span className="text-xs text-white hidden sm:inline">
               {expanded ? "Ocultar detalle" : "Ver detalle"}
             </span>
             <ChevronDown
@@ -109,8 +109,8 @@ export function OrderSummary({
         </button>
       ) : (
         <div className="text-center mb-8">
-          <h2 className="text-2xl font-bold text-stone-900 mb-2">
-            Resumen del Pedido
+          <h2 className="font-serif text-3xl text-ink mb-2">
+            Resumen del pedido
           </h2>
           <p className="text-stone-600">
             Revisá los detalles antes de confirmar
@@ -127,8 +127,8 @@ export function OrderSummary({
             className="space-y-6 overflow-hidden"
           >
       {/* Productos */}
-      <div className="bg-stone-50 rounded-xl p-4">
-        <h3 className="font-semibold text-stone-900 mb-4 flex items-center gap-2">
+      <div className="bg-canchada-100 rounded-md p-4">
+        <h3 className="font-semibold text-ink mb-4 flex items-center gap-2">
           <Package className="h-5 w-5 text-yerba-600" />
           Productos ({items.length})
         </h3>
@@ -136,7 +136,7 @@ export function OrderSummary({
           {items.map((item) => (
             <div
               key={item.id}
-              className="flex items-center gap-3 bg-white p-3 rounded-lg"
+              className="flex items-center gap-3 bg-label p-3 rounded-md"
             >
               {/* Imagen */}
               <div className="w-16 h-16 bg-stone-100 rounded-lg overflow-hidden shrink-0 relative">
@@ -156,7 +156,7 @@ export function OrderSummary({
 
               {/* Info */}
               <div className="flex-1 min-w-0">
-                <p className="font-medium text-stone-900 truncate">
+                <p className="font-medium text-ink truncate">
                   {item.productName}
                 </p>
                 <p className="text-sm text-stone-500">
@@ -166,11 +166,11 @@ export function OrderSummary({
 
               {/* Precio */}
               <div className="text-right">
-                <p className="font-semibold text-stone-900">
-                  ${(item.price * item.quantity).toLocaleString()}
+                <p className="font-semibold text-ink">
+                  {formatARS(item.price * item.quantity)}
                 </p>
                 <p className="text-xs text-stone-500">
-                  ${item.price.toLocaleString()} c/u
+                  {formatARS(item.price)} c/u
                 </p>
               </div>
             </div>
@@ -179,24 +179,24 @@ export function OrderSummary({
       </div>
 
       {/* Datos del cliente */}
-      <div className="bg-stone-50 rounded-xl p-4">
-        <h3 className="font-semibold text-stone-900 mb-4">Tus Datos</h3>
+      <div className="bg-canchada-100 rounded-md p-4">
+        <h3 className="font-semibold text-ink mb-4">Tus datos</h3>
         <div className="space-y-2 text-sm">
           <div className="flex justify-between">
             <span className="text-stone-500">Nombre</span>
-            <span className="font-medium text-stone-900">
+            <span className="font-medium text-ink">
               {formData.customerName}
             </span>
           </div>
           <div className="flex justify-between">
             <span className="text-stone-500">Email</span>
-            <span className="font-medium text-stone-900">
+            <span className="font-medium text-ink">
               {formData.customerEmail}
             </span>
           </div>
           <div className="flex justify-between">
             <span className="text-stone-500">Teléfono</span>
-            <span className="font-medium text-stone-900">
+            <span className="font-medium text-ink">
               {formData.customerPhone}
             </span>
           </div>
@@ -204,8 +204,8 @@ export function OrderSummary({
       </div>
 
       {/* Entrega */}
-      <div className="bg-stone-50 rounded-xl p-4">
-        <h3 className="font-semibold text-stone-900 mb-4 flex items-center gap-2">
+      <div className="bg-canchada-100 rounded-md p-4">
+        <h3 className="font-semibold text-ink mb-4 flex items-center gap-2">
           <Truck className="h-5 w-5 text-yerba-600" />
           Entrega
         </h3>
@@ -214,7 +214,7 @@ export function OrderSummary({
             <>
               <div className="flex justify-between">
                 <span className="text-stone-500">Método</span>
-                <span className="font-medium text-stone-900">
+                <span className="font-medium text-ink">
                   {formData.shippingDeliveryType === "S"
                     ? "Retiro en sucursal"
                     : "Envío a domicilio"}
@@ -222,7 +222,7 @@ export function OrderSummary({
               </div>
               <div className="flex justify-between">
                 <span className="text-stone-500">Dirección</span>
-                <span className="font-medium text-stone-900 text-right">
+                <span className="font-medium text-ink text-right">
                   {[
                     formData.streetName,
                     formData.streetNumber,
@@ -235,13 +235,13 @@ export function OrderSummary({
               </div>
               <div className="flex justify-between">
                 <span className="text-stone-500">Ciudad</span>
-                <span className="font-medium text-stone-900">
+                <span className="font-medium text-ink">
                   {formData.city}
                 </span>
               </div>
               <div className="flex justify-between">
                 <span className="text-stone-500">CP</span>
-                <span className="font-medium text-stone-900">
+                <span className="font-medium text-ink">
                   {formData.zipCode}
                 </span>
               </div>
@@ -249,7 +249,7 @@ export function OrderSummary({
                 formData.shippingAgencyName && (
                   <div className="flex justify-between">
                     <span className="text-stone-500">Sucursal</span>
-                    <span className="font-medium text-stone-900 text-right">
+                    <span className="font-medium text-ink text-right">
                       {formData.shippingAgencyName}
                     </span>
                   </div>
@@ -259,15 +259,14 @@ export function OrderSummary({
             <>
               <div className="flex justify-between">
                 <span className="text-stone-500">Método</span>
-                <span className="font-medium text-stone-900">
+                <span className="font-medium text-ink">
                   Retiro en local
                 </span>
               </div>
               <div className="flex justify-between">
                 <span className="text-stone-500">Dirección</span>
-                <span className="font-medium text-stone-900 text-right">
-                  {process.env.NEXT_PUBLIC_STORE_ADDRESS ||
-                    "Consultá la dirección por WhatsApp"}
+                <span className="font-medium text-ink text-right">
+                  {brand.locationLabel}
                 </span>
               </div>
             </>
@@ -276,8 +275,8 @@ export function OrderSummary({
       </div>
 
       {/* Pago */}
-      <div className="bg-stone-50 rounded-xl p-4">
-        <h3 className="font-semibold text-stone-900 mb-4 flex items-center gap-2">
+      <div className="bg-canchada-100 rounded-md p-4">
+        <h3 className="font-semibold text-ink mb-4 flex items-center gap-2">
           {isMercadoPago ? (
             <MercadoPagoLogo
               variant="horizontal"
@@ -291,7 +290,7 @@ export function OrderSummary({
         <div className="space-y-2 text-sm">
           <div className="flex justify-between">
             <span className="text-stone-500">Método</span>
-            <span className="font-medium text-stone-900">
+            <span className="font-medium text-ink">
               {paymentMethodLabels[formData.paymentMethod]?.label}
             </span>
           </div>
@@ -307,41 +306,32 @@ export function OrderSummary({
       </div>
 
       {/* Totales */}
-      <div className="bg-yerba-600 text-white rounded-xl p-4">
+      <div className="bg-ink text-label rounded-md p-4">
         <h3 className="font-semibold mb-4">Totales</h3>
         <div className="space-y-2 text-sm">
           <div className="flex justify-between">
-            <span className="text-yerba-100">Subtotal</span>
-            <span>${total.toLocaleString()}</span>
+            <span className="text-white">Subtotal</span>
+            <span>{formatARS(itemsSubtotal)}</span>
           </div>
           <div className="flex justify-between">
-            <span className="text-yerba-100">Envío</span>
+            <span className="text-white">Envío</span>
             <span>
-              {shippingCost === 0
-                ? "Gratis"
-                : shippingCost === null
-                  ? "A calcular"
-                  : `$${shippingCost.toLocaleString()}`}
+              {shippingCost > 0 ? formatARS(shippingCost) : "Sin cargo"}
             </span>
           </div>
           {couponDiscount > 0 && (
-            <div className="flex justify-between text-green-300">
-              <span>Cupón ({formData.couponCode})</span>
-              <span>-${couponDiscount.toLocaleString()}</span>
+            <div className="flex justify-between">
+              <span>Cupón ({quote.couponCode})</span>
+              <span>−{formatARS(couponDiscount)}</span>
             </div>
           )}
           <div className="border-t border-yerba-500 pt-2 mt-2">
             <div className="flex justify-between text-lg font-bold">
               <span>Total a pagar</span>
-              <span>${finalTotal.toLocaleString()}</span>
+              <span>{formatARS(finalTotal)}</span>
             </div>
           </div>
         </div>
-        {shippingCost === null && (
-          <p className="text-xs text-yerba-100 mt-3">
-            ⚠️ Costo de envío pendiente — ingresá tu CP en el paso anterior
-          </p>
-        )}
       </div>
           </motion.div>
         )}

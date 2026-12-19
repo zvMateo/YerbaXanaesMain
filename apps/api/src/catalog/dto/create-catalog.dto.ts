@@ -2,6 +2,7 @@ import { Type } from 'class-transformer';
 import {
   IsArray,
   IsBoolean,
+  IsInt,
   IsNotEmpty,
   IsNumber,
   IsOptional,
@@ -21,7 +22,7 @@ class CreateProductIngredientDto {
   quantityRequired!: number;
 }
 
-class CreateProductVariantDto {
+export class CreateProductVariantDto {
   @IsString()
   @IsNotEmpty()
   name!: string; // Ej: "1kg", "Kit Matero"
@@ -48,7 +49,10 @@ class CreateProductVariantDto {
   @IsOptional()
   costPrice?: number;
 
-  @IsNumber()
+  // Gramos por unidad, con envase, para cotizar el envío. La columna es Int:
+  // un decimal llegaba a Prisma y fallaba con un 500.
+  @IsInt()
+  @Min(1)
   @IsOptional()
   weight?: number;
 }

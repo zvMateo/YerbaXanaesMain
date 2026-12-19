@@ -1,20 +1,15 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
 import { motion } from "motion/react";
 import {
-  TrendingUp,
-  TrendingDown,
   ShoppingCart,
   Package,
   Users,
   ArrowUpRight,
   ArrowDownRight,
   DollarSign,
-  Calendar,
   RefreshCw,
-  MoreHorizontal,
   AlertTriangle,
 } from "lucide-react";
 import {
@@ -25,8 +20,6 @@ import {
   CartesianGrid,
   Tooltip,
   ResponsiveContainer,
-  BarChart,
-  Bar,
   PieChart,
   Pie,
   Cell,
@@ -34,15 +27,10 @@ import {
   Area,
 } from "recharts";
 import { toast } from "sonner";
-import {
-  useDashboard,
-  useDashboardAlerts,
-  type DashboardMetrics,
-} from "@/hooks/use-dashboard";
+import { useDashboard, useDashboardAlerts } from "@/hooks/use-dashboard";
 import { DashboardSkeleton } from "./skeletons";
 import { ErrorState } from "./empty-states";
 
-type Period = "today" | "week" | "month" | "year";
 
 // ============================================
 // KPI CARD COMPONENT
@@ -72,7 +60,7 @@ function KPICard({
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
-        className="bg-white rounded-2xl p-6 shadow-sm border border-stone-200"
+        className="bg-white rounded-2xl p-4 sm:p-6 shadow-sm border border-stone-200 min-w-0"
       >
         <div className="h-4 w-24 bg-stone-200 rounded animate-pulse mb-4" />
         <div className="h-8 w-32 bg-stone-300 rounded animate-pulse mb-2" />
@@ -87,12 +75,12 @@ function KPICard({
       animate={{ opacity: 1, y: 0 }}
       whileHover={{ y: -4, boxShadow: "0 10px 25px -5px rgba(0, 0, 0, 0.1)" }}
       transition={{ type: "spring", stiffness: 300, damping: 20 }}
-      className="bg-white rounded-2xl p-6 shadow-sm border border-stone-200 cursor-pointer"
+      className="bg-white rounded-2xl p-4 sm:p-6 shadow-sm border border-stone-200 cursor-pointer min-w-0 overflow-hidden"
     >
       <div className="flex items-start justify-between">
         <div className="space-y-2">
           <p className="text-sm font-medium text-stone-500">{title}</p>
-          <h3 className="text-3xl font-bold text-stone-900">{value}</h3>
+          <h3 className="text-2xl sm:text-3xl font-bold text-stone-900 break-words">{value}</h3>
           <div className="flex items-center gap-2">
             <span
               className={`flex items-center text-sm font-medium ${
@@ -145,7 +133,7 @@ function AlertBanner({
           initial={{ opacity: 0, x: -20 }}
           animate={{ opacity: 1, x: 0 }}
           transition={{ delay: index * 0.1 }}
-          className={`rounded-2xl p-4 flex items-center gap-4 ${
+          className={`rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center gap-4 min-w-0 ${
             alert.type === "error"
               ? "bg-red-50 border border-red-200"
               : alert.type === "warning"
@@ -172,7 +160,7 @@ function AlertBanner({
               }`}
             />
           </div>
-          <div className="flex-1">
+          <div className="flex-1 min-w-0">
             <h4
               className={`font-medium ${
                 alert.type === "error"
@@ -196,9 +184,9 @@ function AlertBanner({
               {alert.message}
             </p>
           </div>
-          <button
-            onClick={() => toast.info(`Navegando a ${alert.link}`)}
-            className={`px-4 py-2 rounded-xl text-sm font-medium ${
+          <Link
+            href={alert.link}
+            className={`inline-flex min-h-11 w-full sm:w-auto items-center justify-center px-4 py-2 rounded-xl text-sm font-medium shrink-0 ${
               alert.type === "error"
                 ? "bg-red-100 text-red-700 hover:bg-red-200"
                 : alert.type === "warning"
@@ -207,7 +195,7 @@ function AlertBanner({
             }`}
           >
             {alert.action}
-          </button>
+          </Link>
         </motion.div>
       ))}
     </div>
@@ -219,7 +207,6 @@ function AlertBanner({
 // ============================================
 
 export function DashboardContent() {
-  const [period, setPeriod] = useState<Period>("week");
   const { data: metrics, isLoading, error, refetch } = useDashboard();
   const { alerts } = useDashboardAlerts();
 
@@ -247,12 +234,13 @@ export function DashboardContent() {
       subtitle: `${metrics.todayOrders} órdenes hoy`,
     },
     {
-      title: "Órdenes",
+      // totalOrders cuenta ventas cobradas, no carritos ni canceladas.
+      title: "Ventas",
       value: metrics.totalOrders.toString(),
       change: metrics.ordersChange,
       trend: metrics.ordersChange >= 0 ? "up" : ("down" as "up" | "down"),
       icon: ShoppingCart,
-      subtitle: `${metrics.pendingOrders} pendientes`,
+      subtitle: `${metrics.pendingOrders} esperando el pago`,
     },
     {
       title: "Clientes",
@@ -275,37 +263,25 @@ export function DashboardContent() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-stone-900">Dashboard</h1>
-          <p className="text-stone-500">Resumen de tu negocio</p>
-        </div>
-        <div className="flex items-center gap-3">
-          <select
-            value={period}
-            onChange={(e) => setPeriod(e.target.value as Period)}
-            className="px-4 py-2.5 border border-stone-200 rounded-xl focus:ring-2 focus:ring-yerba-500 bg-white"
-          >
-            <option value="today">Hoy</option>
-            <option value="week">Esta semana</option>
-            <option value="month">Este mes</option>
-            <option value="year">Este año</option>
-          </select>
-          <button
-            onClick={() => refetch()}
-            className="p-2.5 border border-stone-200 rounded-xl hover:bg-stone-50 transition-colors"
-          >
-            <RefreshCw className="h-5 w-5 text-stone-600" />
-          </button>
-        </div>
+      {/* The page header already titles this view; a period picker that
+          changed nothing was removed so the numbers are not misread. */}
+      <div className="flex justify-end">
+        <button
+          onClick={() => refetch()}
+          aria-label="Actualizar"
+          className="inline-flex min-h-11 items-center justify-center gap-2 px-4 border border-stone-200 rounded-xl text-sm text-stone-700 hover:bg-stone-50 transition-colors"
+        >
+          <RefreshCw className="h-4 w-4 text-stone-600" />
+          Actualizar
+        </button>
       </div>
 
       {/* Alerts */}
       <AlertBanner alerts={alerts} />
 
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {kpiCards.map((card, index) => (
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 min-w-0">
+        {kpiCards.map((card) => (
           <KPICard key={card.title} {...card} loading={isLoading} />
         ))}
       </div>
@@ -317,12 +293,30 @@ export function DashboardContent() {
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ delay: 0.2 }}
-          className="lg:col-span-2 bg-white rounded-2xl p-6 shadow-sm border border-stone-200"
+          className="lg:col-span-2 bg-white rounded-2xl p-4 sm:p-6 shadow-sm border border-stone-200 min-w-0"
         >
           <div className="flex items-center justify-between mb-6">
             <h3 className="font-semibold text-stone-900">Ventas semanales</h3>
             <button
-              onClick={() => toast.success("Exportando gráfico...")}
+              onClick={() => {
+                const rows = metrics.weeklySales ?? [];
+                if (rows.length === 0) {
+                  toast.warning("No hay datos de ventas para descargar");
+                  return;
+                }
+                const csv = [
+                  "dia,ingresos,ordenes",
+                  ...rows.map((r) => `${r.day},${r.revenue},${r.orders}`),
+                ].join("\n");
+                const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = "ventas-semanales.csv";
+                a.click();
+                URL.revokeObjectURL(url);
+                toast.success("CSV de ventas descargado");
+              }}
               className="text-sm text-yerba-600 hover:text-yerba-700"
             >
               Descargar

@@ -1,21 +1,26 @@
 import { Header } from "@/components/header";
 import { Hero } from "@/components/hero";
 import { Footer } from "@/components/footer";
-import { getProducts, getCategories } from "@/lib/api";
-import { brand } from "@/lib/brand";
-import type { Product, Category } from "@repo/types";
-import Link from "next/link";
-import Image from "next/image";
+import { ProductCard } from "@/components/product-card";
 import {
-  ArrowRight,
-  Package,
-  Truck,
-  Shield,
-  Leaf,
-  Coffee,
-  Blend,
-  ShoppingBag,
-} from "lucide-react";
+  AboutBand,
+  AgroSection,
+  CategoryStrip,
+  DeliverySection,
+  KitsBand,
+  OriginRoute,
+  YerbaGuide,
+} from "@/components/home/sections";
+import {
+  getProducts,
+  getCategories,
+  getFreeShippingThreshold,
+} from "@/lib/api";
+import { brand } from "@/lib/brand";
+import { isYerbaCategory } from "@/lib/related";
+import type { Product } from "@repo/types";
+import Link from "next/link";
+import { ArrowRight } from "lucide-react";
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL ?? "https://yerbaxanaes.com";
 
@@ -35,10 +40,10 @@ function OrganizationSchema() {
         url: SITE_URL,
         logo: {
           "@type": "ImageObject",
-          url: `${SITE_URL}/logo.png`,
+          url: `${SITE_URL}/brand/logo.png`,
         },
         description:
-          "Yerba mate premium, mates artesanales y accesorios. Calidad argentina directo a tu puerta.",
+          "Yerba mate agroecológica de Misiones, directo del productor, fraccionada en Villa del Rosario, Córdoba. Mates y accesorios. Envíos a todo el país.",
         email: brand.email,
         address: {
           "@type": "PostalAddress",
@@ -78,252 +83,56 @@ function OrganizationSchema() {
   );
 }
 
-// --- Category icons map ---
-const CATEGORY_ICON_MAP: Record<string, React.ElementType> = {
-  yerbas: Leaf,
-  yerba: Leaf,
-  mates: Coffee,
-  mate: Coffee,
-  bombillas: Blend,
-  bombilla: Blend,
-  accesorios: Package,
-  accesorio: Package,
-  combos: ShoppingBag,
-  combo: ShoppingBag,
-};
-
-function getCategoryIcon(slug: string): React.ElementType {
-  const key = Object.keys(CATEGORY_ICON_MAP).find((k) =>
-    slug.toLowerCase().includes(k),
+/** The yerba that opens the home: featured first, then the one with most sizes in stock. */
+function pickHeroProduct(products: Product[]): Product | null {
+  const yerbas = products.filter(
+    (p) =>
+      isYerbaCategory(p.category) &&
+      (p.variants ?? []).some((v) => v.stock > 0),
   );
-  return key ? CATEGORY_ICON_MAP[key] : Package;
+  const sizes = (p: Product) =>
+    (p.variants ?? []).filter((v) => v.stock > 0).length;
+  const ranked = [...yerbas].sort(
+    (a, b) =>
+      Number(b.isFeatured) - Number(a.isFeatured) || sizes(b) - sizes(a),
+  );
+  return ranked[0] ?? null;
 }
 
-function isKnownBrokenImage(url: string): boolean {
-  return url.includes("photo-1596449080386-9762d0c76e7f");
+/** Kits, combos and sets the owner lists as products; only those in stock. */
+function isKit(product: Product): boolean {
+  return /\b(kits?|combos?|sets?)\b/i.test(
+    `${product.name} ${product.category?.name ?? ""}`,
+  );
 }
 
-function isUnsplashImage(url: string): boolean {
-  return url.includes("images.unsplash.com");
-}
-
-// --- Featured Products ---
 function FeaturedProducts({ products }: { products: Product[] }) {
   if (products.length === 0) return null;
-
   return (
-    <section className="py-20 bg-white">
-      <div className="container mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-end justify-between mb-12">
-          <div>
-            <p className="text-yerba-600 font-semibold text-sm uppercase tracking-wider mb-2">
-              Lo más elegido
-            </p>
-            <h2 className="font-serif text-3xl md:text-4xl font-bold text-stone-900 mb-4">
-              Productos Destacados
-            </h2>
-            <p className="text-stone-600 max-w-xl">
-              Nuestra selección de yerbas y accesorios listos para tu mate
-            </p>
-          </div>
-          <Link
-            href="/productos"
-            className="hidden md:inline-flex items-center gap-2 text-yerba-600 font-semibold hover:text-yerba-700 transition-colors"
+    <section
+      className="bg-ground py-16 sm:py-24"
+      aria-labelledby="featured-title"
+    >
+      <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+        <div className="mb-8 flex items-end justify-between gap-4">
+          <h2
+            id="featured-title"
+            className="font-serif text-4xl text-ink sm:text-5xl"
           >
-            Ver todos
-            <ArrowRight className="h-5 w-5" />
-          </Link>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-          {products.map((product, index) => {
-            const firstVariant = product.variants?.[0];
-            const price = firstVariant ? Number(firstVariant.price) : 0;
-            const isPriority = index < 2;
-            const imageUrl = product.images[0];
-            const shouldRenderImage =
-              Boolean(imageUrl) && !isKnownBrokenImage(imageUrl);
-
-            return (
-              <Link
-                key={product.id}
-                href={`/productos/${product.slug}`}
-                className="group bg-white rounded-2xl border border-stone-200 overflow-hidden hover:shadow-xl hover:border-yerba-200 transition-all duration-300 cursor-pointer"
-              >
-                <div className="aspect-square bg-stone-100 relative overflow-hidden">
-                  {shouldRenderImage ? (
-                    <Image
-                      src={imageUrl}
-                      alt={`${product.name} — YerbaXanaes`}
-                      fill
-                      sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
-                      className="object-cover group-hover:scale-105 transition-transform duration-500"
-                      priority={isPriority}
-                      unoptimized={isUnsplashImage(imageUrl)}
-                    />
-                  ) : (
-                    <div className="w-full h-full flex items-center justify-center bg-linear-to-br from-yerba-50 to-earth-50">
-                      <Leaf className="h-16 w-16 text-yerba-300" />
-                    </div>
-                  )}
-                </div>
-
-                <div className="p-5">
-                  {product.category && (
-                    <p className="text-xs text-yerba-600 font-semibold uppercase tracking-wider mb-1">
-                      {product.category.name}
-                    </p>
-                  )}
-                  <h3 className="font-semibold text-stone-900 mb-1 line-clamp-1">
-                    {product.name}
-                  </h3>
-                  <p className="text-sm text-stone-500 mb-4 line-clamp-2">
-                    {product.description}
-                  </p>
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <span className="font-serif text-2xl font-bold text-yerba-600">
-                        ${price.toLocaleString("es-AR")}
-                      </span>
-                      {firstVariant && (
-                        <span className="text-sm text-stone-400 ml-1">
-                          /{firstVariant.name}
-                        </span>
-                      )}
-                    </div>
-                    <span className="bg-stone-100 group-hover:bg-yerba-600 group-hover:text-white text-stone-700 p-3 rounded-full transition-colors duration-200">
-                      <ArrowRight className="h-5 w-5" />
-                    </span>
-                  </div>
-                </div>
-              </Link>
-            );
-          })}
-        </div>
-
-        <div className="mt-8 text-center md:hidden">
-          <Link
-            href="/productos"
-            className="inline-flex items-center gap-2 text-yerba-600 font-semibold hover:text-yerba-700 transition-colors"
-          >
-            Ver todos los productos
-            <ArrowRight className="h-5 w-5" />
-          </Link>
-        </div>
-      </div>
-    </section>
-  );
-}
-
-// --- Benefits ---
-function Benefits() {
-  const benefits = [
-    {
-      icon: Leaf,
-      title: "100% Natural",
-      description:
-        "Productos seleccionados de la más alta calidad, sin aditivos ni conservantes.",
-    },
-    {
-      icon: Truck,
-      title: "Envío Rápido",
-      description:
-        "Entregamos en 24-48hs a todo el país. Gratis en compras mayores a $15.000.",
-    },
-    {
-      icon: Shield,
-      title: "Garantía de Calidad",
-      description:
-        "Si no estás satisfecho, te devolvemos tu dinero. Sin preguntas.",
-    },
-    {
-      icon: Package,
-      title: "Packaging Premium",
-      description:
-        "Envases diseñados para mantener la frescura y calidad del producto.",
-    },
-  ];
-
-  return (
-    <section className="py-20 bg-yerba-50">
-      <div className="container mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="text-center mb-16">
-          <p className="text-yerba-600 font-semibold text-sm uppercase tracking-wider mb-2">
-            Por qué elegirnos
-          </p>
-          <h2 className="font-serif text-3xl md:text-4xl font-bold text-stone-900 mb-4">
-            Calidad que se siente en cada sorbo
+            Lo más elegido
           </h2>
-          <p className="text-stone-600 max-w-2xl mx-auto">
-            Nos apasiona el mate y eso se nota en cada detalle. Desde la
-            selección de productos hasta tu puerta.
-          </p>
+          <Link
+            href="/productos"
+            className="inline-flex min-h-11 shrink-0 items-center gap-2 font-bold text-ink underline decoration-tierra-600 decoration-2 underline-offset-8 hover:text-tierra-700"
+          >
+            Ver todo
+            <ArrowRight className="h-5 w-5" aria-hidden="true" />
+          </Link>
         </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
-          {benefits.map((benefit, index) => (
-            <div key={index} className="text-center">
-              <div className="inline-flex items-center justify-center w-16 h-16 bg-white rounded-2xl shadow-md mb-6">
-                <benefit.icon className="h-8 w-8 text-yerba-600" />
-              </div>
-              <h3 className="font-semibold text-stone-900 text-lg mb-2">
-                {benefit.title}
-              </h3>
-              <p className="text-stone-600 text-sm leading-relaxed">
-                {benefit.description}
-              </p>
-            </div>
+        <div className="grid grid-cols-2 gap-3 sm:gap-6 xl:grid-cols-4">
+          {products.map((product, index) => (
+            <ProductCard key={product.id} product={product} index={index} />
           ))}
-        </div>
-      </div>
-    </section>
-  );
-}
-
-// --- Categories ---
-function CategoriesSection({ categories }: { categories: Category[] }) {
-  if (categories.length === 0) return null;
-
-  return (
-    <section className="py-20 bg-white">
-      <div className="container mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="text-center mb-12">
-          <p className="text-yerba-600 font-semibold text-sm uppercase tracking-wider mb-2">
-            Nuestros productos
-          </p>
-          <h2 className="font-serif text-3xl md:text-4xl font-bold text-stone-900 mb-4">
-            Explorá por Categoría
-          </h2>
-          <p className="text-stone-600 max-w-2xl mx-auto">
-            Encontrá todo lo que necesitás para tu ritual del mate
-          </p>
-        </div>
-
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
-          {categories.map((category) => {
-            const Icon = getCategoryIcon(category.slug);
-            const productCount = category._count?.products ?? 0;
-
-            return (
-              <Link
-                key={category.id}
-                href={`/productos?category=${category.slug}`}
-                className="group relative overflow-hidden rounded-2xl bg-stone-50 border border-stone-200 aspect-square flex flex-col items-center justify-center hover:bg-yerba-50 hover:border-yerba-200 transition-all duration-300 cursor-pointer p-6 text-center"
-              >
-                <div className="w-16 h-16 rounded-xl bg-white shadow-sm flex items-center justify-center mb-4 group-hover:bg-yerba-100 transition-colors">
-                  <Icon className="h-8 w-8 text-yerba-600" />
-                </div>
-                <h3 className="font-semibold text-stone-900 text-base">
-                  {category.name}
-                </h3>
-                {productCount > 0 && (
-                  <p className="text-sm text-stone-500 mt-1">
-                    {productCount} producto{productCount !== 1 ? "s" : ""}
-                  </p>
-                )}
-              </Link>
-            );
-          })}
         </div>
       </div>
     </section>
@@ -332,25 +141,38 @@ function CategoriesSection({ categories }: { categories: Category[] }) {
 
 // --- Main Page ---
 export default async function Home() {
-  const [allProducts, categories] = await Promise.all([
+  const [allProducts, categories, freeShippingFrom] = await Promise.all([
     getProducts({ inStock: true }),
     getCategories(),
+    getFreeShippingThreshold(),
   ]);
-  const featuredByFlag = allProducts.filter((p) => p.isFeatured);
-  const featured =
-    featuredByFlag.length > 0
-      ? featuredByFlag.slice(0, 4)
-      : allProducts.slice(0, 4);
+  const heroProduct = pickHeroProduct(allProducts);
+  const rest = allProducts.filter((p) => p.id !== heroProduct?.id);
+  const featuredByFlag = rest.filter((p) => p.isFeatured);
+  const featured = (featuredByFlag.length > 0 ? featuredByFlag : rest).slice(
+    0,
+    4,
+  );
+  const kits = allProducts.filter(isKit).slice(0, 3);
+  const yerbaCategory = categories.find((c) => isYerbaCategory(c));
+  const yerbaHref = yerbaCategory
+    ? `/productos?category=${yerbaCategory.slug}`
+    : "/productos";
 
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className="min-h-screen flex flex-col overflow-x-clip">
       <OrganizationSchema />
       <Header />
       <main className="flex-1">
-        <Hero />
+        <Hero freeShippingFrom={freeShippingFrom} featured={heroProduct} />
+        <CategoryStrip categories={categories} />
         <FeaturedProducts products={featured} />
-        <Benefits />
-        <CategoriesSection categories={categories} />
+        <KitsBand kits={kits} />
+        <AboutBand />
+        <OriginRoute />
+        <AgroSection />
+        <YerbaGuide yerbaHref={yerbaHref} />
+        <DeliverySection freeShippingFrom={freeShippingFrom} />
       </main>
       <Footer />
     </div>
