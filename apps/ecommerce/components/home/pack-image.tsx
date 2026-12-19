@@ -1,7 +1,8 @@
 import Image from "next/image";
-import pack from "@/public/brand/pack.png";
 
 const MAX_GRAMS = 3000;
+const PACK_WIDTH = 623;
+const PACK_HEIGHT = 720;
 
 /**
  * The shop's real kraft bag, cut out of the owner's photo, drawn at its
@@ -22,11 +23,11 @@ export function PackImage({
   const ratio = grams ? Math.min(grams, MAX_GRAMS) / MAX_GRAMS : 0.4;
   const scale = 0.45 + 0.55 * Math.pow(ratio, 0.6);
   const height = Math.round(maxHeight * scale);
-  const width = Math.round(height * (pack.width / pack.height));
+  const width = Math.round(height * (PACK_WIDTH / PACK_HEIGHT));
 
   return (
     <Image
-      src={pack}
+      src="/brand/pack.png"
       alt=""
       width={width}
       height={height}
