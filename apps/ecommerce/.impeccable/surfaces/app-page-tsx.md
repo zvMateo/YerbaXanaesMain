@@ -23,7 +23,7 @@ OWN-WORLD: Paper #F6DFC6 (the logo ground) owns the page; ink #1C2A1C (the logo 
 
 STORY: In one look: agroecological yerba from a Misiones producer, packed by hand in Villa del Rosario, cheaper per kilo in bigger packs. The known buyer fills the label and adds from the first screen; the curious stays for what agroecological means, how to choose and what mate gives.
 
-FIRST VIEWPORT: Paper header with the seal logo alone centered between the nav (left) and cart (right), over a greca band. Desktop: left, the headline in Mate (ink with terracotta words), one line on packing and per-kilo value, then the pack label of the featured yerba (sizes drawn as bags that grow, price per kilo, Agregar). Right, the yerba photo in a greca frame with the mate photo overlapping and a hand caption. Mobile (user rejected the framed strip and the tucked-in print as "flojo", 2026-12-13): headline, then the pala photo FULL-BLEED edge-to-edge in a square greca ring so one object dominates the first look, hand caption under it, then the label; the mate print returns only from sm up where it can hang off the frame without covering the pala.
+FIRST VIEWPORT: Paper header with the seal logo alone centered between the nav (left) and cart (right), over a greca band. Below it, full-bleed edge to edge, the real photo of the yerba in the pala owns the first look at every width (50svh on phones, 58vh from lg up, object-position 50% 20% so the scoop mouth reads); user approved it on 2026-12-19 as a placeholder until a new horizontal lineup shot arrives ("sii dale" to starting with the best current photo). A compact paper band under the photo carries the whole pitch: headline in Mate (ink with terracotta words) on 7 cols, one line on packing and per-kilo value, one "Ver las yerbas" button and a hand-written shipping note. User rejected the previous hero on 2026-12-19: too much text, square photo weak as a first look, wants a big clear image first with only a careful line of copy. The featured pack label buy box and the mate print left the hero; HeroBuyBox is parked for the quick-add products pass.
 
 FORM: user-directed by reference (Maikekai approach, not its look), world derived from the logo; earlier seed:dfbb629f5c3983e0 kept for the record. Signature interaction: choosing a size fills the chosen bag, rolls the price and lights the per-kilo saving. Everything else is quiet.
 
@@ -31,5 +31,5 @@ FINISH: unreviewed and undocumented is unfinished; this build ends with the fini
 
 ## Open
 
-- Real photos: the owner will provide a folder (path pending).
+- Real photos: the owner's Drive folder was reviewed on 2026-12-19 (58 items, subfolders per yerba, owner photos, a vertical 5-bag lineup on a granite counter); the user says those photos are old. The hero uses the pala close-up (hero.jpg) as an approved placeholder until a new horizontal product-lineup shot is provided.
 - Per-yerba facts (cut, stems) have no product fields yet; use what the product data carries, never invent per-product attributes.

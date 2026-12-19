@@ -1,105 +1,43 @@
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowRight, Leaf } from "lucide-react";
-import type { Product } from "@repo/types";
-import { HeroBuyBox } from "@/components/home/hero-buy-box";
-import { GrecaFrame } from "@/components/home/greca-frame";
+import { ArrowRight } from "lucide-react";
 import { formatARS } from "@/lib/format-ars";
 
 /**
- * Opening screen on the logo's paper. The claim is the shop's confirmed
- * truth (agroecological yerba from a Misiones producer, packed in Villa del
- * Rosario, cheaper per kilo in bigger packs); the featured yerba's pack
- * label sits under it as a working buy box, and the real photos lead on the
- * right inside the greca.
- *
- * One grid, two orders: on phones it reads claim, a full-bleed greca-ringed
- * photo of the pala, hand caption, label, facts; from lg up the photo takes
- * the right column across every row. The photo is portrait, so phones get a
- * square edge-to-edge frame (a wide strip cropped the pala away) and the
- * mate print only returns from sm up, where it can hang off the frame
- * without covering the subject.
+ * Opening screen on the logo's paper. A photo of the yerba takes the whole
+ * width first (the pala close-up while the horizontal lineup is pending); for
+ * now it is the best real shot we have. Under it, only what the shop needs to
+ * say: what it sells, where it packs it and why bigger is cheaper, with one
+ * way in. The featured buy box moved out of here on purpose.
  *
  * `freeShippingFrom`: the store setting, or null when there is no free
  * shipping (or it failed to load): then nothing is promised.
  */
-export function Hero({
-  freeShippingFrom,
-  featured,
-}: {
-  freeShippingFrom: number | null;
-  featured: Product | null;
-}) {
-  const facts = [
-    "Del productor a tu mate",
-    "Paquetes de 500 g a 3 kg",
-    freeShippingFrom !== null
-      ? `Envío gratis desde ${formatARS(freeShippingFrom)}`
-      : "Retiro o envío a todo el país",
-  ];
-
+export function Hero({ freeShippingFrom }: { freeShippingFrom: number | null }) {
   return (
     <section className="bg-ground text-ink">
-      <div className="mx-auto grid max-w-7xl gap-x-14 gap-y-6 px-4 pb-14 pt-7 sm:px-6 sm:pt-10 lg:grid-cols-12 lg:grid-rows-[auto_auto_1fr] lg:gap-y-7 lg:px-8 lg:pb-20 lg:pt-12">
-        <div className="lg:col-span-6 lg:row-start-1">
-          <h1 className="font-serif text-[clamp(2.3rem,4.6vw,3.9rem)] leading-[1.04]">
-            Yerba agroecológica{" "}
-            <span className="text-tierra-600">de Misiones, directo del productor.</span>
-          </h1>
-          <p className="mt-4 max-w-xl text-lg leading-relaxed text-stone-700 sm:text-xl">
-            La fraccionamos nosotros en Villa del Rosario, Córdoba. Cuanto más
-            llevás, menos pagás el kilo.
+      <div className="relative h-[50svh] min-h-[19rem] max-h-[34rem] w-full overflow-hidden sm:h-[56svh] lg:h-[58vh] lg:max-h-[44rem]">
+        <Image
+          src="/brand/hero.jpg"
+          alt="Yerba mate agroecológica en una pala de acero, con el verde del yerbal de fondo"
+          fill
+          sizes="100vw"
+          className="object-cover object-[50%_20%]"
+          priority
+        />
+      </div>
+
+      <div className="mx-auto grid max-w-7xl gap-x-12 gap-y-4 px-4 pb-10 pt-6 sm:px-6 lg:grid-cols-12 lg:items-end lg:px-8 lg:pb-14 lg:pt-8">
+        <h1 className="font-serif text-[clamp(2.2rem,4.4vw,3.75rem)] leading-[1.04] lg:col-span-7">
+          Yerba agroecológica{" "}
+          <span className="text-tierra-600">de Misiones, directo del productor.</span>
+        </h1>
+        <div className="lg:col-span-5">
+          <p className="max-w-md text-lg leading-relaxed text-stone-700">
+            La fraccionamos en Villa del Rosario, Córdoba. Cuanto más llevás,
+            menos pagás el kilo.
           </p>
-        </div>
-
-        {/* The real photos, framed like the logo frames its mate. */}
-        <div className="relative lg:col-span-6 lg:col-start-7 lg:row-span-3 lg:row-start-1">
-          <figure className="relative -mx-4 sm:mx-0 lg:ml-auto lg:w-[86%]">
-            <GrecaFrame className="aspect-square sm:aspect-[3/2] lg:aspect-[4/5]">
-              <Image
-                src="/brand/hero.jpg"
-                alt="Yerba mate de cerca, hoja y palo, en una pala de acero"
-                fill
-                sizes="(min-width: 1024px) 40vw, 100vw"
-                className="object-cover object-[50%_50%] sm:object-[50%_35%] lg:object-[50%_45%]"
-                priority
-              />
-            </GrecaFrame>
-            <figcaption className="mt-2 text-right font-hand text-xl text-tierra-700 max-sm:px-4">
-              La yerba, de cerca
-            </figcaption>
-            {/* The mate print overlaps the frame's lower-left corner from sm
-                up; on phones it would cover the pala, so it stays out. */}
-            <div className="absolute -left-4 bottom-8 hidden w-[30%] bg-label p-2 pb-2.5 shadow-[0_18px_34px_-16px_rgba(28,42,28,0.55)] sm:block lg:-left-[16%] lg:bottom-12 lg:w-[40%] lg:p-2.5 lg:pb-3">
-              <div className="relative aspect-[3/4] overflow-hidden">
-                <Image
-                  src="/brand/nosotros.jpg"
-                  alt="Mate con bombilla y termo, al aire libre"
-                  fill
-                  sizes="(min-width: 1024px) 16vw, 30vw"
-                  className="object-cover"
-                />
-              </div>
-              <p className="mt-2 text-center font-hand text-lg text-ink">
-                Lista para la ronda
-              </p>
-            </div>
-          </figure>
-        </div>
-
-        <ul className="flex flex-wrap gap-x-5 gap-y-1.5 font-hand text-lg text-monte-700 max-lg:order-last lg:col-span-6 lg:row-start-2">
-          {facts.map((fact) => (
-            <li key={fact} className="inline-flex items-center gap-1.5">
-              <Leaf className="h-4 w-4 text-monte-500" aria-hidden="true" />
-              {fact}
-            </li>
-          ))}
-        </ul>
-
-        <div className="lg:col-span-6 lg:row-start-3 lg:self-start">
-          {featured ? (
-            <HeroBuyBox product={featured} />
-          ) : (
+          <div className="mt-5 flex flex-wrap items-center gap-x-5 gap-y-2">
             <Link
               href="/productos"
               className="inline-flex min-h-12 items-center gap-2 rounded-md bg-ink px-6 font-bold text-label hover:bg-monte-800"
@@ -107,7 +45,12 @@ export function Hero({
               Ver las yerbas
               <ArrowRight className="h-5 w-5" aria-hidden="true" />
             </Link>
-          )}
+            <p className="font-hand text-lg text-tierra-700">
+              {freeShippingFrom !== null
+                ? `Envío gratis desde ${formatARS(freeShippingFrom)}`
+                : "Retiro en el local o envío a todo el país"}
+            </p>
+          </div>
         </div>
       </div>
     </section>

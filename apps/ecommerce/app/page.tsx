@@ -81,18 +81,6 @@ function isYerba(category?: Category): boolean {
   return Boolean(category && /yerba/i.test(`${category.slug} ${category.name}`));
 }
 
-/** The yerba that opens the home: featured first, then the one with most sizes in stock. */
-function pickHeroProduct(products: Product[]): Product | null {
-  const yerbas = products.filter(
-    (p) => isYerba(p.category) && (p.variants ?? []).some((v) => v.stock > 0),
-  );
-  const sizes = (p: Product) => (p.variants ?? []).filter((v) => v.stock > 0).length;
-  const ranked = [...yerbas].sort(
-    (a, b) => Number(b.isFeatured) - Number(a.isFeatured) || sizes(b) - sizes(a),
-  );
-  return ranked[0] ?? null;
-}
-
 function FeaturedProducts({ products }: { products: Product[] }) {
   if (products.length === 0) return null;
   return (
@@ -127,10 +115,8 @@ export default async function Home() {
     getCategories(),
     getFreeShippingThreshold(),
   ]);
-  const heroProduct = pickHeroProduct(allProducts);
-  const rest = allProducts.filter((p) => p.id !== heroProduct?.id);
-  const featuredByFlag = rest.filter((p) => p.isFeatured);
-  const featured = (featuredByFlag.length > 0 ? featuredByFlag : rest).slice(0, 4);
+  const featuredByFlag = allProducts.filter((p) => p.isFeatured);
+  const featured = (featuredByFlag.length > 0 ? featuredByFlag : allProducts).slice(0, 4);
   const yerbaCategory = categories.find((c) => isYerba(c));
   const yerbaHref = yerbaCategory
     ? `/productos?category=${yerbaCategory.slug}`
@@ -141,7 +127,7 @@ export default async function Home() {
       <OrganizationSchema />
       <Header />
       <main className="flex-1">
-        <Hero freeShippingFrom={freeShippingFrom} featured={heroProduct} />
+        <Hero freeShippingFrom={freeShippingFrom} />
         <CategoryStrip categories={categories} />
         <FeaturedProducts products={featured} />
         <OriginRoute />
